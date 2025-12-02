@@ -1,0 +1,99 @@
+Hours	Pt Assessment by Age	Pt Assessment by Pathology	Skills	Lab:  Isolated Skills	Lab:  Required Simulations	Lab: Optional Skills
+Field: Ambulance 	Pediatric (0-18 years)		Vital Signs (B/P, Pulse, Respirations)	"Lifting and Transferring a Patient to a Stretcher			"	Pediatric: Respiratory/Cardiac	Donning & Doffing of PPE Gown, Gloves, Mask & Goggles/Face Shield 
+Field: MFR (1)	Adult (19-64 years)		Transports	Inserting an OPA	Pediatric: Medical 	Long Spine Board Diamond Carry
+Clinical (1)	Geriatric (65+ years)		GEMSIS Elite PCRs	Inserting a NPA	Pediatric: Trauma	Direct Ground Lift 
+TOTAL HOURS	TOTAL ASSESSMENTS			Performing Oral Suctioning	Adult: Cardiac	Scoop Stretcher
+				Performing FBAO: Adult	Adult: Medical 	Stair Chair
+				Ventilating an Adult Patient with a BVM	Adult: Trauma	Stretcher Operations Manual/Automatic
+				Application of Automatic Transport Ventilator	Geriatric: Cardiac	Lifting and Transferring a Patient to a Stretcher
+				Application of CPAP	Geriatric: Medical 	Powerlift 
+				Administering Oxygen by Nasal Cannula 	Geriatric: Trauma	Moving a Patient using the Drawsheet Method 
+				Administering Oxygen by Non-Rebreather		Transfer a Patient to a Hospital Stretcher 
+				Cardiac Monitoring: 12-lead ECG Acquisition and Transmission		Positioning Patient from Prone to Supine
+				Performing a Comprehensive Physicial Assessment (Vitals, SPO2, Glucose)		Basic Airway Maneuvers (Head-Tilt, Chin-Lift and Jaw-Thrust)
+				Medication Administration (Aerosol/Nebulized, Inhaled, IM, IN, SL, Oral)		Inserting an OPA 
+				Performing CPR: Adult		Inserting an NPA 
+				Mechanical CPR Device		Performing Oral Suctioning
+				Defibrillation: Automated or Semi-Automated		Performing Nasal Suctioning
+				Mechanical Patient Restraint		Performing FBAO: Adult
+				Performing Complicated/Uncomplicated Delivery		Mouth to Mask Ventilation 
+				Ventilating a Pediatric Patient with a BVM		Mask to Stoma Ventilation 
+				Ventilating a Neonate Patient with a BVM		Ventilating an Adult Patient with BVM 
+				Performing CPR: Pediatric		Ventilating an Adult Patient with BVM (Two-Rescuer)
+				Performing CPR: Neonate		FROPVD Ventilation
+				Performing FBAO: Infant		Application of Automatic Transport Ventilator 
+				Pediatric Restraint Device for Stretcher		Application of CPAP 
+				Applying a Cervical Collar & LSB		Administration of Humidified Oxygen
+				Performing Spinal Motion Restriction		Administering Oxygen by Nasal Cannula
+				Hemorrhage Control and Shock Management		Administering Oxygen by Non-Rebreather 
+				Dressing and Bandaging a Soft Tissue Injury		Administering Oxygen by Partial-Rebreather 
+				Packing a Bleeding Wound		Administering Oxygen by Venturi Mask 
+				Applying an Occlusive Dressing to an Open Wound to the Thorax		Assessment of Breathing and Breath Sounds
+				Stabilizing an Impaled Object		Assessment of Pulses 
+				Eye Irrigation		Assessment of Skin Signs 
+				Splinting a Suspected Long Bone Injury		Assessment of Capillary Refill 
+				Splinting a Suspected Joint Injury		Application of Cardiac Monitor
+				Application of a Traction Splint		Cardiac Monitoring: 12-lead ECG Acquistion and Transmission
+						Assessment of Pulse Oximetry 
+						Assessment of Pupillary Status 
+						Assessing Blood Pressure by Auscultation 
+						Assessing Blood Pressure by Palpation 
+						Assessment of Blood Glucose Levels
+						Rapid Primary Assessment
+						Adult/Geriatric Medical Patient Assessment 
+						Adult/Geriatric Trauma Patient Assessment 
+						Performing a Comprehensive Physicial Assessment (Vitals, SPO2, Glucose)
+						Radio Transmission
+						Administering Sublingual/Mucosal Medication 
+						Administering Medication Via Metered-Dose Inhaler 
+						Administering Medication Via Metered-Dose Inhaler With a Spacer 
+						Administering Nebulized Medications 
+						Administering Approved OTC Medications
+						Administering Oral Glucose
+						Administering EpiPen
+						Administering Prefilled Intranasal Medication
+						Administering Nalaxone 
+						Management of Difficulty Breathing
+						Managing an Allergic Reaction 
+						Managing Chest Pain 
+						Performing CPR: Adult
+						Mechanical CPR Device
+						Defibrillation: Automated or Semi-Automated
+						Management of Diabetic Emergency 
+						Mechanical Patient Restraint
+						Performing Complicated/Uncomplicated Childbirth 
+						Ventilating a Pediatric Patient with a BVM
+						Ventilating a Neonate Patient with a BVM
+						Performing CPR: Pediatric
+						Performing CPR: Neonate
+						Performing FBAO: Infant
+						Pediatric Trauma Assessment
+						Pediatric Medical Assessment
+						Pediatric Patient: Inserting an OPA 
+						Pediatric Patient: Inserting an NPA 
+						Pediatric Respiratory Compromise 
+						Pediatric Ventilatory Management 
+						Pediatric Restraining System for Stretcher
+						Applying a Cervical Collar & LSB
+						Performing Spinal Motion Restriction 
+						Immobilization of a Seated Patient with a KED 
+						Immobilizing a Standing Patient-3 Rescuer 
+						Rapid Extrication 
+						Selective Spinal Immobilization 
+						Hemorrhage Control and Shock Management
+						Dressing and Bandaging a Soft Tissue Injury
+						Packing a Bleeding Wound
+						Managing Burns
+						Electrical Burns and Lightning Injuries 
+						Applying a Dressing to an Abdominal Evisceration 
+						Applying an Occlusive Dressing to an Open Wound to the Thorax
+						Stabilizing an Impaled Object 
+						Impaled Object in the Eye 
+						Eye Irrigation
+						Splinting a Suspected Long Bone Injury
+						Splinting a Suspected Joint Injury 
+						Immobilized Knee injury in Straight Position 
+						Rigid Splint for Hip Injury 
+						Application of a Traction Splint
+						Partial Face Helmet Removal 
+						Full Face Helmet Removal 

@@ -1,0 +1,66 @@
+import { ReactNode, useState, useEffect } from "react";
+import { useLocation } from "wouter";
+import Sidebar from "./sidebar";
+
+interface AppLayoutProps {
+  children: ReactNode;
+}
+
+export default function AppLayout({ children }: AppLayoutProps) {
+  const [location] = useLocation();
+  
+  // Sidebar collapse state
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+
+  // Load saved preference from localStorage
+  useEffect(() => {
+    const savedPreference = localStorage.getItem('sidebar-collapsed');
+    if (savedPreference !== null) {
+      setIsSidebarCollapsed(JSON.parse(savedPreference));
+    }
+  }, []);
+
+  // Save preference to localStorage
+  useEffect(() => {
+    localStorage.setItem('sidebar-collapsed', JSON.stringify(isSidebarCollapsed));
+  }, [isSidebarCollapsed]);
+
+  const toggleSidebar = () => {
+    setIsSidebarCollapsed(!isSidebarCollapsed);
+  };
+  
+  // Don't show sidebar/header on standalone pages
+  const standalonePages = ['/', '/program-registration', '/registration-success'];
+  if (standalonePages.includes(location)) {
+    return <>{children}</>;
+  }
+  
+  // Determine portal type based on route
+  let portalType: 'student' | 'instructor' | 'admin' = 'student';
+  
+  if (location.startsWith('/instructor')) {
+    portalType = 'instructor';
+  } else if (location.startsWith('/admin') || location.startsWith('/manage') || location.startsWith('/cohort-requirements') || location.startsWith('/reports') || location.startsWith('/clinical-forms') || location.startsWith('/patients') || location.startsWith('/lab-results') || location.startsWith('/equipment') || location.startsWith('/shift-scheduling') || location.startsWith('/student-shift-scheduling') || location.startsWith('/field-clinical-shift-settings') || location.startsWith('/signup-windows') || location.startsWith('/student-progress-report')) {
+    portalType = 'admin';
+  } else if (location.startsWith('/unified-shift-calendar')) {
+    // Unified shift calendar is accessible by both students and admins
+    // Determine portal type based on user role or other context
+    // For now, default to student portal for this route
+    portalType = 'student';
+  }
+  
+  return (
+    <div className="min-h-screen flex bg-gray-50">
+      <Sidebar 
+        portalType={portalType} 
+        isCollapsed={isSidebarCollapsed}
+        onToggleSidebar={toggleSidebar}
+      />
+      <main className="flex-1 overflow-hidden">
+        <div className="flex-1 overflow-y-auto">
+          {children}
+        </div>
+      </main>
+    </div>
+  );
+}

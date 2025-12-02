@@ -1,0 +1,151 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* 60/30/10 Rule Color Scheme for Recap EMS */
+  /* 60% - Primary/Neutral (Slate/Gray) */
+  --background: hsl(210, 20%, 98%);
+  --foreground: hsl(215, 25%, 27%);
+  --muted: hsl(210, 20%, 96%);
+  --muted-foreground: hsl(215, 16%, 47%);
+  --card: hsl(0, 0%, 100%);
+  --card-foreground: hsl(215, 25%, 27%);
+  --border: hsl(214, 32%, 91%);
+  --input: hsl(214, 32%, 91%);
+  
+  /* 30% - Secondary (Blue) */
+  --primary: hsl(217, 91%, 60%);
+  --primary-foreground: hsl(0, 0%, 100%);
+  --secondary: hsl(214, 32%, 91%);
+  --secondary-foreground: hsl(215, 25%, 27%);
+  --accent: hsl(217, 91%, 95%);
+  --accent-foreground: hsl(217, 91%, 60%);
+  
+  /* 10% - Accent (Emerald Green) */
+  --accent-color: hsl(160, 84%, 39%);
+  --accent-light: hsl(160, 84%, 95%);
+  --accent-dark: hsl(160, 84%, 25%);
+  
+  /* Semantic Colors */
+  --destructive: hsl(0, 84%, 60%);
+  --destructive-foreground: hsl(0, 0%, 100%);
+  --warning: hsl(38, 92%, 50%);
+  --warning-foreground: hsl(0, 0%, 100%);
+  --success: hsl(160, 84%, 39%);
+  --success-foreground: hsl(0, 0%, 100%);
+  
+  /* Component specific */
+  --popover: hsl(0, 0%, 100%);
+  --popover-foreground: hsl(215, 25%, 27%);
+  --ring: hsl(217, 91%, 60%);
+  --radius: 0.5rem;
+  
+  /* Legacy medical colors for backward compatibility */
+  --medical-blue: hsl(217, 91%, 60%);
+  --medical-green: hsl(160, 84%, 39%);
+  --medical-red: hsl(0, 84%, 60%);
+  --medical-yellow: hsl(38, 92%, 50%);
+  --medical-purple: hsl(252, 83%, 70%);
+}
+
+.dark {
+  --background: hsl(240, 10%, 3.9%);
+  --foreground: hsl(0, 0%, 98%);
+  --muted: hsl(240, 3.7%, 15.9%);
+  --muted-foreground: hsl(240, 5%, 64.9%);
+  --popover: hsl(240, 10%, 3.9%);
+  --popover-foreground: hsl(0, 0%, 98%);
+  --card: hsl(240, 10%, 3.9%);
+  --card-foreground: hsl(0, 0%, 98%);
+  --border: hsl(240, 3.7%, 15.9%);
+  --input: hsl(240, 3.7%, 15.9%);
+  --primary: hsl(207, 90%, 54%);
+  --primary-foreground: hsl(211, 100%, 99%);
+  --secondary: hsl(240, 3.7%, 15.9%);
+  --secondary-foreground: hsl(0, 0%, 98%);
+  --accent: hsl(240, 3.7%, 15.9%);
+  --accent-foreground: hsl(0, 0%, 98%);
+  --destructive: hsl(0, 62.8%, 30.6%);
+  --destructive-foreground: hsl(0, 0%, 98%);
+  --ring: hsl(240, 4.9%, 83.9%);
+  --radius: 0.5rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+    font-family: 'Inter', sans-serif;
+  }
+}
+
+@layer components {
+  /* 60/30/10 Rule Component Classes */
+  
+  /* 60% - Primary/Neutral backgrounds and surfaces */
+  .surface-primary {
+    @apply bg-background text-foreground;
+  }
+  
+  .surface-secondary {
+    @apply bg-muted text-muted-foreground;
+  }
+  
+  .surface-elevated {
+    @apply bg-card text-card-foreground border border-border shadow-sm;
+  }
+  
+  /* 30% - Secondary color (Blue) for navigation, buttons, links */
+  .interactive-primary {
+    @apply bg-primary text-primary-foreground;
+  }
+  
+  .interactive-primary:hover {
+    @apply opacity-90;
+  }
+  
+  .interactive-secondary {
+    @apply bg-secondary text-secondary-foreground;
+  }
+  
+  .interactive-secondary:hover {
+    @apply opacity-80;
+  }
+  
+  .text-interactive {
+    @apply text-primary;
+  }
+  
+  .text-interactive:hover {
+    @apply opacity-80;
+  }
+  
+  /* 10% - Accent color (Green) for highlights, success states, CTAs */
+  .accent-highlight {
+    @apply bg-accent-color text-white;
+  }
+  
+  .accent-subtle {
+    @apply bg-accent-light text-accent-dark;
+  }
+  
+  .text-accent {
+    @apply text-accent-color;
+  }
+  
+  /* Legacy medical color classes for backward compatibility */
+  .medical-blue { color: var(--medical-blue); }
+  .bg-medical-blue { background-color: var(--medical-blue); }
+  .medical-green { color: var(--medical-green); }
+  .bg-medical-green { background-color: var(--medical-green); }
+  .medical-red { color: var(--medical-red); }
+  .bg-medical-red { background-color: var(--medical-red); }
+  .medical-yellow { color: var(--medical-yellow); }
+  .bg-medical-yellow { background-color: var(--medical-yellow); }
+  .medical-purple { color: var(--medical-purple); }
+  .bg-medical-purple { background-color: var(--medical-purple); }
+}

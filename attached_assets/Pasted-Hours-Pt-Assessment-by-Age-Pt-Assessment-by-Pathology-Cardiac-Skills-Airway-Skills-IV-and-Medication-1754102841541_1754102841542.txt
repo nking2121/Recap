@@ -1,0 +1,15 @@
+Hours	Pt Assessment by Age	Pt Assessment by Pathology	Cardiac Skills	Airway Skills	IV and Medication Admin Skills	Lab:  Isolated Skills	Lab:  Required Simulations	Lab: Scenario Skills
+Field: Ambulance 	Pediatric (0-18 years)	Cardiac Arrest 	Defibrillation: Auto or Semi-Auto	Performing PPV with BVM	Administering IM Injection	Supraglottic Airway Insertion & Removal	Pediatric: Respiratory/Cardiac	Defibrillation: Automated or Semi-automated
+Field: MFR (1)	Adult (19-64 years)	Cardiac Patho/Complaint 	Performing Chest Compressions	Performing Endotracheal Suctioning	Administering Intranasal Medication	Tracheal Suctioning	Pediatric: Medical 	Performing PPV with BVM
+Clinical (1)	Geriatric (65+ years)	Distressed Neonate		Inserting Supraglottic Airway	Administering Intraosseous Medication	End-Tidal CO2 Waveform Capnography (Side-stream and In-line)	Pediatric: Trauma	Performing Chest Compressions
+Capstone Field Internship (2)	TOTAL ASSESSMENTS	Medical Neuro Patho/Complaint		Waveform Capnography	Administering IV Bolus Medication 	Setting up an IV Fluid Administration Set and Setting the Drip Rate	Adult: Cardiac	Performing Endotracheal Suctioning
+TOTAL HOURS		OB Delivery Normal/Abnormal			Other Med. Administration (PO/SL/TD)	Establishing Intravenous Access	Adult: Medical 	Administering IM Injection
+		Other Medical Complaint				Establishing Intraosseous Access	Adult: Trauma	Intranasal Medication
+		Psychiatric/Behavior			Establishing IV Access (4)	Assembling Preloads	Geriatric: Cardiac	Intraosseous Medication
+		Respiratory Patho/Complaint			Establishing IO Access	Draw from Ampule or Vial	Geriatric: Medical 	Administering IV Bolus Medication
+		Trauma				Administering Intranasal Medication	Geriatric: Trauma	Other Med. Administration (PO/SL/TD)
+						Administering IM Injection	Cardiac Arrest	Establishing IV Access
+						Administering SQ Injection	Distressed Neonate	Establishing IO Access
+						IV Bolus Medication Administration	OB Delivery Normal/Abnormal	Inserting a Supraglottic Airway
+								Venous Blood Sampling (Labs)
+								End-tidal CO2 Monitoring & Interpretation of Waveform Capnography

@@ -1,0 +1,67 @@
+Lab:  Isolated Skills	Lab:  Required Simulations	Lab: Optional Skills
+Stretcher Operations Manual/Automatic	Pediatric: Respiratory/Cardiac	Donning & Doffing of PPE Gown, Gloves, Mask & Goggles/Face Shield 
+Lifting and Transferring a Patient to a Stretcher	Pediatric: Medical 	Long Spine Board Diamond Carry
+Basic Airway Maneuvers (Head-Tilt, Chin-Lift and Jaw-Thrust)	Pediatric: Trauma	Direct Ground Lift 
+Inserting an OPA 	Adult: Cardiac	Scoop Stretcher
+Performing Oral Suctioning	Adult: Medical 	Stair Chair
+Ventilating an Adult Patient with BVM	Adult: Trauma	Stretcher Operations Manual/Automatic
+Administering Oxygen by Nasal Cannula	Geriatric: Cardiac	Lifting and Transferring a Patient to a Stretcher
+Administering Oxygen by Non-Rebreather 	Geriatric: Medical 	Powerlift 
+Assessment of Breathing and Breath Sounds	Geriatric: Trauma	Moving a Patient using the Drawsheet Method 
+Assessment of Pulses 		Transfer a Patient to a Hospital Stretcher 
+Assessment of Pulse Oximetry 		Positioning Patient from Prone to Supine
+Assessment Blood Pressure by Auscultation 		Basic Airway Maneuvers (Head-Tilt, Chin-Lift and Jaw-Thrust)
+Assessment of Blood Glucose Levels		Inserting an OPA 
+Assist with Administering EpiPen		Performing Oral Suctioning
+Assist with Administering Nalaxone (autoinjector IN only)		Performing FBAO: Adult
+Performing CPR & AED: Adult		Mouth to Mask Ventilation 
+Performing Uncomplicated Childbirth 		Mask to Stoma Ventilation 
+Pediatric Restraining System for Stretcher		Ventilating an Adult Patient with BVM 
+Applying a Cervical Collar & LSB		Ventilating an Adult Patient with BVM (Two-Rescuer)
+Hemorrhage Control and Shock Management		Administering Oxygen by Nasal Cannula
+Dressing and Bandaging a Soft Tissue Injury		Administering Oxygen by Non-Rebreather 
+Managing Burns		Assessment of Breathing and Breath Sounds
+Stabilizing an Impaled Object 		Assessment of Pulses 
+Splinting a Suspected Long Bone Injury		Assessment of Skin Signs 
+Splinting a Suspected Joint Injury 		Assessment of Capillary Refill 
+		Assessment of Pulse Oximetry 
+		Assessment of Pupillary Status 
+		Assessing Blood Pressure by Auscultation 
+		Assessing Blood Pressure by Palpation 
+		Assessment of Blood Glucose Levels
+		Rapid Primary Assessment
+		Adult/Geriatric Medical Patient Assessment 
+		Adult/Geriatric Trauma Patient Assessment 
+		Performing a Simple Physicial Assessment (Vitals, SPO2, Glucose)
+		Radio Transmission
+		Assist with Administering EpiPen
+		Assist with Administering Nalaxone (autoinjector IN only)
+		Performing CPR & AED: Adult
+		Performing Uncomplicated Childbirth 
+		Ventilating a Pediatric Patient with a BVM
+		Ventilating a Neonate Patient with a BVM
+		Performing CPR: Pediatric
+		Performing CPR: Neonate
+		Performing FBAO: Infant
+		Pediatric Trauma Assessment
+		Pediatric Medical Assessment
+		Pediatric Patient: Inserting an OPA 
+		Pediatric Restraining System for Stretcher
+		Applying a Cervical Collar & LSB
+		Immobilization of a Seated Patient with a KED 
+		Immobilizing a Standing Patient-3 Rescuer 
+		Rapid Extrication 
+		Hemorrhage Control and Shock Management
+		Dressing and Bandaging a Soft Tissue Injury
+		Packing a Bleeding Wound
+		Managing Burns
+		Electrical Burns and Lightning Injuries 
+		Applying a Dressing to an Abdominal Evisceration 
+		Applying an Occlusive Dressing to an Open Wound to the Thorax
+		Stabilizing an Impaled Object 
+		Impaled Object in the Eye 
+		Eye Irrigation
+		Splinting a Suspected Long Bone Injury
+		Splinting a Suspected Joint Injury 
+		Immobilized Knee injury in Straight Position 
+		Rigid Splint for Hip Injury 

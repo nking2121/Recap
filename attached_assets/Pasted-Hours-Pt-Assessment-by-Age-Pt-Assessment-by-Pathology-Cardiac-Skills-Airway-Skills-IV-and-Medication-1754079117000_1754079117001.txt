@@ -1,0 +1,22 @@
+Hours	Pt Assessment by Age	Pt Assessment by Pathology	Cardiac Skills	Airway Skills	IV and Medication Admin Skills	Lab:  Isolated Skills	Lab:  Required Simulations	Lab: Scenario Skills
+Clinical Other	Neonate (0-30 days)	Cardiac Arrest	Chest Compressions	Cricothyrotomy	IV Access	Establishing Intravenous Access	Trauma Simulation (Peds)	Defibrillation
+Field: Med First Responder	Infant (1 month - 1 year)	Cardiac Dysrhythmia	Defibrillation	Endotracheal Intubation	IO Access	Administering IV Infusion Medication	Trauma Simulation (Adult)	Synchronized Cardioversion
+Field: EMS	Toddler (1 -2 years)	Cardiac Patho/Complaint	Synchronized Cardioversion	Endotracheal Suction	IV Bolus Medication	Administering IV Bolus Medication	Psychiatric Simulation	Transcutaneous Pacing
+Capstone Field Internship	School Aged (6 - 12 years)	Distressed Neonate	Transcutaneous Pacing	Supraglottic Airway	IV Infusion Medication	Administering IM Injection	Complicated OB Delivery-Prolapsed Cord	Performing PPV with BVM
+	Adolescent (13 - 18 years)	Neuro Patho/Complaint		FBAO Removal with McGill Forceps	IM Injection	Establishing Intraosseous Access	Complicated OB Delivery-Breech Delivery	Performing Chest Compressions
+	Total Pediatric	OB Delivery Normal/Abnormal		Needle Decompression	Intranasal Medication	Performing PPV with BVM	Distressed Neonate Simulation	Endotracheal Intubation
+	Adult	Other Medical Complaint		Waveforme Capnography	Intraosseous Medication	Performing Oral Endotracheal Suctioning	Cardiac Complaint Simulation	Supraglottic Airway
+	Geriatric	Psychiatic/Behavior		PPV with BVM	Other Medication Admin	Performing FBAO removal using Magill Forceps	Cardiac Arrest Simulation	Performing Endotracheal Suctioning
+	Total Patients	Respiratory Patho/Complaint			Venous Blood Sampling (Labs)	Performing Cricothyrotomy	Stroke Simulation (Geriatric)	FBAO removal with Magill Forceps
+		Trauma				Inserting Supraglottic Airway	Respiratory Simulation (Peds)	Cricothyrotomy
+						Performing Needle Decompression of the Chest	Respiratory Simulation (Geriatric)	Needle Decompression
+						Performing Synchronized Cardioversion	Sepsis Simulation (Geriatric)	Establishing IO Access
+						Performing Defibrillation	Behavioral Simulation	IV Infusion Medication
+						Performing Transcutaneous Pacing	Uncomplicated OB Delivery	IM Injection
+						Performing Chest Compressions	Cardiac Dysrhythmia Simulation	Intranasal Medication
+						End-tidal CO2 Waveform Capnography	Neurological Simulation	Intraosseous Medication
+						Setting up an IV Fluid Administration Set and Drip Rate	Respiratory Simulation 	Other Med. Administration (PO/SL/TD/Etc.)
+						Assembling Preloads	Other Medical Simulation	Venous Blood Sampling (Labs)
+						Draw from an Ampule or Vial	Cardiac Arrest	End-tidal CO2 Monitoring & Interpretation of Waveform Capnography
+						Administering Intranasal Medication	Distressed Neonate	
+						Administering SQ Injections	OB Delivery Normal/Abnormal	

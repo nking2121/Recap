@@ -1,0 +1,36 @@
+
+// Load dotenv immediately - this file gets imported before server/index.ts runs
+import { config } from "dotenv";
+import { resolve } from "path";
+
+const envPath = resolve(process.cwd(), ".env");
+console.log("🔧 Loading .env in db.ts from:", envPath);
+const result = config({ path: envPath });
+if (result.error) {
+  console.error("❌ Error loading .env in db.ts:", result.error);
+} else {
+  console.log("✅ .env loaded successfully in db.ts");
+  console.log("📦 Loaded variables:", Object.keys(result.parsed || {}));
+}
+
+import { Pool } from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import * as schema from "@shared/schema";
+
+console.log("🔍 Database environment check:");
+console.log("  NODE_ENV:", process.env.NODE_ENV || "undefined");
+console.log("  DATABASE_URL:", process.env.DATABASE_URL ? "✅ Set" : "❌ Missing");
+
+if (!process.env.DATABASE_URL) {
+  console.error("❌ DATABASE_URL is not set!");
+  console.error("📋 Troubleshooting steps:");
+  console.error("   1. Ensure .env file exists in project root");
+  console.error("   2. Check .env file contains: DATABASE_URL=\"your_connection_string\"");
+  console.error("   3. Restart the development server after making changes");
+  throw new Error(
+    "DATABASE_URL must be set. Check your .env file and ensure it's properly formatted."
+  );
+}
+
+export const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: true as any });
+export const db = drizzle(pool, { schema });

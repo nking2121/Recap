@@ -1,0 +1,3297 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { randomUUID } from "crypto";
+import { storage } from "./storage";
+import { db, pool } from "./db";
+import { users, cohorts } from "@shared/schema";
+import { eq, and, inArray } from "drizzle-orm";
+import {
+  ObjectStorageService,
+  ObjectNotFoundError,
+} from "./objectStorage";
+import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertPreceptorEvaluationSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertSignupWindowSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
+import { z } from "zod";
+
+// Custom schema for shift creation that stores dates as text strings
+const createShiftSchema = insertShiftSchema.omit({ date: true }).extend({
+  date: z.string().min(1, "Date is required"),
+  // Add admin-specific fields that aren't in the base schema
+  isActive: z.boolean().optional(),
+  requiresApproval: z.boolean().optional(),
+  // Transform empty strings to undefined for optional fields
+  instructorId: z.string().optional().transform(val => val === "" ? undefined : val),
+  rotationId: z.string().optional().transform(val => val === "" ? undefined : val),
+  // Ensure certificationLevels is properly handled
+  certificationLevels: z.array(z.enum(["all", "emr", "emt", "aemt", "paramedic"])).min(1, "At least one certification level is required").default(["all"]),
+  // Lab-specific fields
+  cohortId: z.string().optional().transform(val => val === "" ? undefined : val),
+  instructorSlots: z.number().min(1, "Instructor slots must be at least 1").default(1),
+  sessionDescription: z.string().optional().transform(val => val === "" ? undefined : val),
+});
+
+// Import the unified shift schema
+import { unifiedShiftSchema } from "@shared/schema";
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  // Authentication
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { username, password } = req.body || {};
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
+      }
+
+      const user = await storage.getUserByUsername(username);
+      if (!user) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      // For now, use plain-text comparison if a password exists on the user record.
+      // If the user record has no password (e.g., in-memory seed), allow any password in dev.
+      if ((user as any).password && (user as any).password !== password) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      const safeUser = {
+        id: (user as any).id,
+        username: (user as any).username,
+        name: (user as any).name,
+        email: (user as any).email || null,
+        role: (user as any).role,
+        firstName: (user as any).firstName || null,
+        lastName: (user as any).lastName || null,
+        institution: (user as any).institution || null,
+        studentLevel: (user as any).studentLevel || null,
+      };
+
+      // Optionally issue a placeholder token for client-side storage
+      const token = "dev-token";
+
+      return res.json({ user: safeUser, role: safeUser.role, token });
+    } catch (error) {
+      console.error("Login error:", error);
+      const devDetails = process.env.NODE_ENV === 'development' && error instanceof Error ? { details: error.message } : {};
+      return res.status(500).json({ error: "Login failed", ...devDetails });
+    }
+  });
+
+  // Users API routes
+  app.get("/api/users", async (req, res) => {
+    try {
+      const allUsers = await storage.getAllUsers();
+      // Filter out passwords for security
+      const safeUsers = allUsers.map(user => {
+        const { password: _, ...safeUser } = user;
+        return safeUser;
+      });
+      res.json(safeUsers);
+    } catch (error) {
+      console.error("Users fetch error:", error);
+      res.status(500).json({ message: "Failed to fetch users", error: error.message });
+    }
+  });
+
+  app.post("/api/users", async (req, res) => {
+    try {
+      const validatedData = insertUserSchema.parse(req.body);
+      
+      // Check if username already exists
+      const existingUser = await storage.getUserByUsername(validatedData.username);
+      if (existingUser) {
+        return res.status(400).json({ message: "Username already exists" });
+      }
+
+      // Create the user
+      const newUser = await storage.createUser(validatedData);
+
+      // Return success response (don't include password)
+      const { password: _, ...userResponse } = newUser;
+      res.status(201).json({
+        message: "User created successfully",
+        user: userResponse
+      });
+    } catch (error) {
+      console.error("User creation error:", error);
+      res.status(500).json({ message: "User creation failed", error: error.message });
+    }
+  });
+
+  // Paramedic Requirements
+  app.get("/api/paramedic-requirements", async (req, res) => {
+    try {
+      const requirements = await storage.getAllParamedicRequirements();
+      res.json(requirements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch requirements", error });
+    }
+  });
+
+  app.post("/api/paramedic-requirements", async (req, res) => {
+    try {
+      const validatedData = insertParamedicRequirementSchema.parse(req.body);
+      const requirement = await storage.createOrUpdateParamedicRequirement(validatedData);
+      res.json(requirement);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid requirement data", error });
+    }
+  });
+
+  app.post("/api/paramedic-requirements/bulk", async (req, res) => {
+    try {
+      const requirements = req.body;
+      const results = await storage.bulkUpdateParamedicRequirements(requirements);
+      res.json(results);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to bulk update paramedic requirements", error });
+    }
+  });
+
+  // New endpoint to seed OEMS paramedic requirements
+  app.post("/api/paramedic-requirements/seed-oems", async (req, res) => {
+    try {
+      const results = await storage.seedOemsParamedicRequirements();
+      res.json({ 
+        message: "OEMS paramedic requirements seeded successfully", 
+        count: results.length,
+        requirements: results 
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to seed OEMS requirements", error });
+    }
+  });
+
+  // Get paramedic requirements by category
+  app.get("/api/paramedic-requirements/category/:category", async (req, res) => {
+    try {
+      const { category } = req.params;
+      const requirements = await storage.getParamedicRequirementsByCategory(category);
+      res.json(requirements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch requirements by category", error });
+    }
+  });
+
+  // Get skill success rate for a student and requirement
+  app.get("/api/skill-success-rate/:studentId/:requirementId", async (req, res) => {
+    try {
+      const { studentId, requirementId } = req.params;
+      const successRate = await storage.getSkillSuccessRate(studentId, requirementId);
+      res.json(successRate);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch skill success rate", error });
+    }
+  });
+
+  // Update skill success rate for a student and requirement
+  app.post("/api/skill-success-rate/:studentId/:requirementId", async (req, res) => {
+    try {
+      const { studentId, requirementId } = req.params;
+      const successData = req.body;
+      const result = await storage.updateSkillSuccessRate(studentId, requirementId, successData);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update skill success rate", error });
+    }
+  });
+
+  // Get OEMS paramedic requirements for student display
+  app.get("/api/paramedic-requirements/student-display", async (req, res) => {
+    try {
+      const requirements = await storage.getOemsParamedicRequirementsForStudent();
+      res.json(requirements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch OEMS requirements for student display", error });
+    }
+  });
+
+  // AEMT Requirements
+  app.get("/api/aemt-requirements", async (req, res) => {
+    try {
+      const requirements = await storage.getAllAemtRequirements();
+      res.json(requirements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch AEMT requirements", error });
+    }
+  });
+
+  app.post("/api/aemt-requirements", async (req, res) => {
+    try {
+      const validatedData = insertAemtRequirementSchema.parse(req.body);
+      const requirement = await storage.createOrUpdateAemtRequirement(validatedData);
+      res.json(requirement);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid AEMT requirement data", error });
+    }
+  });
+
+  app.post("/api/aemt-requirements/bulk", async (req, res) => {
+    try {
+      const requirements = req.body;
+      const results = await storage.bulkUpdateAemtRequirements(requirements);
+      res.json(results);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to bulk save AEMT requirements", error });
+    }
+  });
+
+  // EMT Requirements
+  app.get("/api/emt-requirements", async (req, res) => {
+    try {
+      const requirements = await storage.getAllEmtRequirements();
+      res.json(requirements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch EMT requirements", error });
+    }
+  });
+
+  app.post("/api/emt-requirements", async (req, res) => {
+    try {
+      const validatedData = insertEmtRequirementSchema.parse(req.body);
+      const requirement = await storage.createOrUpdateEmtRequirement(validatedData);
+      res.json(requirement);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid EMT requirement data", error });
+    }
+  });
+
+  app.post("/api/emt-requirements/bulk", async (req, res) => {
+    try {
+      const requirements = req.body;
+      const results = await storage.bulkUpdateEmtRequirements(requirements);
+      res.json(results);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to bulk save EMT requirements", error });
+    }
+  });
+
+  // EMR Requirements
+  app.get("/api/emr-requirements", async (req, res) => {
+    try {
+      const requirements = await storage.getAllEmrRequirements();
+      res.json(requirements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch EMR requirements", error });
+    }
+  });
+
+  app.post("/api/emr-requirements", async (req, res) => {
+    try {
+      const validatedData = insertEmrRequirementSchema.parse(req.body);
+      const requirement = await storage.createOrUpdateEmrRequirement(validatedData);
+      res.json(requirement);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid EMR requirement data", error });
+    }
+  });
+
+  app.post("/api/emr-requirements/bulk", async (req, res) => {
+    try {
+      const requirements = req.body;
+      const results = await storage.bulkUpdateEmrRequirements(requirements);
+      res.json(results);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to bulk save EMR requirements", error });
+    }
+  });
+
+  // Cohorts
+  app.get("/api/cohorts", async (req, res) => {
+    try {
+      const cohorts = await storage.getAllCohorts();
+      res.json(cohorts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch cohorts", error });
+    }
+  });
+
+  // Cohort Requirements
+  app.get("/api/cohorts/:cohortId/requirements", async (req, res) => {
+    try {
+      const { cohortId } = req.params;
+      const requirements = await storage.getCohortRequirements(cohortId);
+      res.json(requirements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch cohort requirements", error });
+    }
+  });
+
+  app.get("/api/cohorts/:cohortId/requirements-with-defaults", async (req, res) => {
+    try {
+      const { cohortId } = req.params;
+      const { certificationLevel } = req.query;
+      
+      if (!certificationLevel || typeof certificationLevel !== 'string') {
+        return res.status(400).json({ message: "certificationLevel query parameter is required" });
+      }
+      
+      const requirements = await storage.getCohortRequirementsWithDefaults(cohortId, certificationLevel);
+      res.json(requirements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch cohort requirements with defaults", error });
+    }
+  });
+
+  app.post("/api/cohorts/:cohortId/requirements", async (req, res) => {
+    try {
+      const { cohortId } = req.params;
+      const validatedData = insertCohortRequirementSchema.parse({
+        ...req.body,
+        cohortId
+      });
+      const requirement = await storage.createOrUpdateCohortRequirement(validatedData);
+      res.json(requirement);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid cohort requirement data", error });
+    }
+  });
+
+  app.post("/api/cohorts/:cohortId/requirements/bulk", async (req, res) => {
+    try {
+      const { cohortId } = req.params;
+      const requirements = req.body.map((req: any) => ({
+        ...req,
+        cohortId
+      }));
+      const results = await storage.bulkUpdateCohortRequirements(cohortId, requirements);
+      res.json(results);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to bulk save cohort requirements", error });
+    }
+  });
+
+  app.delete("/api/cohorts/requirements/:requirementId", async (req, res) => {
+    try {
+      const { requirementId } = req.params;
+      const success = await storage.deleteCohortRequirement(requirementId);
+      if (success) {
+        res.json({ message: "Requirement deleted successfully" });
+      } else {
+        res.status(404).json({ message: "Requirement not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete cohort requirement", error });
+    }
+  });
+
+  app.post("/api/cohorts", async (req, res) => {
+    try {
+      // Extract invitationEmails before validation since it's not part of the cohort schema
+      const { invitationEmails, ...cohortData } = req.body;
+      
+      // Validate the cohort data (dates are already in YYYY-MM-DD format)
+      const inputData = insertCohortSchema.parse(cohortData);
+      
+      const cohort = await storage.createCohort(inputData);
+      
+      // Send email invitations to students if provided
+      if (invitationEmails && invitationEmails.length > 0) {
+        await storage.sendCohortInvitations(cohort.id, invitationEmails);
+      }
+      
+      res.status(201).json(cohort);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create cohort", error });
+    }
+  });
+
+  app.get("/api/cohorts/:id", async (req, res) => {
+    try {
+      const cohort = await storage.getCohort(req.params.id);
+      if (!cohort) {
+        return res.status(404).json({ message: "Cohort not found" });
+      }
+      res.json(cohort);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch cohort", error });
+    }
+  });
+
+
+
+  app.put("/api/cohorts/:id", async (req, res) => {
+    try {
+      // Full cohort update
+      const { invitationEmails, ...cohortData } = req.body;
+      
+      // Validate the cohort data (dates are already in YYYY-MM-DD format)
+      const inputData = insertCohortSchema.parse(cohortData);
+      
+      const cohort = await storage.updateCohort(req.params.id, inputData);
+      
+      if (!cohort) {
+        return res.status(404).json({ message: "Cohort not found" });
+      }
+      
+      // Send email invitations to students if provided
+      if (invitationEmails && invitationEmails.length > 0) {
+        await storage.sendCohortInvitations(cohort.id, invitationEmails);
+      }
+      
+      res.json(cohort);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update cohort", error });
+    }
+  });
+
+  // Cohort Students
+  app.get("/api/cohorts/:cohortId/students", async (req, res) => {
+    try {
+      // Use the new enrollment system
+      const enrollments = await storage.getCurrentEnrollmentsByCohort(req.params.cohortId);
+      
+      if (enrollments.length === 0) {
+        // No students enrolled in this cohort
+        res.json([]);
+        return;
+      }
+      
+      // Get student details for enrolled students
+      const studentIds = enrollments.map(e => e.studentId);
+      const students = await db.select({
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        name: users.name,
+        email: users.email,
+        studentLevel: users.studentLevel,
+        institution: users.institution
+      }).from(users).where(inArray(users.id, studentIds));
+      
+      res.json(students);
+    } catch (error) {
+      console.error("Error fetching cohort students:", error);
+      res.json([]); // Return empty array instead of all students
+    }
+  });
+
+  // New enrollment system endpoints
+  app.post("/api/enrollments", async (req, res) => {
+    try {
+      const { studentId, cohortId, createdBy } = req.body;
+      
+      if (!studentId || !cohortId) {
+        return res.status(400).json({ message: "Student ID and Cohort ID are required" });
+      }
+      
+      const enrollment = await storage.enrollStudent(studentId, cohortId, createdBy);
+      res.status(201).json(enrollment);
+    } catch (error) {
+      console.error("Error enrolling student:", error);
+      res.status(500).json({ message: "Failed to enroll student", error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.patch("/api/enrollments/:studentId/status", async (req, res) => {
+    try {
+      const { status, reason, createdBy } = req.body;
+      
+      if (!status || !['graduated', 'withdrawn', 'transferred'].includes(status)) {
+        return res.status(400).json({ message: "Valid status is required" });
+      }
+      
+      const enrollment = await storage.updateEnrollmentStatus(req.params.studentId, status, reason, createdBy);
+      if (!enrollment) {
+        return res.status(404).json({ message: "Student enrollment not found" });
+      }
+      
+      res.json(enrollment);
+    } catch (error) {
+      console.error("Error updating enrollment status:", error);
+      res.status(500).json({ message: "Failed to update enrollment status", error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/enrollments/:studentId/history", async (req, res) => {
+    try {
+      const history = await storage.getEnrollmentHistory(req.params.studentId);
+      res.json(history);
+    } catch (error) {
+      console.error("Error fetching enrollment history:", error);
+      res.status(500).json({ message: "Failed to fetch enrollment history", error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get all current enrollments for dashboard metrics
+  app.get("/api/enrollments/current", async (req, res) => {
+    try {
+      const currentEnrollments = await storage.getAllCurrentEnrollments();
+      res.json(currentEnrollments);
+    } catch (error) {
+      console.error("Error fetching current enrollments:", error);
+      res.status(500).json({ message: "Failed to fetch current enrollments", error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/cohorts/:cohortId/enrollment-history", async (req, res) => {
+    try {
+      const history = await storage.getEnrollmentHistoryByCohort(req.params.cohortId);
+      res.json(history);
+    } catch (error) {
+      console.error("Error fetching cohort enrollment history:", error);
+      res.status(500).json({ message: "Failed to fetch cohort enrollment history", error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get all students from all cohorts
+  app.get('/api/students/all', async (req, res) => {
+    try {
+      // Use the ORM approach since raw queries don't work with Neon
+      const allStudents = await db.select({
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        name: users.name,
+        email: users.email,
+        studentLevel: users.studentLevel,
+        institution: users.institution
+      }).from(users).where(eq(users.role, 'student'));
+      
+      res.json(allStudents);
+    } catch (error) {
+      console.error('Error fetching all students:', error);
+      res.status(500).json({ message: 'Internal server error' });
+    }
+  });
+
+  // Cohort Invitations
+  app.get("/api/cohorts/:cohortId/invitations", async (req, res) => {
+    try {
+      const invitations = await storage.getCohortInvitations(req.params.cohortId);
+      res.json(invitations);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch invitations", error });
+    }
+  });
+
+  // Shifts
+  app.get("/api/shifts", async (req, res) => {
+    try {
+      const shifts = await storage.getAllShifts();
+      res.json(shifts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch shifts", error });
+    }
+  });
+
+  // Get available shifts for student signup
+  app.get("/api/shifts/available", async (req, res) => {
+    try {
+      const shifts = await storage.getAllShifts();
+      res.json(shifts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch available shifts", error });
+    }
+  });
+
+  // Get unified shifts (both clinical/field shifts and lab sessions)
+  app.get("/api/unified-shifts", async (req, res) => {
+    try {
+      const shifts = await storage.getAllShifts();
+      const labSessions = await storage.getAllLabSessions();
+      
+      // Transform lab sessions to match shift format for unified view
+      const transformedLabSessions = labSessions.map((session: any) => ({
+        id: session.id,
+        title: session.title,
+        location: session.location,
+        date: session.date,
+        startTime: session.startTime,
+        endTime: session.endTime,
+        shiftType: "lab",
+        labType: session.labType,
+        sessionType: session.sessionType,
+        skills: session.skills,
+        certificationLevel: session.certificationLevel,
+        instructorId: session.instructorId,
+        maxStudents: session.maxStudents,
+        currentStudents: session.currentStudents,
+        status: session.status,
+        notes: session.notes,
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt,
+        // Add capacity info for consistency
+        studentSlots: session.maxStudents,
+        // Mark as lab session for frontend identification
+        isLabSession: true,
+      }));
+      
+      // For clinical/field shifts, just return the basic shift data
+      // Capacity checking is handled on the frontend based on enrollment status
+      const shiftsWithBasicData = shifts.map((shift: any) => {
+        if (shift.shiftType === "lab") {
+          return shift; // Lab sessions already have currentStudents
+        }
+        
+        // Return basic shift data without capacity info
+        return shift;
+      });
+      
+      // Combine both types
+      const unifiedShifts = [...shiftsWithBasicData, ...transformedLabSessions];
+      
+      res.json(unifiedShifts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch unified shifts", error });
+    }
+  });
+
+  app.get("/api/shifts/:id", async (req, res) => {
+    try {
+      const shift = await storage.getShift(req.params.id);
+      if (!shift) {
+        return res.status(404).json({ message: "Shift not found" });
+      }
+      res.json(shift);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch shift", error });
+    }
+  });
+
+
+
+  app.post("/api/shifts", async (req, res) => {
+    try {
+      const validatedData = createShiftSchema.parse(req.body);
+      const shift = await storage.createShift(validatedData);
+      res.status(201).json(shift);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create shift", error });
+    }
+  });
+
+  // Create unified shift (handles both clinical/field shifts and lab sessions)
+  app.post("/api/unified-shifts", async (req, res) => {
+    try {
+      const validatedData = unifiedShiftSchema.parse(req.body);
+      
+      // Transform the data for database insertion
+      const shiftData = {
+        ...validatedData,
+        date: new Date(validatedData.date),
+        // Set appropriate capacity field based on shift type
+        studentSlots: validatedData.shiftType === "lab" ? validatedData.maxStudents || 8 : validatedData.studentSlots || 1,
+        // For lab sessions, set maxStudents if not provided
+        maxStudents: validatedData.shiftType === "lab" ? validatedData.maxStudents || 8 : undefined,
+        // For lab sessions, set currentStudents to 0
+        currentStudents: validatedData.shiftType === "lab" ? 0 : undefined,
+      };
+      
+      const shift = await storage.createShift(shiftData);
+      res.status(201).json(shift);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create unified shift", error });
+    }
+  });
+
+  app.patch("/api/shifts/:id", async (req, res) => {
+    try {
+      const shift = await storage.updateShift(req.params.id, req.body);
+      if (!shift) {
+        return res.status(404).json({ message: "Shift not found" });
+      }
+      res.json(shift);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update shift", error });
+    }
+  });
+
+  app.delete("/api/shifts/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteShift(req.params.id);
+      if (!success) {
+        return res.status(404).json({ message: "Shift not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete shift", error });
+    }
+  });
+
+  // Reopen a closed shift for documentation
+  app.post("/api/shifts/:id/reopen", async (req, res) => {
+    try {
+      const { reason } = req.body;
+      if (!reason) {
+        return res.status(400).json({ message: "Reason is required for reopening" });
+      }
+      
+      // Update the shift status to open
+      const shift = await storage.updateShift(req.params.id, { 
+        status: "open",
+        notes: reason 
+      });
+      
+      if (!shift) {
+        return res.status(404).json({ message: "Shift not found" });
+      }
+
+      // Also update any related scheduled shifts to allow documentation
+      await storage.reopenScheduledShiftsForShift(req.params.id);
+      
+      res.json({ 
+        message: "Shift reopened successfully", 
+        shift,
+        reopenedAt: new Date().toISOString(),
+        reason 
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to reopen shift", error });
+    }
+  });
+
+  // Global signup settings
+  app.get("/api/shifts/signup-settings", async (req, res) => {
+    try {
+      // For now, we'll use a simple in-memory state. In production, this would be stored in database
+      const signupSettings = { signupsEnabled: true };
+      res.json(signupSettings);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get signup settings", error });
+    }
+  });
+
+  app.put("/api/shifts/signup-settings", async (req, res) => {
+    try {
+      const { signupsEnabled } = req.body;
+      if (typeof signupsEnabled !== 'boolean') {
+        return res.status(400).json({ message: "signupsEnabled must be a boolean" });
+      }
+      
+      // For now, we'll just return success. In production, this would update database settings
+      const updatedSettings = { signupsEnabled };
+      res.json({ 
+        message: `Student signups ${signupsEnabled ? 'enabled' : 'disabled'} successfully`,
+        settings: updatedSettings 
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update signup settings", error });
+    }
+  });
+
+  // Admin Shifts - Admin-specific shift management
+  app.get("/api/admin/shifts", async (req, res) => {
+    try {
+      const shifts = await storage.getAllShifts();
+      res.json(shifts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch admin shifts", error });
+    }
+  });
+
+  app.post("/api/admin/shifts", async (req, res) => {
+  try {
+    console.log("Raw date received:", req.body.date);
+    console.log("Date type:", typeof req.body.date);
+    const validatedData = createShiftSchema.parse(req.body);
+    console.log("Validated date:", validatedData.date);
+    console.log("Validated date type:", typeof validatedData.date);
+    const shift = await storage.createShift(validatedData);
+    res.status(201).json(shift);
+  } catch (error) {
+    res.status(400).json({ message: "Failed to create admin shift", error });
+  }
+});
+
+app.patch("/api/admin/shifts/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const validatedData = createShiftSchema.parse(req.body);
+    const shift = await storage.updateShift(id, validatedData);
+    
+    // NEW: Integrate with progress tracking service for shift completion
+    if (validatedData.status === 'completed' && shift) {
+      try {
+        const { ProgressTrackingService } = await import('./services/ProgressTrackingService');
+        const progressService = new ProgressTrackingService();
+        
+        // Get all students enrolled in this shift
+        const shiftEnrollments = await storage.getShiftEnrollments(id);
+        
+        // Track shift completion for each enrolled student
+        for (const enrollment of shiftEnrollments) {
+          try {
+            await progressService.trackShiftCompletion(shift, enrollment.studentId, enrollment.cohortId);
+            console.log(`Progress tracking completed for shift completion by student ${enrollment.studentId}`);
+          } catch (studentProgressError) {
+            console.error(`Progress tracking error for student ${enrollment.studentId}:`, studentProgressError);
+            // Continue with other students even if one fails
+          }
+        }
+      } catch (progressError) {
+        console.error('Progress tracking error (non-blocking):', progressError);
+        // Don't fail the shift update if progress tracking fails
+      }
+    }
+    
+    res.json(shift);
+  } catch (error) {
+    res.status(400).json({ message: "Failed to update admin shift", error });
+  }
+});
+
+  // Rotations
+  app.get("/api/rotations", async (req, res) => {
+    try {
+      const rotations = await storage.getAllRotations();
+      res.json(rotations);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch rotations", error });
+    }
+  });
+
+  app.get("/api/rotations/:id", async (req, res) => {
+    try {
+      const rotation = await storage.getRotation(req.params.id);
+      if (!rotation) {
+        return res.status(404).json({ message: "Rotation not found" });
+      }
+      res.json(rotation);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch rotation", error });
+    }
+  });
+
+  app.post("/api/rotations", async (req, res) => {
+    try {
+      const validatedData = insertRotationSchema.parse(req.body);
+      const rotation = await storage.createRotation(validatedData);
+      res.status(201).json(rotation);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create rotation", error });
+    }
+  });
+
+  app.patch("/api/rotations/:id", async (req, res) => {
+    try {
+      const rotation = await storage.updateRotation(req.params.id, req.body);
+      if (!rotation) {
+        return res.status(404).json({ message: "Rotation not found" });
+      }
+      res.json(rotation);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update rotation", error });
+    }
+  });
+
+  app.delete("/api/rotations/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteRotation(req.params.id);
+      if (!success) {
+        return res.status(404).json({ message: "Rotation not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete rotation", error });
+    }
+  });
+
+  // Scheduled Shifts
+  app.get("/api/scheduled-shifts", async (req, res) => {
+    try {
+      const scheduledShifts = await storage.getAllScheduledShifts();
+      res.json(scheduledShifts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch scheduled shifts", error });
+    }
+  });
+
+  app.get("/api/scheduled-shifts/:id", async (req, res) => {
+    try {
+      const scheduledShift = await storage.getScheduledShift(req.params.id);
+      if (!scheduledShift) {
+        return res.status(404).json({ message: "Scheduled shift not found" });
+      }
+      res.json(scheduledShift);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch scheduled shift", error });
+    }
+  });
+
+  app.get("/api/students/:studentId/scheduled-shifts", async (req, res) => {
+    try {
+      const scheduledShifts = await storage.getScheduledShiftsByStudent(req.params.studentId);
+      res.json(scheduledShifts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch student scheduled shifts", error });
+    }
+  });
+
+  // Get student shifts (completed and in-progress)
+  app.get("/api/students/:studentId/shifts", async (req, res) => {
+    try {
+      // Query shifts using raw SQL
+      const shifts = await pool.query(`
+        SELECT * FROM shifts 
+        WHERE user_id = $1 
+        ORDER BY date DESC
+      `, [req.params.studentId]);
+      
+      res.json((shifts.rows || []).map((shift: any) => ({
+        ...shift,
+        site: shift.location, // Map location to site for compatibility
+        hours: 12 // Default hours if not stored
+      })));
+    } catch (error) {
+      console.error("Error fetching student shifts:", error);
+      res.status(500).json({ message: "Failed to fetch student shifts", error: error.message });
+    }
+  });
+
+  // Get shift details with PCRs, evaluations, and skills
+  app.get("/api/shifts/:shiftId/details", async (req, res) => {
+    try {
+      const shiftId = req.params.shiftId;
+      
+      // Get PCRs for this shift
+      const pcrsResult = await pool.query(`
+        SELECT * FROM pcrs WHERE shift_id = $1
+      `, [shiftId]);
+      
+      // Get evaluations for this shift  
+      const evaluationsResult = await pool.query(`
+        SELECT * FROM shift_evaluations WHERE shift_id = $1
+      `, [shiftId]);
+      
+      // Get isolated skills for this shift
+      const skillsResult = await pool.query(`
+        SELECT * FROM isolated_skills WHERE shift_id = $1
+      `, [shiftId]);
+      
+      res.json({
+        pcrs: pcrsResult.rows || [],
+        evaluations: evaluationsResult.rows || [],
+        isolatedSkills: skillsResult.rows || []
+      });
+    } catch (error) {
+      console.error("Error fetching shift details:", error);
+      res.status(500).json({ message: "Failed to fetch shift details", error: error.message });
+    }
+  });
+
+  app.get("/api/shifts/:shiftId/scheduled-shifts", async (req, res) => {
+    try {
+      const scheduledShifts = await storage.getScheduledShiftsByShift(req.params.shiftId);
+      res.json(scheduledShifts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch shift scheduled shifts", error });
+    }
+  });
+
+  app.post("/api/scheduled-shifts", async (req, res) => {
+    try {
+      const validatedData = insertScheduledShiftSchema.parse(req.body);
+      const scheduledShift = await storage.createScheduledShift(validatedData);
+      res.status(201).json(scheduledShift);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create scheduled shift", error });
+    }
+  });
+
+  app.patch("/api/scheduled-shifts/:id", async (req, res) => {
+    try {
+      const scheduledShift = await storage.updateScheduledShift(req.params.id, req.body);
+      if (!scheduledShift) {
+        return res.status(404).json({ message: "Scheduled shift not found" });
+      }
+      res.json(scheduledShift);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update scheduled shift", error });
+    }
+  });
+
+  // Student Lab Completions
+  app.get("/api/student-lab-completions", async (req, res) => {
+    try {
+      const completions = await storage.getAllStudentLabCompletions();
+      res.json(completions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch lab completions", error });
+    }
+  });
+
+  app.get("/api/students/:studentId/lab-completions", async (req, res) => {
+    try {
+      const completions = await storage.getStudentLabCompletionsByStudent(req.params.studentId);
+      res.json(completions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch student lab completions", error });
+    }
+  });
+
+  app.get("/api/cohorts/:cohortId/lab-completions", async (req, res) => {
+    try {
+      const completions = await storage.getStudentLabCompletionsByCohort(req.params.cohortId);
+      res.json(completions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch cohort lab completions", error });
+    }
+  });
+
+  app.post("/api/student-lab-completions", async (req, res) => {
+    try {
+      const validatedData = insertStudentLabCompletionSchema.parse(req.body);
+      const completion = await storage.createStudentLabCompletion(validatedData);
+      res.status(201).json(completion);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create lab completion", error });
+    }
+  });
+
+  app.patch("/api/student-lab-completions/:id", async (req, res) => {
+    try {
+      const completion = await storage.updateStudentLabCompletion(req.params.id, req.body);
+      if (!completion) {
+        return res.status(404).json({ message: "Lab completion not found" });
+      }
+      res.json(completion);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update lab completion", error });
+    }
+  });
+
+  app.delete("/api/student-lab-completions/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteStudentLabCompletion(req.params.id);
+      if (!success) {
+        return res.status(404).json({ message: "Lab completion not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete lab completion", error });
+    }
+  });
+
+  // Patient Care Reports API routes
+  app.get("/api/patient-care-reports", async (req, res) => {
+    try {
+      const reports = await storage.getAllPatientCareReports();
+      res.json(reports);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch PCR reports", error });
+    }
+  });
+
+  app.get("/api/students/:studentId/patient-care-reports", async (req, res) => {
+    try {
+      const reports = await storage.getPatientCareReportsByStudent(req.params.studentId);
+      res.json(reports);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch student PCR reports", error });
+    }
+  });
+
+  // Get individual PCR report by ID
+  app.get("/api/patient-care-reports/:id", async (req, res) => {
+    try {
+      const report = await storage.getPatientCareReport(req.params.id);
+      if (!report) {
+        return res.status(404).json({ message: "PCR report not found" });
+      }
+      res.json(report);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch PCR report", error });
+    }
+  });
+
+  app.post("/api/patient-care-reports", async (req, res) => {
+    try {
+      console.log('Creating PCR with data:', req.body);
+      const validatedData = insertPatientCareReportSchema.parse(req.body);
+      // Automatically set submittedAt since PCRs are no longer drafts
+      validatedData.submittedAt = new Date();
+      console.log('Validated PCR data:', validatedData);
+      const report = await storage.createPatientCareReport(validatedData);
+      console.log('Created PCR report:', report);
+      
+      // NEW: Integrate with progress tracking service
+      console.log('Starting progress tracking integration...');
+      try {
+        console.log('Attempting to import ProgressTrackingService...');
+        const { ProgressTrackingService } = await import('./services/ProgressTrackingService');
+        console.log('ProgressTrackingService imported successfully');
+        
+        const progressService = new ProgressTrackingService();
+        console.log('ProgressTrackingService instantiated');
+        
+        // Get the student's cohort ID for progress tracking
+        console.log('Getting student enrollment for studentId:', validatedData.studentId);
+        const studentEnrollment = await storage.getCurrentEnrollment(validatedData.studentId);
+        console.log('Student enrollment result:', studentEnrollment);
+        
+        if (studentEnrollment) {
+          console.log('Creating PCR object for progress tracking...');
+          // Create a PCR object for progress tracking
+          const pcrForTracking = {
+            id: report.id,
+            studentId: validatedData.studentId,
+            cohortId: studentEnrollment.cohortId,
+            shiftId: validatedData.shiftId,
+            chiefComplaint: validatedData.chiefComplaint || 'Not specified',
+            patientAge: validatedData.patientAge || null,
+            chiefComplaintArray: validatedData.chiefComplaintArray || [],
+            pathologyAssessment: validatedData.pathologyAssessment || [],
+            interventions: [
+              ...(Array.isArray(req.body.cardiacSkills) ? req.body.cardiacSkills : []),
+              ...(Array.isArray(req.body.airwaySkills) ? req.body.airwaySkills : []),
+              ...(Array.isArray(req.body.ivIoBloodDraw) ? req.body.ivIoBloodDraw : []),
+              ...(Array.isArray(req.body.medications) ? req.body.medications : [])
+            ],
+            procedures: validatedData.procedures || []
+          };
+          
+          console.log('PCR object created for tracking:', pcrForTracking);
+          console.log('Debug - Original data:');
+          console.log('  cardiacSkills:', req.body.cardiacSkills);
+          console.log('  airwaySkills:', req.body.airwaySkills);
+          console.log('  ivIoBloodDraw:', req.body.ivIoBloodDraw);
+          console.log('  medications:', req.body.medications);
+          console.log('  Final interventions array:', pcrForTracking.interventions);
+          
+          // Track PCR completion for progress
+          console.log('Calling trackPcrCompletion...');
+          await progressService.trackPcrCompletion(pcrForTracking);
+          console.log(`Progress tracking completed for PCR submission by student ${validatedData.studentId}`);
+        } else {
+          console.log('No student enrollment found for studentId:', validatedData.studentId);
+        }
+      } catch (progressError) {
+        console.error('Progress tracking error (non-blocking):', progressError);
+        console.error('Error stack:', progressError instanceof Error ? progressError.stack : 'No stack trace');
+        // Don't fail the PCR submission if progress tracking fails
+      }
+      
+      res.status(201).json(report);
+    } catch (error) {
+      console.error('Error creating PCR:', error);
+      res.status(400).json({ message: "Failed to create PCR report", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.patch("/api/patient-care-reports/:id", async (req, res) => {
+    try {
+      // Automatically set submittedAt since PCRs are no longer drafts
+      const updateData = { ...req.body, submittedAt: new Date() };
+      const report = await storage.updatePatientCareReport(req.params.id, updateData);
+      if (!report) {
+        return res.status(404).json({ message: "PCR report not found" });
+      }
+      res.json(report);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update PCR report", error });
+    }
+  });
+
+
+
+  // Get PCRs by shift ID for cohort management
+  app.get("/api/pcrs/:shiftId", async (req, res) => {
+    try {
+      const shiftId = req.params.shiftId;
+      const studentId = req.query.studentId as string;
+      console.log('Fetching PCRs for shiftId:', shiftId, 'and studentId:', studentId);
+      
+      let reports;
+      if (studentId) {
+        // Filter by both shift and student
+        reports = await storage.getPatientCareReportsByShiftAndStudent(shiftId, studentId);
+      } else {
+        // Fallback to shift-only filtering (for admin/cohort management)
+        reports = await storage.getPatientCareReportsByShift(shiftId);
+      }
+      
+      console.log('Retrieved PCRs for shift:', reports);
+      res.json(reports);
+    } catch (error) {
+      console.error('Error fetching PCRs for shift:', error);
+      res.status(500).json({ message: "Failed to fetch PCR reports for shift", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Isolated Skills Reports API routes
+  app.get("/api/isolated-skills-reports", async (req, res) => {
+    try {
+      const reports = await storage.getAllIsolatedSkillsReports();
+      res.json(reports);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch isolated skills reports", error });
+    }
+  });
+
+  app.get("/api/students/:studentId/isolated-skills-reports", async (req, res) => {
+    try {
+      const reports = await storage.getIsolatedSkillsReportsByStudent(req.params.studentId);
+      res.json(reports);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch student isolated skills reports", error });
+    }
+  });
+
+  // Get Isolated Skills Reports by shift ID
+  app.get("/api/isolated-skills-reports/:shiftId", async (req, res) => {
+    try {
+      const shiftId = req.params.shiftId;
+      const studentId = req.query.studentId as string;
+      console.log('Fetching Isolated Skills Reports for shiftId:', shiftId, 'and studentId:', studentId);
+      
+      let reports;
+      if (studentId) {
+        // Filter by both shift and student
+        reports = await storage.getIsolatedSkillsReportsByShiftAndStudent(shiftId, studentId);
+      } else {
+        // Fallback to shift-only filtering (for admin/cohort management)
+        reports = await storage.getIsolatedSkillsReportsByShift(shiftId);
+      }
+      
+      console.log('Retrieved Isolated Skills Reports for shift:', reports);
+      res.json(reports);
+    } catch (error) {
+      console.error('Error fetching Isolated Skills Reports for shift:', error);
+      res.status(500).json({ message: "Failed to fetch Isolated Skills Reports for shift", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Get single Isolated Skills Report by ID
+  app.get("/api/isolated-skills-reports/report/:id", async (req, res) => {
+    try {
+      const reportId = req.params.id;
+      console.log('Fetching Isolated Skills Report by ID:', reportId);
+      const report = await storage.getIsolatedSkillsReportById(reportId);
+      if (!report) {
+        return res.status(404).json({ message: "Isolated skills report not found" });
+      }
+      console.log('Retrieved Isolated Skills Report:', report);
+      res.json(report);
+    } catch (error) {
+      console.error('Error fetching Isolated Skills Report by ID:', error);
+      res.status(500).json({ message: "Failed to fetch Isolated Skills Report", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/api/isolated-skills-reports", async (req, res) => {
+    try {
+      const validatedData = insertIsolatedSkillsReportSchema.parse(req.body);
+      const report = await storage.createIsolatedSkillsReport(validatedData);
+      
+      // NEW: Integrate with progress tracking service
+      try {
+        const { ProgressTrackingService } = await import('./services/ProgressTrackingService');
+        const progressService = new ProgressTrackingService();
+        
+        // Get the student's cohort ID for progress tracking
+        const studentEnrollment = await storage.getCurrentEnrollment(validatedData.studentId);
+        if (studentEnrollment) {
+          // Track isolated skills completion for progress
+          await progressService.trackIsolatedSkillsCompletion(report);
+          console.log(`Progress tracking completed for isolated skills submission by student ${validatedData.studentId}`);
+        }
+      } catch (progressError) {
+        console.error('Progress tracking error (non-blocking):', progressError);
+        // Don't fail the skills submission if progress tracking fails
+      }
+      
+      res.status(201).json(report);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create isolated skills report", error });
+    }
+  });
+
+  app.patch("/api/isolated-skills-reports/:id", async (req, res) => {
+    try {
+      const report = await storage.updateIsolatedSkillsReport(req.params.id, req.body);
+      if (!report) {
+        return res.status(404).json({ message: "Isolated skills report not found" });
+      }
+      res.json(report);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update isolated skills report", error });
+    }
+  });
+
+  // Mark isolated skills report as submitted with timestamp
+  app.patch("/api/isolated-skills-reports/:id/submit", async (req, res) => {
+    try {
+      const report = await storage.updateIsolatedSkillsReport(req.params.id, {
+        status: "submitted",
+        submittedAt: new Date()
+      });
+      if (!report) {
+        return res.status(404).json({ message: "Isolated skills report not found" });
+      }
+      res.json(report);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to submit isolated skills report", error });
+    }
+  });
+
+  // Get skills by shift ID for cohort management
+  app.get("/api/skills/:shiftId", async (req, res) => {
+    try {
+      // For demo purposes, return sample skills based on shift ID pattern
+      const shiftId = req.params.shiftId;
+      let sampleSkills: any[] = [];
+      
+      if (shiftId.includes('-1')) {
+        // First shift - multiple skills
+        sampleSkills = [
+          {
+            id: `skill-${shiftId}-1`,
+            shiftId: shiftId,
+            skillName: "IV Insertion",
+            difficultyLevel: "Intermediate",
+            successful: true,
+            notes: "Performed successfully on first attempt"
+          },
+          {
+            id: `skill-${shiftId}-2`,
+            shiftId: shiftId,
+            skillName: "Patient Assessment",
+            difficultyLevel: "Basic",
+            successful: true,
+            notes: "Complete assessment conducted"
+          },
+          {
+            id: `skill-${shiftId}-3`,
+            shiftId: shiftId,
+            skillName: "Medication Administration",
+            difficultyLevel: "Advanced",
+            successful: false,
+            notes: "Calculation error, required preceptor assistance"
+          },
+          {
+            id: `skill-${shiftId}-4`,
+            shiftId: shiftId,
+            skillName: "Airway Management",
+            difficultyLevel: "Advanced",
+            successful: true,
+            notes: "Endotracheal intubation successful"
+          }
+        ];
+      } else if (shiftId.includes('-2')) {
+        // Second shift - fewer skills
+        sampleSkills = [
+          {
+            id: `skill-${shiftId}-1`,
+            shiftId: shiftId,
+            skillName: "CPR/AED",
+            difficultyLevel: "Basic",
+            successful: true,
+            notes: "High-quality compressions maintained"
+          },
+          {
+            id: `skill-${shiftId}-2`,
+            shiftId: shiftId,
+            skillName: "Advanced Cardiac Life Support",
+            difficultyLevel: "Advanced",
+            successful: true,
+            notes: "Led resuscitation efforts effectively"
+          }
+        ];
+      }
+      
+      res.json(sampleSkills);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch skills for shift", error });
+    }
+  });
+
+  // Preceptor Evaluations API routes
+  app.get("/api/preceptor-evaluations", async (req, res) => {
+    try {
+      const evaluations = await storage.getAllPreceptorEvaluations();
+      res.json(evaluations);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch preceptor evaluations", error });
+    }
+  });
+
+  app.get("/api/students/:studentId/preceptor-evaluations", async (req, res) => {
+    try {
+      const evaluations = await storage.getPreceptorEvaluationsByStudent(req.params.studentId);
+      res.json(evaluations);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch student preceptor evaluations", error });
+    }
+  });
+
+  app.post("/api/preceptor-evaluations", async (req, res) => {
+    try {
+      // Pre-process the data to handle date conversion
+      const processedData = {
+        ...req.body,
+        evaluationDate: req.body.evaluationDate ? new Date(req.body.evaluationDate) : new Date()
+      };
+      
+      const validatedData = insertPreceptorEvaluationSchema.parse(processedData);
+      const evaluation = await storage.createPreceptorEvaluation(validatedData);
+      res.status(201).json(evaluation);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create preceptor evaluation", error });
+    }
+  });
+
+  app.patch("/api/preceptor-evaluations/:id", async (req, res) => {
+    try {
+      // Pre-process the data to handle date conversion
+      const processedData = {
+        ...req.body,
+        evaluationDate: req.body.evaluationDate ? new Date(req.body.evaluationDate) : undefined
+      };
+      
+      const evaluation = await storage.updatePreceptorEvaluation(req.params.id, processedData);
+      if (!evaluation) {
+        return res.status(404).json({ message: "Preceptor evaluation not found" });
+      }
+      res.json(evaluation);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update preceptor evaluation", error });
+    }
+  });
+
+  // Mark preceptor evaluation as completed with timestamp
+  app.patch("/api/preceptor-evaluations/:id/complete", async (req, res) => {
+    try {
+      const evaluation = await storage.updatePreceptorEvaluation(req.params.id, {
+        status: "completed",
+        completedAt: new Date()
+      });
+      if (!evaluation) {
+        return res.status(404).json({ message: "Preceptor evaluation not found" });
+      }
+      res.json(evaluation);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to complete preceptor evaluation", error });
+    }
+  });
+
+  // PCR Settings API routes
+  app.get("/api/pcr-settings", async (req, res) => {
+    try {
+      const settings = await storage.getPcrSettings();
+      if (!settings) {
+        // Return default settings if none exist
+        return res.json({
+          enabled: true,
+          timeLimit: "48"
+        });
+      }
+      res.json(settings);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch PCR settings", error });
+    }
+  });
+
+  app.post("/api/pcr-settings", async (req, res) => {
+    try {
+      const validatedData = insertPcrSettingsSchema.parse(req.body);
+      const settings = await storage.updatePcrSettings(validatedData);
+      res.json(settings);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to save PCR settings", error });
+    }
+  });
+
+  // PCR Completion Tracking API endpoints
+  app.get("/api/pcr-completions/shift/:shiftId", async (req, res) => {
+    try {
+      const { shiftId } = req.params;
+      const completions = await storage.getPcrCompletionsByShift(shiftId);
+      res.json(completions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch PCR completions for shift", error });
+    }
+  });
+
+  app.get("/api/pcr-completions/student/:studentId", async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const completions = await storage.getPcrCompletionsByStudent(studentId);
+      res.json(completions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch PCR completions for student", error });
+    }
+  });
+
+  app.post("/api/pcr-completions", async (req, res) => {
+    try {
+      const validatedData = insertPcrCompletionSchema.parse(req.body);
+      const completion = await storage.createPcrCompletion(validatedData);
+      res.json(completion);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create PCR completion", error });
+    }
+  });
+
+  app.put("/api/pcr-completions/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const completion = await storage.updatePcrCompletion(id, req.body);
+      if (!completion) {
+        return res.status(404).json({ message: "PCR completion not found" });
+      }
+      res.json(completion);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update PCR completion", error });
+    }
+  });
+
+  app.post("/api/pcr-completions/:id/calculate-deadline", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const deadline = await storage.calculatePcrDeadline(id);
+      res.json({ deadline: deadline.toISOString() });
+    } catch (error) {
+      res.status(400).json({ message: "Failed to calculate PCR deadline", error });
+    }
+  });
+
+  // Mark PCR as completed for a student
+  app.post("/api/shifts/:shiftId/pcr-complete", async (req, res) => {
+    try {
+      const { shiftId } = req.params;
+      const { studentId } = req.body;
+      
+      if (!studentId) {
+        return res.status(400).json({ message: "Student ID is required" });
+      }
+      
+      await storage.markPcrCompleted(shiftId, studentId);
+      res.json({ message: "PCR marked as completed successfully" });
+    } catch (error) {
+      res.status(400).json({ message: "Failed to mark PCR as completed", error });
+    }
+  });
+
+  // Submit PCR form data and process requirements
+  app.post("/api/shifts/:shiftId/pcr-submit", async (req, res) => {
+    try {
+      const { shiftId } = req.params;
+      const { studentId, pcrData } = req.body;
+      
+      if (!studentId || !pcrData) {
+        return res.status(400).json({ message: "Student ID and PCR data are required" });
+      }
+      
+      // First, mark the PCR as completed
+      await storage.markPcrCompleted(shiftId, studentId);
+      
+      // Then process the PCR data for requirement completions (legacy system)
+      await storage.processPcrForRequirements(pcrData, studentId, shiftId);
+      
+      // NEW: Integrate with progress tracking service
+      console.log('Starting progress tracking integration...');
+      try {
+        console.log('Attempting to import ProgressTrackingService...');
+        const { ProgressTrackingService } = await import('./services/ProgressTrackingService');
+        console.log('ProgressTrackingService imported successfully');
+        
+        const progressService = new ProgressTrackingService();
+        console.log('ProgressTrackingService instantiated');
+        
+        // Get the student's cohort ID for progress tracking
+        console.log('Getting student enrollment for studentId:', studentId);
+        const studentEnrollment = await storage.getCurrentEnrollment(studentId);
+        console.log('Student enrollment result:', studentEnrollment);
+        
+        if (studentEnrollment) {
+          console.log('Creating PCR object for progress tracking...');
+          // Create a PCR object for progress tracking
+          const pcrForTracking = {
+            id: `pcr-${shiftId}-${studentId}`,
+            studentId,
+            cohortId: studentEnrollment.cohortId,
+            shiftId,
+            chiefComplaint: pcrData.chiefComplaint || 'Not specified',
+            patientAge: pcrData.patientAge || null,
+            chiefComplaintArray: pcrData.chiefComplaintArray || [],
+            pathologyAssessment: pcrData.pathologyAssessment || [],
+            interventions: [
+              ...(pcrData.cardiacSkills || []),
+              ...(pcrData.airwaySkills || []),
+              ...(pcrData.ivIoBloodDraw || []),
+              ...(pcrData.medications || [])
+            ],
+            procedures: pcrData.procedures || []
+          };
+          
+          console.log('PCR object created:', pcrForTracking);
+          
+          // Track PCR completion for progress
+          console.log('Calling trackPcrCompletion...');
+          await progressService.trackPcrCompletion(pcrForTracking);
+          console.log(`Progress tracking completed for PCR submission by student ${studentId}`);
+        } else {
+          console.log('No student enrollment found for studentId:', studentId);
+        }
+      } catch (progressError) {
+        console.error('Progress tracking error (non-blocking):', progressError);
+        console.error('Error stack:', progressError instanceof Error ? progressError.stack : 'No stack trace');
+        // Don't fail the PCR submission if progress tracking fails
+      }
+      
+      res.json({ 
+        message: "PCR submitted successfully and requirements processed",
+        studentId,
+        shiftId
+      });
+    } catch (error) {
+      console.error("PCR submission error:", error);
+      res.status(500).json({ message: "Failed to submit PCR", error: error.message });
+    }
+  });
+
+  // Test endpoints for PCR requirement integration
+  app.get("/api/pcr-requirement-mappings", async (req, res) => {
+    try {
+      const mappings = await storage.getPcrRequirementMappings();
+      res.json({ 
+        count: mappings.length,
+        mappings: mappings.slice(0, 10), // Show first 10 for testing
+        sample: mappings[0] // Show structure
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch PCR requirement mappings", error: error.message });
+    }
+  });
+
+  // NEW: Student Progress Tracking API Endpoints
+  app.get("/api/students/:studentId/progress", async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const { cohortId } = req.query;
+      
+      if (!cohortId) {
+        return res.status(400).json({ message: "Cohort ID is required" });
+      }
+      
+      // Get student progress summary
+      const progressSummary = await storage.getStudentProgress(studentId, cohortId as string);
+      
+      if (!progressSummary) {
+        return res.status(404).json({ message: "No progress data found for this student" });
+      }
+      
+      res.json(progressSummary);
+    } catch (error) {
+      console.error("Error fetching student progress:", error);
+      res.status(500).json({ message: "Failed to fetch student progress", error: error.message });
+    }
+  });
+
+  app.get("/api/students/:studentId/completions", async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const { cohortId, category } = req.query;
+      
+      // Get student completions
+      const completions = await storage.getStudentCompletions(
+        studentId, 
+        cohortId as string, 
+        category as string
+      );
+      
+      res.json({
+        count: completions.length,
+        completions
+      });
+    } catch (error) {
+      console.error("Error fetching student completions:", error);
+      res.status(500).json({ message: "Failed to fetch student completions", error: error.message });
+    }
+  });
+
+  app.get("/api/cohorts/:cohortId/progress", async (req, res) => {
+    try {
+      const { cohortId } = req.params;
+      
+      // Get all student progress for a cohort
+      const cohortProgress = await storage.getStudentProgressByCohort(cohortId);
+      
+      res.json({
+        count: cohortProgress.length,
+        progress: cohortProgress
+      });
+    } catch (error) {
+      console.error("Error fetching cohort progress:", error);
+      res.status(500).json({ message: "Failed to fetch cohort progress", error: error.message });
+    }
+  });
+
+  app.get("/api/students/:studentId/pcr-requirement-completions", async (req, res) => {
+    try {
+      const completions = await storage.getPcrRequirementCompletionsByStudent(req.params.studentId);
+      res.json({ 
+        count: completions.length,
+        completions 
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch PCR requirement completions", error: error.message });
+    }
+  });
+
+  // Populate initial PCR requirement mappings (for testing)
+  app.post("/api/pcr-requirement-mappings/populate", async (req, res) => {
+    try {
+      // Check if mappings already exist
+      const existingMappings = await storage.getPcrRequirementMappings();
+      if (existingMappings.length > 0) {
+        return res.json({ message: `Already populated. Found ${existingMappings.length} existing mappings.` });
+      }
+
+      // Sample mappings for testing
+      const mappings = [
+        { pcrFieldType: 'pathology', pcrFieldValue: 'cardiac-arrest', requirementCategory: 'patient_assessment', requirementSubcategory: 'cardiac', pointsAwarded: 1 },
+        { pcrFieldType: 'pathology', pcrFieldValue: 'cardiac-dysrhythmia', requirementCategory: 'patient_assessment', requirementSubcategory: 'cardiac', pointsAwarded: 1 },
+        { pcrFieldType: 'intervention', pcrFieldValue: 'chest-compressions', requirementCategory: 'cardiac_skills', requirementSubcategory: 'cpr', pointsAwarded: 1 },
+        { pcrFieldType: 'intervention', pcrFieldValue: 'defibrillation', requirementCategory: 'cardiac_skills', requirementSubcategory: 'defibrillation', pointsAwarded: 1 },
+        { pcrFieldType: 'intervention', pcrFieldValue: 'endotracheal-intubation', requirementCategory: 'airway_skills', requirementSubcategory: 'intubation', pointsAwarded: 1 },
+        { pcrFieldType: 'intervention', pcrFieldValue: 'iv-access', requirementCategory: 'iv_medication_skills', requirementSubcategory: 'iv_access', pointsAwarded: 1 },
+        { pcrFieldType: 'intervention', pcrFieldValue: 'iv-bolus-medication', requirementCategory: 'iv_medication_skills', requirementSubcategory: 'medication_administration', pointsAwarded: 1 }
+      ];
+
+      await storage.createPcrRequirementMappings(mappings);
+      res.json({ message: `Successfully populated ${mappings.length} PCR requirement mappings for testing.` });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to populate PCR requirement mappings", error: error.message });
+    }
+  });
+
+  // Isolated Skills Settings
+  app.get("/api/isolated-skills-settings", async (req, res) => {
+    try {
+      const settings = await storage.getIsolatedSkillsSettings();
+      if (!settings) {
+        // Return default settings if none exist
+        return res.json({
+          enabled: true,
+          allowedShiftTypes: ["hospital"]
+        });
+      }
+      res.json(settings);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch isolated skills settings", error });
+    }
+  });
+
+  app.post("/api/isolated-skills-settings", async (req, res) => {
+    try {
+      const validatedData = insertIsolatedSkillsSettingsSchema.parse(req.body);
+      const settings = await storage.updateIsolatedSkillsSettings(validatedData);
+      res.json(settings);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to save isolated skills settings", error });
+    }
+  });
+
+  // Lab Assessment Settings
+  app.get("/api/lab-assessment-settings", async (req, res) => {
+    try {
+      const settings = await storage.getLabAssessmentSettings();
+      if (!settings) {
+        // Return default settings if none exist
+        return res.json({
+          inputMethod: "instructor"
+        });
+      }
+      res.json(settings);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch lab assessment settings", error });
+    }
+  });
+
+  app.post("/api/lab-assessment-settings", async (req, res) => {
+    try {
+      const validatedData = insertLabAssessmentSettingsSchema.parse(req.body);
+      const settings = await storage.updateLabAssessmentSettings(validatedData);
+      res.json(settings);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to save lab assessment settings", error });
+    }
+  });
+
+  // Student Registration Route
+  app.post("/api/students/register", async (req, res) => {
+    try {
+      const {
+        username,
+        password,
+        firstName,
+        lastName,
+        institution,
+        studentLevel,
+        graduationDate,
+        invitationToken,
+        cohortId
+      } = req.body;
+
+      // Validate required fields
+      if (!username || !password || !firstName || !lastName || !institution || !studentLevel || !graduationDate) {
+        return res.status(400).json({ message: "All fields are required" });
+      }
+
+      // Check if username already exists
+      const existingUser = await storage.getUserByUsername(username);
+      if (existingUser) {
+        return res.status(400).json({ message: "Username already exists" });
+      }
+
+      // Verify invitation token if provided
+      if (invitationToken && cohortId) {
+        const invitations = await storage.getCohortInvitations(cohortId);
+        const validInvitation = invitations.find(
+          (inv: any) => inv.token === invitationToken && inv.status === 'pending'
+        );
+        
+        if (!validInvitation) {
+          return res.status(400).json({ message: "Invalid or expired invitation" });
+        }
+      }
+
+      // Create the user with student role
+      const newUser = await storage.createUser({
+        username,
+        password, // In production, this should be hashed
+        email: `${username}@student.edu`, // Generate email from username
+        role: "student",
+        name: `${firstName} ${lastName}`,
+        firstName,
+        lastName,
+        institution,
+        studentLevel,
+        graduationDate: new Date(graduationDate),
+        cohortId: cohortId || null
+      });
+
+      // Add student to cohort if cohortId provided
+      if (cohortId) {
+        await storage.addStudentToCohort(newUser.id, cohortId);
+        
+        // Mark invitation as accepted if it exists
+        if (invitationToken) {
+          const invitations = await storage.getCohortInvitations(cohortId);
+          const invitation = invitations.find((inv: any) => inv.token === invitationToken);
+          if (invitation) {
+            await storage.updateCohortInvitationStatus(invitation.id, 'accepted');
+          }
+        }
+      }
+
+      // Return success response (don't include password)
+      const { password: _, ...userResponse } = newUser;
+      res.status(201).json({
+        message: "Registration successful",
+        user: userResponse,
+        redirectUrl: "/student"
+      });
+    } catch (error) {
+      console.error("Registration error:", error);
+      res.status(500).json({ message: "Registration failed", error: error.message });
+    }
+  });
+
+  // Object storage routes for EKG strip uploads
+  app.get("/objects/:objectPath(*)", async (req, res) => {
+    const objectStorageService = new ObjectStorageService();
+    try {
+      const objectFile = await objectStorageService.getObjectEntityFile(
+        req.path,
+      );
+      objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      console.error("Error checking object access:", error);
+      if (error instanceof ObjectNotFoundError) {
+        return res.sendStatus(404);
+      }
+      return res.sendStatus(500);
+    }
+  });
+
+  app.post("/api/objects/upload", async (req, res) => {
+    const objectStorageService = new ObjectStorageService();
+    const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+    res.json({ uploadURL });
+  });
+
+  app.put("/api/ekg-images", async (req, res) => {
+    if (!req.body.imageURL) {
+      return res.status(400).json({ error: "imageURL is required" });
+    }
+
+    try {
+      const objectStorageService = new ObjectStorageService();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(
+        req.body.imageURL,
+      );
+
+      res.status(200).json({
+        objectPath: objectPath,
+      });
+    } catch (error) {
+      console.error("Error setting EKG image:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // Instructors API routes
+  app.get("/api/instructors", async (req, res) => {
+    try {
+      const instructors = await storage.getAllInstructors();
+      res.json(instructors);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching instructors", error });
+    }
+  });
+
+  app.get("/api/instructors/:id", async (req, res) => {
+    try {
+      const instructor = await storage.getInstructor(req.params.id);
+      if (!instructor) {
+        return res.status(404).json({ message: "Instructor not found" });
+      }
+      res.json(instructor);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching instructor", error });
+    }
+  });
+
+  app.post("/api/instructors", async (req, res) => {
+    try {
+      const validatedData = insertInstructorSchema.parse(req.body);
+      const instructor = await storage.createInstructor(validatedData);
+      res.status(201).json(instructor);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid instructor data", error });
+    }
+  });
+
+  app.put("/api/instructors/:id", async (req, res) => {
+    try {
+      const validatedData = insertInstructorSchema.parse(req.body);
+      const instructor = await storage.updateInstructor(req.params.id, validatedData);
+      if (!instructor) {
+        return res.status(404).json({ message: "Instructor not found" });
+      }
+      res.json(instructor);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid instructor data", error });
+    }
+  });
+
+  app.delete("/api/instructors/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteInstructor(req.params.id);
+      if (!success) {
+        return res.status(404).json({ message: "Instructor not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Error deleting instructor", error });
+    }
+  });
+
+  // Update instructor login credentials
+  app.put("/api/instructors/:id/login", async (req, res) => {
+    try {
+      const { username, password, hasLoginAccess } = req.body;
+      const instructor = await storage.updateInstructorLogin(req.params.id, {
+        username,
+        password,
+        hasLoginAccess,
+      });
+      if (!instructor) {
+        return res.status(404).json({ message: "Instructor not found" });
+      }
+      res.json(instructor);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid login data", error });
+    }
+  });
+
+  // Student Dashboard API endpoints
+  app.get("/api/cohort-students/student/:studentId", async (req, res) => {
+    try {
+      const cohortStudents = await storage.getCohortStudentsByStudent(req.params.studentId);
+      res.json(cohortStudents);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching student cohorts", error });
+    }
+  });
+
+  app.get("/api/student-lab-completions/student/:studentId", async (req, res) => {
+    try {
+      const completions = await storage.getStudentLabCompletionsByStudent(req.params.studentId);
+      res.json(completions);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching student lab completions", error });
+    }
+  });
+
+  app.get("/api/shifts/student/:studentId", async (req, res) => {
+    try {
+      // Get scheduled shifts for this student
+      const scheduledShifts = await storage.getScheduledShiftsByStudent(req.params.studentId);
+      
+      // Enrich with full shift data
+      const enrichedShifts = await Promise.all(
+        scheduledShifts.map(async (scheduledShift: any) => {
+          try {
+            const shift = await storage.getShift(scheduledShift.shiftId);
+            if (shift) {
+              return {
+                ...scheduledShift,
+                shift: shift
+              };
+            } else {
+              console.warn(`Shift not found for scheduled shift ${scheduledShift.id}`);
+              return scheduledShift;
+            }
+          } catch (error) {
+            console.error(`Error fetching shift ${scheduledShift.shiftId}:`, error);
+            return scheduledShift;
+          }
+        })
+      );
+      
+      res.json(enrichedShifts);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching student shifts", error });
+    }
+  });
+
+  // Student sign up for a shift
+  app.post("/api/shifts/:shiftId/signup", async (req, res) => {
+    try {
+      console.log("Shift signup request:", { shiftId: req.params.shiftId, body: req.body });
+      
+      const { studentId } = req.body;
+      if (!studentId) {
+        return res.status(400).json({ message: "Student ID is required" });
+      }
+      
+      // Check if shift exists
+      const shift = await storage.getShift(req.params.shiftId);
+      if (!shift) {
+        return res.status(404).json({ message: "Shift not found" });
+      }
+      
+      // Check if shift has already passed (compare actual start time, not just date)
+      let shiftDate: Date;
+      
+      // Parse date string to local time to avoid timezone issues
+      if (typeof shift.date === 'string' && shift.date.match(/^\d{4}-\d{2}-\d{2}$/)) {
+        const [year, month, day] = shift.date.split('-').map(Number);
+        shiftDate = new Date(year, month - 1, day); // month is 0-indexed
+      } else {
+        shiftDate = new Date(shift.date);
+      }
+      
+      // Parse start time and create full datetime
+      const [startHours, startMinutes] = (shift.startTime || "00:00").split(':').map(Number);
+      const shiftStartDateTime = new Date(shiftDate);
+      shiftStartDateTime.setHours(startHours, startMinutes, 0, 0);
+      
+      const now = new Date();
+      
+      // Shift is available for signup if it hasn't started yet
+      if (now >= shiftStartDateTime) {
+        return res.status(400).json({ message: "Cannot sign up for shifts that have already started" });
+      }
+      
+      // Check if student is already signed up
+      const existingScheduledShifts = await storage.getScheduledShiftsByShift(req.params.shiftId);
+      const alreadySignedUp = existingScheduledShifts.some(ss => ss.studentId === studentId);
+      if (alreadySignedUp) {
+        return res.status(400).json({ message: "Student already signed up for this shift" });
+      }
+      
+      // Create scheduled shift entry
+      const scheduledShift = await storage.createScheduledShift({
+        shiftId: req.params.shiftId,
+        studentId: studentId,
+        status: "scheduled"
+      });
+      
+      // Create PCR completion record for clinical and field shifts
+      const shiftDetails = await storage.getShift(req.params.shiftId);
+      if (shiftDetails && (shiftDetails.shiftType === "clinical" || shiftDetails.shiftType === "field")) {
+        try {
+          const pcrDeadline = await storage.calculatePcrDeadline(req.params.shiftId);
+          await storage.createPcrCompletion({
+            shiftId: req.params.shiftId,
+            studentId: studentId,
+            deadline: pcrDeadline,
+            status: "pending"
+          });
+        } catch (error) {
+          console.warn(`Failed to create PCR completion record for shift ${req.params.shiftId}:`, error);
+        }
+      }
+      
+      console.log("Signup successful:", { shiftId: req.params.shiftId, studentId, scheduledShiftId: scheduledShift.id });
+      res.json({ message: "Successfully signed up for shift", scheduledShiftId: scheduledShift.id });
+    } catch (error) {
+      console.error("Signup error:", error);
+      res.status(500).json({ message: "Error signing up for shift", error });
+    }
+  });
+
+  // Drop student from shift
+  app.delete("/api/shifts/:shiftId/students/:studentId", async (req, res) => {
+    try {
+      const { shiftId, studentId } = req.params;
+      
+      // Check if shift exists
+      const shift = await storage.getShift(shiftId);
+      if (!shift) {
+        return res.status(404).json({ message: "Shift not found" });
+      }
+      
+      // Find and delete the scheduled shift entry
+      const scheduledShifts = await storage.getScheduledShiftsByShift(shiftId);
+      const scheduledShift = scheduledShifts.find(ss => ss.studentId === studentId);
+      
+      if (!scheduledShift) {
+        return res.status(404).json({ message: "Student not found in this shift" });
+      }
+      
+      const success = await storage.deleteScheduledShift(scheduledShift.id);
+      if (!success) {
+        return res.status(500).json({ message: "Failed to drop student from shift" });
+      }
+      
+      // Delete PCR completion record for clinical and field shifts
+      if (shift.shiftType === "clinical" || shift.shiftType === "field") {
+        try {
+          const pcrCompletions = await storage.getPcrCompletionsByShift(shiftId);
+          const studentPcrCompletion = pcrCompletions.find(pcr => pcr.studentId === studentId);
+          if (studentPcrCompletion) {
+            await storage.deletePcrCompletion(studentPcrCompletion.id);
+          }
+        } catch (error) {
+          console.warn(`Failed to delete PCR completion record for shift ${shiftId}:`, error);
+        }
+      }
+      
+      res.json({ message: "Student successfully dropped from shift" });
+    } catch (error) {
+      console.error("Drop student error:", error);
+      res.status(500).json({ message: "Error dropping student from shift", error });
+    }
+  });
+
+  // Instructor Dashboard API endpoints
+  app.get("/api/cohorts/instructor/:instructorId", async (req, res) => {
+    try {
+      const cohorts = await storage.getCohortsByInstructor(req.params.instructorId);
+      res.json(cohorts);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching instructor cohorts", error });
+    }
+  });
+
+  app.get("/api/cohort-students/instructor/:instructorId", async (req, res) => {
+    try {
+      const students = await storage.getStudentsByInstructor(req.params.instructorId);
+      res.json(students);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching instructor students", error });
+    }
+  });
+
+  app.get("/api/shifts/instructor/:instructorId", async (req, res) => {
+    try {
+      const shifts = await storage.getShiftsByInstructor(req.params.instructorId);
+      res.json(shifts);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching instructor shifts", error });
+    }
+  });
+
+  app.get("/api/student-lab-completions/instructor/:instructorId", async (req, res) => {
+    try {
+      const completions = await storage.getStudentLabCompletionsByInstructor(req.params.instructorId);
+      res.json(completions);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching instructor lab completions", error });
+    }
+  });
+
+  // Lab Session API endpoints for instructor signup
+  app.get("/api/lab-sessions/available", async (req, res) => {
+    try {
+      // For now, return sample lab sessions
+      const sampleSessions = [
+        {
+          id: "lab-session-1",
+          sessionType: "Isolated Skills Practice",
+          labType: "Skills Lab",
+          title: "IV Access & Medication Administration",
+          location: "Skills Lab Room 101",
+          skills: ["IV Access", "Medication Administration"],
+          certificationLevel: "emt",
+          instructorId: null,
+          date: new Date("2025-08-10"),
+          startTime: "09:00",
+          endTime: "12:00",
+          maxStudents: 8,
+          currentStudents: 0,
+          requirements: "Must have completed BLS certification",
+          status: "active",
+          notes: "Bring lab coat and closed-toe shoes"
+        },
+        {
+          id: "lab-session-2", 
+          sessionType: "Required Simulation Scenario",
+          labType: "Simulation Lab",
+          title: "Cardiac Arrest Simulation",
+          location: "Simulation Lab Room 201",
+          skills: ["CPR", "ACLS", "Team Leadership"],
+          certificationLevel: "emt",
+          instructorId: null,
+          date: new Date("2025-08-12"),
+          startTime: "14:00",
+          endTime: "17:00",
+          maxStudents: 6,
+          currentStudents: 0,
+          requirements: "ACLS certification required",
+          status: "active",
+          notes: "High-fidelity manikin scenario"
+        },
+        {
+          id: "lab-session-3",
+          sessionType: "Competency Assessment", 
+          labType: "Airway Lab",
+          title: "Advanced Airway Management",
+          location: "Airway Skills Lab",
+          skills: ["Intubation", "Surgical Airway", "BVM Ventilation"],
+          certificationLevel: "aemt",
+          instructorId: null,
+          date: new Date("2025-08-14"),
+          startTime: "10:00",
+          endTime: "13:00",
+          maxStudents: 4,
+          currentStudents: 0,
+          requirements: "Completed Basic Airway module",
+          status: "active",
+          notes: "Individual competency testing"
+        },
+        {
+          id: "lab-session-4",
+          sessionType: "Basic Skills Review",
+          labType: "Assessment Lab", 
+          title: "Vital Signs & Patient Assessment",
+          location: "Assessment Lab Room 150",
+          skills: ["Vital Signs", "Patient History", "Physical Exam"],
+          certificationLevel: "emr",
+          instructorId: null,
+          date: new Date("2025-08-15"),
+          startTime: "08:00",
+          endTime: "11:00",
+          maxStudents: 10,
+          currentStudents: 0,
+          requirements: "Entry level - no prerequisites",
+          status: "active",
+          notes: "Foundational skills for new students"
+        },
+        {
+          id: "lab-session-5",
+          sessionType: "Isolated Skills Practice",
+          labType: "IV/Med Lab",
+          title: "Medication Calculations & Administration",
+          location: "Medication Lab Room 105",
+          skills: ["Drug Calculations", "IV Medications", "Dosage Accuracy"],
+          certificationLevel: "paramedic",
+          instructorId: null,
+          date: new Date("2025-08-16"),
+          startTime: "13:00",
+          endTime: "16:00",
+          maxStudents: 6,
+          currentStudents: 0,
+          requirements: "Pharmacology course completion required",
+          status: "active",
+          notes: "Advanced medication administration practice"
+        }
+      ];
+      res.json(sampleSessions);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching available lab sessions", error });
+    }
+  });
+
+  app.get("/api/lab-sessions/instructor-enrolled/:instructorId", async (req, res) => {
+    try {
+      // For now, return empty array - instructor hasn't enrolled in any sessions yet
+      res.json([]);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching instructor enrolled sessions", error });
+    }
+  });
+
+  // Get lab sessions assigned to a specific instructor
+  app.get("/api/lab-sessions/instructor/:instructorId", async (req, res) => {
+    try {
+      // For now, return sample lab sessions assigned to the instructor
+      const instructorLabSessions = [
+        {
+          id: "lab-session-1",
+          sessionType: "Isolated Skills Practice",
+          labType: "Skills Lab",
+          title: "IV Access and Medication Administration",
+          location: "Skills Lab Room 101",
+          skills: ["IV Access", "Medication Administration", "Blood Pressure"],
+          certificationLevel: "emt",
+          instructorId: req.params.instructorId,
+          date: new Date("2024-12-15").toISOString(),
+          startTime: "09:00",
+          endTime: "12:00",
+          maxStudents: 8,
+          currentStudents: 6,
+          requirements: "Basic anatomy knowledge required",
+          status: "active",
+          notes: "Focus on proper technique and safety protocols",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        },
+        {
+          id: "lab-session-2",
+          sessionType: "Required Simulation",
+          labType: "Simulation Lab",
+          title: "Cardiac Emergency Scenario",
+          location: "Simulation Lab A",
+          skills: ["Cardiac Assessment", "CPR", "AED Use", "Emergency Communication"],
+          certificationLevel: "emt",
+          instructorId: req.params.instructorId,
+          date: new Date("2024-12-18").toISOString(),
+          startTime: "14:00",
+          endTime: "17:00",
+          maxStudents: 4,
+          currentStudents: 4,
+          status: "active",
+          notes: "High-fidelity simulation with team-based response",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        },
+        {
+          id: "lab-session-3",
+          sessionType: "Isolated Skills Practice",
+          labType: "Skills Lab",
+          title: "Airway Management Training",
+          location: "Skills Lab Room 102",
+          skills: ["OPA Insertion", "NPA Insertion", "BVM Ventilation", "Suctioning"],
+          certificationLevel: "emr",
+          instructorId: req.params.instructorId,
+          date: new Date("2024-11-28").toISOString(),
+          startTime: "10:00",
+          endTime: "13:00",
+          maxStudents: 6,
+          currentStudents: 5,
+          status: "completed",
+          notes: "Students showed excellent progress in airway management",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        },
+        {
+          id: "lab-session-4",
+          sessionType: "Advanced Skills",
+          labType: "Skills Lab",
+          title: "Advanced Cardiac Life Support",
+          location: "Skills Lab Room 103",
+          skills: ["12-Lead ECG", "Cardioversion", "Advanced Airway", "Medication Administration"],
+          certificationLevel: "paramedic",
+          instructorId: req.params.instructorId,
+          date: new Date("2024-12-20").toISOString(),
+          startTime: "08:00",
+          endTime: "12:00",
+          maxStudents: 6,
+          currentStudents: 2,
+          status: "active",
+          notes: "Prerequisites: Basic ACLS certification required",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        }
+      ];
+      res.json(instructorLabSessions);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching instructor lab sessions", error });
+    }
+  });
+
+  app.post("/api/lab-sessions/:sessionId/instructor-signup", async (req, res) => {
+    try {
+      const { instructorId } = req.body;
+      const { sessionId } = req.params;
+      
+      // For now, just return success - in real implementation would create enrollment record
+      res.json({ 
+        message: "Successfully signed up for lab session",
+        sessionId,
+        instructorId
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Error signing up for lab session", error });
+    }
+  });
+
+  app.delete("/api/lab-sessions/:sessionId/instructor-signup", async (req, res) => {
+    try {
+      const { instructorId } = req.body;
+      const { sessionId } = req.params;
+      
+      // For now, just return success - in real implementation would remove enrollment record
+      res.json({ 
+        message: "Successfully dropped lab session",
+        sessionId,
+        instructorId
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Error dropping lab session", error });
+    }
+  });
+
+  // Seed sample instructors (development only)
+  app.post("/api/instructors/seed", async (req, res) => {
+    try {
+      const sampleInstructors = [
+        {
+          firstName: "Sarah",
+          lastName: "Johnson",
+          email: "sarah.johnson@ems.edu",
+          phone: "555-0101",
+          certificationLevel: "Paramedic",
+          yearsExperience: 8,
+          specialties: "Cardiac, Advanced Airway",
+          status: "active",
+          notes: "Lead instructor for advanced cardiac protocols",
+          username: "sjohnson",
+          password: "instructor123",
+          hasLoginAccess: "true"
+        },
+        {
+          firstName: "Michael",
+          lastName: "Chen",
+          email: "michael.chen@ems.edu",
+          phone: "555-0102",
+          certificationLevel: "AEMT",
+          yearsExperience: 5,
+          specialties: "Trauma, IV Therapy",
+          status: "active",
+          notes: "Specializes in trauma scenarios and IV skills",
+          username: "mchen",
+          password: "instructor456",
+          hasLoginAccess: "true"
+        },
+        {
+          firstName: "Jessica",
+          lastName: "Martinez",
+          email: "jessica.martinez@ems.edu",
+          phone: "555-0103",
+          certificationLevel: "EMT",
+          yearsExperience: 3,
+          specialties: "Patient Assessment, BLS",
+          status: "active",
+          notes: "Excellent with basic life support training",
+          hasLoginAccess: "false"
+        },
+        {
+          firstName: "David",
+          lastName: "Thompson",
+          email: "david.thompson@ems.edu",
+          phone: "555-0104",
+          certificationLevel: "Paramedic",
+          yearsExperience: 12,
+          specialties: "Pediatric Emergency Care, Flight Medicine",
+          status: "active",
+          notes: "Former flight paramedic with extensive pediatric experience",
+          username: "dthompson",
+          password: "instructor789",
+          hasLoginAccess: "true"
+        },
+        {
+          firstName: "Amanda",
+          lastName: "Rodriguez",
+          email: "amanda.rodriguez@ems.edu",
+          phone: "555-0105",
+          certificationLevel: "EMR",
+          yearsExperience: 1,
+          specialties: "Basic Skills, CPR",
+          status: "active",
+          notes: "New instructor focusing on fundamental skills",
+          hasLoginAccess: "false"
+        }
+      ];
+
+      const createdInstructors = [];
+      for (const instructorData of sampleInstructors) {
+        const instructor = await storage.createInstructor(instructorData);
+        createdInstructors.push(instructor);
+      }
+
+      res.json({ 
+        message: "Sample instructors created successfully", 
+        count: createdInstructors.length,
+        instructors: createdInstructors 
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Error creating sample instructors", error });
+    }
+  });
+
+  // Skill Steps API routes
+  app.get("/api/skill-steps/:skillName/:certificationLevel/:category", async (req, res) => {
+    try {
+      const { skillName, certificationLevel, category } = req.params;
+      const steps = await storage.getSkillSteps(
+        decodeURIComponent(skillName),
+        certificationLevel,
+        category
+      );
+      res.json(steps);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching skill steps", error });
+    }
+  });
+
+  app.post("/api/skill-steps", async (req, res) => {
+    try {
+      const validatedData = insertSkillStepsSchema.array().parse(req.body);
+      const steps = await storage.createSkillSteps(validatedData);
+      res.status(201).json(steps);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid skill steps data", error });
+    }
+  });
+
+  app.post("/api/skill-steps/bulk/:skillName/:certificationLevel/:category", async (req, res) => {
+    try {
+      const { skillName, certificationLevel, category } = req.params;
+      const { steps } = req.body;
+      
+      if (!Array.isArray(steps)) {
+        return res.status(400).json({ message: "Steps must be an array of strings" });
+      }
+
+      const createdSteps = await storage.bulkCreateSkillSteps(
+        decodeURIComponent(skillName),
+        certificationLevel,
+        category,
+        steps
+      );
+      res.status(201).json(createdSteps);
+    } catch (error) {
+      res.status(400).json({ message: "Error creating skill steps", error });
+    }
+  });
+
+  // Site Evaluations
+  app.get("/api/site-evaluations", async (req, res) => {
+    try {
+      const evaluations = await storage.getAllSiteEvaluations();
+      res.json(evaluations);
+    } catch (error) {
+      console.error("Error fetching site evaluations:", error);
+      res.status(500).json({ message: "Failed to fetch site evaluations" });
+    }
+  });
+
+  app.get("/api/site-evaluations/:id", async (req, res) => {
+    try {
+      const evaluation = await storage.getSiteEvaluation(req.params.id);
+      if (!evaluation) {
+        return res.status(404).json({ message: "Site evaluation not found" });
+      }
+      res.json(evaluation);
+    } catch (error) {
+      console.error("Error fetching site evaluation:", error);
+      res.status(500).json({ message: "Failed to fetch site evaluation" });
+    }
+  });
+
+  app.post("/api/site-evaluations", async (req, res) => {
+    try {
+      const validatedData = insertSiteEvaluationSchema.parse(req.body);
+      const evaluation = await storage.createSiteEvaluation(validatedData);
+      res.status(201).json(evaluation);
+    } catch (error) {
+      console.error("Error creating site evaluation:", error);
+      res.status(400).json({ message: "Invalid site evaluation data", error });
+    }
+  });
+
+  // Signup Windows API endpoints
+  app.get("/api/signup-windows", async (req, res) => {
+    try {
+      // For now, return mock data since we haven't implemented the storage interface yet
+      const mockWindows = [
+        {
+          id: "window-1",
+          name: "Fall 2024 Clinical Signup",
+          description: "Primary signup window for fall clinical rotations",
+          cohortIds: ["cohort-1", "cohort-2"],
+          cohortNames: ["Paramedic 2024-P1", "EMT 2024-E2"],
+          windowStart: new Date("2024-08-15T09:00:00"),
+          windowEnd: new Date("2024-08-22T17:00:00"),
+          shiftsAvailableFrom: new Date("2024-09-01"),
+          shiftsAvailableTo: new Date("2024-12-15"),
+          maxSignupsPerStudent: 3,
+          allowModifications: true,
+          requireApproval: false,
+          isActive: true,
+          totalSignups: 47,
+          restrictions: "Students must have completed Basic Life Support certification",
+          createdAt: new Date("2024-08-01T10:00:00"),
+          updatedAt: new Date("2024-08-01T10:00:00"),
+        },
+        {
+          id: "window-2", 
+          name: "Emergency Makeup Window",
+          description: "For students who missed the main signup period",
+          cohortIds: ["cohort-1"],
+          cohortNames: ["Paramedic 2024-P1"],
+          windowStart: new Date("2024-08-23T09:00:00"),
+          windowEnd: new Date("2024-08-25T17:00:00"),
+          shiftsAvailableFrom: new Date("2024-09-01"),
+          shiftsAvailableTo: new Date("2024-10-31"),
+          maxSignupsPerStudent: 2,
+          allowModifications: false,
+          requireApproval: true,
+          isActive: true,
+          totalSignups: 8,
+          restrictions: "Requires instructor approval and valid reason for missing main window",
+          createdAt: new Date("2024-08-20T10:00:00"),
+          updatedAt: new Date("2024-08-20T10:00:00"),
+        }
+      ];
+      res.json(mockWindows);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching signup windows", error });
+    }
+  });
+
+  app.post("/api/signup-windows", async (req, res) => {
+    try {
+      const validatedData = insertSignupWindowSchema.parse(req.body);
+      // For now, return the data with a generated ID since we haven't implemented storage
+      const newWindow = {
+        id: randomUUID(),
+        ...validatedData,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      res.status(201).json(newWindow);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid signup window data", error });
+    }
+  });
+
+  app.put("/api/signup-windows/:id", async (req, res) => {
+    try {
+      const validatedData = insertSignupWindowSchema.parse(req.body);
+      // For now, return the updated data since we haven't implemented storage
+      const updatedWindow = {
+        id: req.params.id,
+        ...validatedData,
+        updatedAt: new Date(),
+      };
+      res.json(updatedWindow);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid signup window data", error });
+    }
+  });
+
+  app.patch("/api/signup-windows/:id/toggle", async (req, res) => {
+    try {
+      const { isActive } = req.body;
+      // For now, return success since we haven't implemented storage
+      res.json({ id: req.params.id, isActive, updatedAt: new Date() });
+    } catch (error) {
+      res.status(400).json({ message: "Error updating window status", error });
+    }
+  });
+
+  app.delete("/api/signup-windows/:id", async (req, res) => {
+    try {
+      // For now, return success since we haven't implemented storage
+      res.json({ message: "Signup window deleted successfully" });
+    } catch (error) {
+      res.status(400).json({ message: "Error deleting signup window", error });
+    }
+  });
+
+  // Student Progress Report API endpoints
+  app.get("/api/students/:studentId/progress-report", async (req, res) => {
+    try {
+      // Mock comprehensive progress data for state file review
+      const mockProgressData = {
+        student: {
+          id: req.params.studentId,
+          name: "Sarah Johnson",
+          email: "sarah.johnson@email.com",
+          cohortName: "Paramedic 2024-P1",
+          certificationLevel: "Paramedic",
+          startDate: new Date("2024-01-15"),
+          expectedGraduation: new Date("2024-12-15"),
+          currentStatus: "Active"
+        },
+        overallProgress: {
+          completionPercentage: 78,
+          hoursCompleted: 320,
+          hoursRequired: 410,
+          skillsCompleted: 42,
+          skillsRequired: 58,
+          clinicalShiftsCompleted: 28,
+          clinicalShiftsRequired: 35
+        },
+        fieldClinicalHours: {
+          adultPatients: { completed: 85, required: 100 },
+          pediatricPatients: { completed: 12, required: 20 },
+          geriatricPatients: { completed: 28, required: 30 },
+          cardiacCalls: { completed: 15, required: 20 },
+          respiratoryCalls: { completed: 18, required: 25 },
+          traumaCalls: { completed: 22, required: 30 },
+          medicalCalls: { completed: 45, required: 50 },
+          obstetricCalls: { completed: 3, required: 5 }
+        },
+        labRequirements: {
+          isolatedSkills: { completed: 18, required: 21 },
+          simulations: { completed: 12, required: 15 },
+          optionalSkills: { completed: 8, required: 10 }
+        },
+        recentShifts: [
+          {
+            id: "shift-1",
+            date: new Date("2024-08-05"),
+            location: "Metro General Hospital",
+            hours: 12,
+            preceptor: "Dr. Michael Thompson",
+            status: "Completed",
+            pcrStatus: "Submitted",
+            evaluationScore: 4.2
+          },
+          {
+            id: "shift-2", 
+            date: new Date("2024-08-02"),
+            location: "City Fire Station 12",
+            hours: 10,
+            preceptor: "Paramedic James Wilson",
+            status: "Completed",
+            pcrStatus: "Submitted",
+            evaluationScore: 4.5
+          },
+          {
+            id: "shift-3",
+            date: new Date("2024-07-29"),
+            location: "Regional Medical Center",
+            hours: 8,
+            preceptor: "Dr. Lisa Chen",
+            status: "Completed", 
+            pcrStatus: "Under Review",
+            evaluationScore: 4.0
+          }
+        ],
+        skillAssessments: [
+          {
+            skill: "Advanced Airway Management",
+            category: "Isolated Skills",
+            dateCompleted: new Date("2024-07-25"),
+            competencyLevel: "Successful",
+            instructor: "Dr. Roberts"
+          },
+          {
+            skill: "Cardiac Arrest Simulation",
+            category: "Simulations",
+            dateCompleted: new Date("2024-07-20"),
+            competencyLevel: "Successful", 
+            instructor: "Paramedic Davis"
+          },
+          {
+            skill: "IV Access & Medication Admin",
+            category: "Isolated Skills",
+            dateCompleted: new Date("2024-07-15"),
+            competencyLevel: "Successful",
+            instructor: "Dr. Martinez"
+          }
+        ],
+        alerts: [
+          {
+            type: "warning",
+            message: "Behind on Pediatric Patient contacts - needs 8 more",
+            priority: "medium"
+          },
+          {
+            type: "info",
+            message: "Excellent performance in recent evaluations",
+            priority: "low"
+          }
+        ]
+      };
+      
+      res.json(mockProgressData);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching student progress report", error });
+    }
+  });
+
+  // Student Progress Tracking API endpoints
+  app.post("/api/students/:studentId/completions", async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const completionData = {
+        ...req.body,
+        studentId,
+        completedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date()
+      };
+
+      const newCompletion = await storage.recordStudentCompletion(completionData);
+      res.status(201).json({
+        message: "Completion recorded successfully",
+        completion: newCompletion
+      });
+    } catch (error) {
+      console.error("Error recording student completion:", error);
+      res.status(500).json({ message: "Error recording completion", error: error.message });
+    }
+  });
+
+  app.get("/api/students/:studentId/progress", async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const { cohortId } = req.query;
+
+      if (!cohortId || typeof cohortId !== 'string') {
+        return res.status(400).json({ message: "cohortId query parameter is required" });
+      }
+
+      const progress = await storage.getStudentProgress(studentId, cohortId);
+      if (!progress) {
+        return res.status(404).json({ message: "Student progress not found" });
+      }
+
+      res.json(progress);
+    } catch (error) {
+      console.error("Error fetching student progress:", error);
+      res.status(500).json({ message: "Error fetching progress", error: error.message });
+    }
+  });
+
+  app.get("/api/students/:studentId/completions", async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const { cohortId, category } = req.query;
+
+      const completions = await storage.getStudentCompletions(
+        studentId, 
+        typeof cohortId === 'string' ? cohortId : undefined,
+        typeof category === 'string' ? category : undefined
+      );
+
+      res.json(completions);
+    } catch (error) {
+      console.error("Error fetching student completions:", error);
+      res.status(500).json({ message: "Error fetching completions", error: error.message });
+    }
+  });
+
+  app.put("/api/students/:studentId/completions/:completionId", async (req, res) => {
+    try {
+      const { completionId } = req.params;
+      const updateData = {
+        ...req.body,
+        updatedAt: new Date()
+      };
+
+      const updatedCompletion = await storage.updateStudentCompletion(completionId, updateData);
+      if (!updatedCompletion) {
+        return res.status(404).json({ message: "Completion not found" });
+      }
+
+      res.json({
+        message: "Completion updated successfully",
+        completion: updatedCompletion
+      });
+    } catch (error) {
+      console.error("Error updating student completion:", error);
+      res.status(500).json({ message: "Error updating completion", error: error.message });
+    }
+  });
+
+  app.delete("/api/students/:studentId/completions/:completionId", async (req, res) => {
+    try {
+      const { completionId } = req.params;
+      const success = await storage.deleteStudentCompletion(completionId);
+
+      if (!success) {
+        return res.status(404).json({ message: "Completion not found" });
+      }
+
+      res.json({ message: "Completion deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting student completion:", error);
+      res.status(500).json({ message: "Error deleting completion", error: error.message });
+    }
+  });
+
+  app.get("/api/cohorts/:cohortId/student-progress", async (req, res) => {
+    try {
+      const { cohortId } = req.params;
+      const progress = await storage.getStudentProgressByCohort(cohortId);
+      res.json(progress);
+    } catch (error) {
+      console.error("Error fetching cohort student progress:", error);
+      res.status(500).json({ message: "Error fetching cohort progress", error: error.message });
+    }
+  });
+
+  app.get("/api/requirements/:category/:subcategory/progress", async (req, res) => {
+    try {
+      const { category, subcategory } = req.params;
+      const { cohortId } = req.query;
+
+      const progress = await storage.getStudentProgressByRequirement(
+        category, 
+        subcategory, 
+        typeof cohortId === 'string' ? cohortId : undefined
+      );
+
+      res.json(progress);
+    } catch (error) {
+      console.error("Error fetching requirement progress:", error);
+      res.status(500).json({ message: "Error fetching requirement progress", error: error.message });
+    }
+  });
+
+  // Program Registration endpoint
+  app.post("/api/program-registration", async (req, res) => {
+    try {
+      // In a real application, this would:
+      // 1. Validate the registration data
+      // 2. Store it in the database
+      // 3. Send notification emails
+      // 4. Create initial admin accounts
+      
+      console.log("New program registration received:", {
+        programName: req.body.programName,
+        institutionName: req.body.institutionName,
+        contactEmail: req.body.primaryContactEmail,
+        certificationLevels: req.body.certificationLevels,
+        expectedStudentCount: req.body.expectedStudentCount
+      });
+      
+      // For now, just acknowledge receipt
+      res.status(201).json({ 
+        message: "Program registration received successfully",
+        registrationId: randomUUID(),
+        status: "pending_review",
+        nextSteps: [
+          "Our team will review your application within 2 business days",
+          "You will receive setup instructions via email",
+          "A customer success representative will contact you to schedule onboarding"
+        ]
+      });
+    } catch (error) {
+      console.error("Error processing program registration:", error);
+      res.status(500).json({ message: "Error processing registration", error });
+    }
+  });
+
+  // Leadership Call Evaluations
+  app.get("/api/leadership-call-evaluations", async (req, res) => {
+    try {
+      const evaluations = await storage.getAllLeadershipCallEvaluations();
+      res.json(evaluations);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching leadership call evaluations", error });
+    }
+  });
+
+  app.get("/api/leadership-call-evaluations/student/:studentId", async (req, res) => {
+    try {
+      const evaluations = await storage.getLeadershipCallEvaluationsByStudent(req.params.studentId);
+      res.json(evaluations);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching student leadership call evaluations", error });
+    }
+  });
+
+  app.get("/api/leadership-call-evaluations/shift/:shiftId", async (req, res) => {
+    try {
+      const evaluations = await storage.getLeadershipCallEvaluationsByShift(req.params.shiftId);
+      res.json(evaluations);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching shift leadership call evaluations", error });
+    }
+  });
+
+  app.post("/api/leadership-call-evaluations", async (req, res) => {
+    try {
+      const validatedData = insertLeadershipCallEvaluationSchema.parse(req.body);
+      const evaluation = await storage.createLeadershipCallEvaluation(validatedData);
+      res.status(201).json(evaluation);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid leadership call evaluation data", error });
+    }
+  });
+
+  app.patch("/api/leadership-call-evaluations/:id", async (req, res) => {
+    try {
+      const evaluation = await storage.updateLeadershipCallEvaluation(req.params.id, req.body);
+      if (!evaluation) {
+        return res.status(404).json({ message: "Leadership call evaluation not found" });
+      }
+      res.json(evaluation);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid update data", error });
+    }
+  });
+
+  // Object Storage API endpoints
+  app.post("/api/objects/upload", async (req, res) => {
+    try {
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      console.error("Error getting upload URL:", error);
+      res.status(500).json({ error: "Failed to get upload URL" });
+    }
+  });
+
+  // GEMSIS Reports API endpoints
+  app.get("/api/gemsis-reports/shift/:shiftId", async (req, res) => {
+    try {
+      const reports = await storage.getGemsisReportsByShift(req.params.shiftId);
+      res.json(reports);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching GEMSIS reports", error });
+    }
+  });
+
+  app.post("/api/gemsis-reports", async (req, res) => {
+    try {
+      const validatedData = insertGemsisReportSchema.parse(req.body);
+      const report = await storage.createGemsisReport(validatedData);
+      res.status(201).json(report);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid GEMSIS report data", error });
+    }
+  });
+
+  app.delete("/api/gemsis-reports/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteGemsisReport(req.params.id);
+      if (!success) {
+        return res.status(404).json({ message: "GEMSIS report not found" });
+      }
+      res.json({ message: "GEMSIS report deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Error deleting GEMSIS report", error });
+    }
+  });
+
+  // Student Progress Tracking API endpoints
+  app.post('/api/students/:studentId/completions', async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const completionData = req.body;
+      
+      const success = await storage.recordStudentCompletion(studentId, completionData);
+      
+      if (success) {
+        res.json({ success: true, message: 'Completion recorded successfully' });
+      } else {
+        res.status(400).json({ success: false, message: 'Failed to record completion' });
+      }
+    } catch (error) {
+      console.error('Error recording completion:', error);
+      res.status(500).json({ success: false, message: 'Internal server error' });
+    }
+  });
+
+  app.get('/api/students/:studentId/progress', async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const { cohortId } = req.query;
+      
+      if (!cohortId) {
+        return res.status(400).json({ success: false, message: 'cohortId is required' });
+      }
+      
+      const progress = await storage.getStudentProgress(studentId, cohortId as string);
+      
+      if (progress) {
+        res.json(progress);
+      } else {
+        res.status(404).json({ success: false, message: 'Progress not found' });
+      }
+    } catch (error) {
+      console.error('Error fetching student progress:', error);
+      res.status(500).json({ success: false, message: 'Internal server error' });
+    }
+  });
+
+  app.get('/api/students/:studentId/completions', async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const { cohortId, category } = req.query;
+      
+      const completions = await storage.getStudentCompletions(
+        studentId, 
+        cohortId as string, 
+        category as string
+      );
+      
+      res.json(completions);
+    } catch (error) {
+      console.error('Error fetching student completions:', error);
+      res.status(500).json({ success: false, message: 'Internal server error' });
+    }
+  });
+
+  app.put('/api/students/:studentId/completions/:completionId', async (req, res) => {
+    try {
+      const { studentId, completionId } = req.params;
+      const updateData = req.body;
+      
+      const success = await storage.updateStudentCompletion(completionId, updateData);
+      
+      if (success) {
+        res.json({ success: true, message: 'Completion updated successfully' });
+      } else {
+        res.status(400).json({ success: false, message: 'Failed to update completion' });
+      }
+    } catch (error) {
+      console.error('Error updating completion:', error);
+      res.status(500).json({ success: false, message: 'Internal server error' });
+    }
+  });
+
+  app.delete('/api/students/:studentId/completions/:completionId', async (req, res) => {
+    try {
+      const { completionId } = req.params;
+      
+      const success = await storage.deleteStudentCompletion(completionId);
+      
+      if (success) {
+        res.json({ success: true, message: 'Completion deleted successfully' });
+      } else {
+        res.status(400).json({ success: false, message: 'Failed to delete completion' });
+      }
+    } catch (error) {
+      console.error('Error deleting completion:', error);
+      res.status(500).json({ success: false, message: 'Internal server error' });
+    }
+  });
+
+  app.get('/api/cohorts/:cohortId/student-progress', async (req, res) => {
+    try {
+      const { cohortId } = req.params;
+      
+      const progress = await storage.getStudentProgressByCohort(cohortId);
+      
+      res.json(progress);
+    } catch (error) {
+      console.error('Error fetching cohort student progress:', error);
+      res.status(500).json({ success: false, message: 'Internal server error' });
+    }
+  });
+
+  app.get('/api/requirements/:category/:subcategory/progress', async (req, res) => {
+    try {
+      const { category, subcategory } = req.params;
+      const { cohortId } = req.query;
+      
+      const progress = await storage.getStudentProgressByRequirement(
+        category, 
+        subcategory, 
+        cohortId as string
+      );
+      
+      res.json(progress);
+    } catch (error) {
+      console.error('Error fetching requirement progress:', error);
+      res.status(500).json({ success: false, message: 'Internal server error' });
+    }
+  });
+
+  // New endpoint for Dashboard cohort progress overview
+  app.get('/api/cohorts/progress', async (req, res) => {
+    try {
+      // Get all active cohorts with their student progress
+      const cohorts = await storage.getCohorts();
+      const progressData = [];
+      
+      for (const cohort of cohorts) {
+        if (cohort.status === 'active') {
+          const students = await storage.getStudentsByCohort(cohort.id);
+          const cohortProgress = {
+            id: cohort.id,
+            name: cohort.name,
+            type: cohort.type,
+            status: cohort.status,
+            students: []
+          };
+          
+          for (const student of students) {
+            const progress = await storage.getStudentProgress(student.id, cohort.id);
+            if (progress) {
+              // Calculate overall progress percentage
+              const totalRequirements = Object.values(progress).filter(val => 
+                typeof val === 'number' && val > 0
+              ).length;
+              const completedRequirements = Object.values(progress).filter(val => 
+                typeof val === 'number' && val > 0
+              ).reduce((sum: number, val: any) => sum + (val || 0), 0);
+              
+              const progressPercentage = totalRequirements > 0 ? 
+                Math.round((completedRequirements / totalRequirements) * 100) : 0;
+              
+              cohortProgress.students.push({
+                id: student.id,
+                name: student.name || student.firstName + ' ' + student.lastName,
+                progress: progressPercentage,
+                clinicalHours: progress.totalHours || 0,
+                labSkills: progress.establishingIntravenousAccess || 0,
+                simulations: progress.traumaSimulationPeds || 0,
+                patientContacts: progress.totalPatientContacts || 0,
+                totalCompletions: Object.values(progress).filter(val => 
+                  typeof val === 'number' && val > 0
+                ).reduce((sum: number, val: any) => sum + (val || 0), 0)
+              });
+            }
+          }
+          
+          progressData.push(cohortProgress);
+        }
+      }
+      
+      res.json(progressData);
+    } catch (error) {
+      console.error('Error fetching cohort progress overview:', error);
+      res.status(500).json({ success: false, message: 'Internal server error' });
+    }
+  });
+
+  // New endpoint specifically for student requirements - only shows cohort-specific requirements
+  app.get("/api/cohorts/:cohortId/student-requirements", async (req, res) => {
+    try {
+      const { cohortId } = req.params;
+      
+      // Get only cohort-specific requirements for student display
+      const requirements = await storage.getCohortRequirements(cohortId);
+      
+      // Format requirements for student display
+      const studentRequirements = requirements.map(req => ({
+        ...req,
+        source: 'cohort',
+        isRequired: true
+      }));
+      
+      res.json(studentRequirements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch student requirements", error });
+    }
+  });
+
+  const httpServer = createServer(app);
+  return httpServer;
+}

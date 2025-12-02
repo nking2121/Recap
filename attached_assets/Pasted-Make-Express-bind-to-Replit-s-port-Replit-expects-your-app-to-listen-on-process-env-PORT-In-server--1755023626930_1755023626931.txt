@@ -1,0 +1,80 @@
+Make Express bind to Replit’s port
+Replit expects your app to listen on process.env.PORT. In server/index.ts, make sure you do something like:
+
+ts
+Copy
+Edit
+const PORT = Number(process.env.PORT) || 3000;
+app.listen(PORT, () => console.log(`Listening on ${PORT}`));
+If you’re hard-coding 3000, Replit’s preview won’t attach.
+
+Add a Vite config that points at your client/ folder
+You don’t have a vite.config.ts in the repo root. Create vite.config.ts at the project root so Vite knows your client lives in client/ and your @ alias maps to client/src (your TS config already does this).
+
+ts
+Copy
+Edit
+// vite.config.ts (root)
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { cartographer } from '@replit/vite-plugin-cartographer'
+
+export default defineConfig({
+  root: 'client',
+  plugins: [react(), cartographer()],
+  server: {
+    host: true,
+    port: Number(process.env.PORT) || 5173, // Replit forwards to this anyway
+  },
+  resolve: {
+    alias: {
+      '@': '/client/src',
+      '@shared': '/shared'
+    }
+  },
+  build: {
+    outDir: '../client-dist',
+    emptyOutDir: true,
+  },
+})
+(Your Tailwind looks for ./client/index.html and ./client/src/**/* already, which matches this layout.
+
+Run both servers in dev
+Add scripts to package.json to start Vite and Express together. Right now dev only starts Express.
+
+json
+Copy
+Edit
+"scripts": {
+  "dev:client": "vite",
+  "dev:server": "tsx server/index.ts",
+  "dev": "npm-run-all -p dev:client dev:server",
+  "build": "vite build && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
+  "start": "NODE_ENV=production node dist/index.js"
+}
+If you don’t have npm-run-all yet: npm i -D npm-run-all.
+(Alternative: concurrently "vite" "tsx server/index.ts" if you prefer concurrently.)
+
+Make Replit run the right script
+In .replit, set:
+
+ini
+Copy
+Edit
+run = "npm run dev"
+If you want to serve the built client via Express in production, add this to your Express app after building with vite build:
+
+ts
+Copy
+Edit
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const clientDist = path.resolve(__dirname, '../client-dist')
+app.use(express.static(clientDist))
+app.get('*', (_, res) => res.sendFile(path.join(clientDist, 'index.html')))
+Quick sanity checks
+
+Your @ path alias is used in TS; Vite now knows it via resolve.alias above. Without that, the client can fail to load at runtime.
+
+Make sure client/index.html exists (Tailwind config references it).
