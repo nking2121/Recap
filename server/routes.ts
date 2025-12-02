@@ -9,6 +9,7 @@ import {
   ObjectStorageService,
   ObjectNotFoundError,
 } from "./objectStorage";
+import { getChatCompletion, type ChatMessage } from "./services/aiAssistant";
 import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertPreceptorEvaluationSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertSignupWindowSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
 import { z } from "zod";
 
@@ -3289,6 +3290,27 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       res.json(studentRequirements);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch student requirements", error });
+    }
+  });
+
+  // AI Assistant Chat endpoint
+  app.post("/api/ai/chat", async (req, res) => {
+    try {
+      const { messages, userContext } = req.body;
+      
+      if (!messages || !Array.isArray(messages)) {
+        return res.status(400).json({ error: "Messages array is required" });
+      }
+
+      const response = await getChatCompletion(messages as ChatMessage[], userContext);
+      
+      res.json({ 
+        message: response,
+        timestamp: new Date().toISOString()
+      });
+    } catch (error) {
+      console.error("AI Chat error:", error);
+      res.status(500).json({ error: "Failed to get AI response" });
     }
   });
 

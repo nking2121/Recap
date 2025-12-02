@@ -1,6 +1,7 @@
 import { ReactNode, useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import Sidebar from "./sidebar";
+import { AIAssistant } from "@/components/ui/ai-assistant";
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -61,6 +62,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
           {children}
         </div>
       </main>
+      <AIAssistant />
     </div>
   );
 }
