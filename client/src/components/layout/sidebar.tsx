@@ -1,38 +1,21 @@
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { 
-  Gauge, 
-  ClipboardList, 
+import {
+  Gauge,
+  ClipboardList,
   BarChart3,
   Calendar,
   ClipboardCheck,
   BookOpen,
   Building2,
   Settings,
-  LogOut
+  LogOut,
+  Beaker
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import recapLogoPath from "@assets/image_1754934777619.png";
 import { useAuth } from "@/contexts/AuthContext";
-
-// Student-focused navigation for the clinical training system
-const studentNavigation = [
-  { name: "Dashboard", href: "/student-dashboard", icon: BookOpen },
-  { name: "My Shifts", href: "/student-my-shifts", icon: Calendar },
-  { name: "Shift Calendar", href: "/unified-shift-calendar", icon: Gauge },
-  { name: "Lab Assessments", href: "/lab-requirement-assessment", icon: ClipboardList },
-  { name: "My Progress", href: "/student-progress", icon: BarChart3 },
-  { name: "Site Evaluation", href: "/site-evaluation", icon: Building2 },
-];
-
-// Instructor navigation - focused on lab session signup only
-const instructorNavigation = [
-  { name: "Dashboard", href: "/instructor", icon: BookOpen },
-  { name: "My Lab Shifts", href: "/instructor-my-lab-shifts", icon: Calendar },
-  { name: "Lab Schedule", href: "/instructor-shift-signup", icon: Gauge },
-  { name: "Instructor Calendar", href: "/instructor-shift-calendar", icon: Calendar },
-  { name: "Skills Assessment", href: "/lab-requirement-assessment", icon: ClipboardCheck },
-];
+import { useQuery } from "@tanstack/react-query";
 
 // Admin navigation (organized by logical groups)
 const adminNavigation = [
@@ -42,6 +25,7 @@ const adminNavigation = [
   
   // Scheduling & Sessions
   { name: "Admin Shift Calendar", href: "/admin-shift-calendar", icon: Calendar },
+  { name: "Lab Session Scheduling", href: "/lab-session-scheduling", icon: Beaker },
   { name: "Shift Settings", href: "/field-clinical-shift-settings", icon: Settings },
   
   // Assessment & Reporting
@@ -57,13 +41,36 @@ interface SidebarProps {
 export default function Sidebar({ portalType, isCollapsed = false, onToggleSidebar }: SidebarProps) {
   const [, setLocation] = useLocation();
   const { logout } = useAuth();
-  
-  // Determine navigation based on portal type
-  let navigation = studentNavigation;
+
+  const { data: labAssessmentSettings } = useQuery({
+    queryKey: ["/api/lab-assessment-settings"],
+    queryFn: () => fetch("/api/lab-assessment-settings").then(r => r.json()),
+  });
+  const labAssessmentEnabled = labAssessmentSettings?.enabled ?? false;
+
+  // Determine navigation based on portal type, filtering out disabled items
+  const baseStudentNav = [
+    { name: "Dashboard", href: "/student-dashboard", icon: BookOpen },
+    { name: "My Shifts", href: "/student-my-shifts", icon: Calendar },
+    { name: "Shift Calendar", href: "/unified-shift-calendar", icon: Gauge },
+    ...(labAssessmentEnabled ? [{ name: "Lab Assessments", href: "/lab-requirement-assessment", icon: ClipboardList }] : []),
+    { name: "My Progress", href: "/student-progress", icon: BarChart3 },
+    { name: "Site Evaluation", href: "/site-evaluation", icon: Building2 },
+  ];
+  const baseInstructorNav = [
+    { name: "Dashboard", href: "/instructor", icon: BookOpen },
+    { name: "My Lab Shifts", href: "/instructor-my-lab-shifts", icon: Calendar },
+    { name: "Lab Schedule", href: "/instructor-shift-signup", icon: Gauge },
+    { name: "Lab Session Scheduling", href: "/lab-session-scheduling", icon: Beaker },
+    { name: "Instructor Calendar", href: "/instructor-shift-calendar", icon: Calendar },
+    ...(labAssessmentEnabled ? [{ name: "Skills Assessment", href: "/lab-requirement-assessment", icon: ClipboardCheck }] : []),
+  ];
+
+  let navigation: typeof baseStudentNav = baseStudentNav;
   let portalTitle = "Student Portal";
-  
+
   if (portalType === 'instructor') {
-    navigation = instructorNavigation;
+    navigation = baseInstructorNav;
     portalTitle = "Instructor Portal";
   } else if (portalType === 'admin') {
     navigation = adminNavigation;

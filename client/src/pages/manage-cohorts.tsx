@@ -44,7 +44,7 @@ import {
 // Form schema for creating a cohort with email invitations
 const addCohortSchema = z.object({
   name: z.string().min(1, "Cohort name is required"),
-  type: z.enum(["emr", "emt", "aemt", "paramedic"], {
+  type: z.enum(["emr", "emt", "aemt", "paramedic", "aemt_paramedic"], {
     required_error: "Please select a certification type"
   }),
   description: z.string().optional(),
@@ -370,6 +370,7 @@ export default function ManageCohorts() {
             <SelectItem value="emr">EMR</SelectItem>
             <SelectItem value="emt">EMT</SelectItem>
             <SelectItem value="aemt">AEMT</SelectItem>
+            <SelectItem value="aemt_paramedic">AEMT/Paramedic Combo</SelectItem>
             <SelectItem value="paramedic">Paramedic</SelectItem>
           </SelectContent>
         </Select>
@@ -1368,6 +1369,7 @@ export default function ManageCohorts() {
                           <SelectItem value="emr">Emergency Medical Responder (EMR)</SelectItem>
                           <SelectItem value="emt">Emergency Medical Technician (EMT)</SelectItem>
                           <SelectItem value="aemt">Advanced EMT (AEMT)</SelectItem>
+                          <SelectItem value="aemt_paramedic">AEMT/Paramedic Combo</SelectItem>
                           <SelectItem value="paramedic">Paramedic</SelectItem>
                         </SelectContent>
                       </Select>

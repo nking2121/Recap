@@ -11,7 +11,6 @@ import Dashboard from "@/pages/dashboard";
 import AdminDashboard from "@/pages/admin-dashboard";
 import StudentDashboard from "@/pages/student-dashboard";
 import LabResults from "@/pages/lab-results";
-import CohortRequirements from "@/pages/cohort-requirements";
 import ManageCohorts from "@/pages/manage-cohorts";
 import StudentShifts from "@/pages/student-shifts";
 import ShiftScheduling from "@/pages/shift-scheduling";
@@ -26,6 +25,7 @@ import AdminReports from "@/pages/admin-reports";
 import InstructorLabForm from "@/pages/instructor-lab-form";
 import ManageInstructors from "@/pages/manage-instructors";
 import ManageProgram from "@/pages/manage-program";
+import AdminStudentView from "@/pages/admin-student-view";
 
 import StudentMyShifts from "@/pages/student-my-shifts";
 import StudentShiftSignup from "@/pages/student-shift-signup";
@@ -95,7 +95,7 @@ function Router() {
             <Route path="/admin" component={AdminDashboard} />
             <Route path="/admin-dashboard" component={AdminDashboard} />
             <Route path="/manage-program" component={ManageProgram} />
-            <Route path="/cohort-requirements" component={CohortRequirements} />
+            <Route path="/admin/student/:studentId" component={AdminStudentView} />
             <Route path="/manage-cohorts" component={ManageCohorts} />
             <Route path="/manage-instructors" component={ManageInstructors} />
 

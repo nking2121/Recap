@@ -4,346 +4,291 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { 
-  ClipboardList, 
-  CheckCircle, 
-  XCircle, 
-  Save, 
-  Send,
-  ArrowLeft,
-  User,
-  Stethoscope
-} from "lucide-react";
+import { ClipboardList, CheckCircle, XCircle, Send, ArrowLeft } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 
-const isolatedSkillsSchema = z.object({
+type SkillDef = { label: string; category: string; fields: { key: string; label: string; placeholder: string }[] };
+
+// Matches the PCR form's intervention options exactly
+const SKILLS: Record<string, SkillDef> = {
+  // Cardiac Skills
+  "chest-compressions": { label: "Chest Compressions", category: "Cardiac Skills", fields: [] },
+  "defibrillation": {
+    label: "Defibrillation", category: "Cardiac Skills",
+    fields: [
+      { key: "energy", label: "Energy (J)", placeholder: "120, 150, 200, etc." },
+      { key: "shocks", label: "# of Shocks", placeholder: "1, 2, 3, etc." },
+      { key: "outcome", label: "Outcome", placeholder: "ROSC, no change, etc." },
+    ],
+  },
+  "synchronized-cardioversion": {
+    label: "Synchronized Cardioversion", category: "Cardiac Skills",
+    fields: [
+      { key: "energy", label: "Energy (J)", placeholder: "50, 100, 200, etc." },
+      { key: "rhythm", label: "Rhythm", placeholder: "A-fib, A-flutter, etc." },
+    ],
+  },
+  "transcutaneous-pacing": {
+    label: "Transcutaneous Pacing", category: "Cardiac Skills",
+    fields: [
+      { key: "rate", label: "Rate (bpm)", placeholder: "60, 80, 100, etc." },
+      { key: "current", label: "Current (mA)", placeholder: "50, 100, 150, etc." },
+    ],
+  },
+  "ekg": {
+    label: "EKG", category: "Cardiac Skills",
+    fields: [
+      { key: "rhythm", label: "Rhythm", placeholder: "NSR, A-fib, V-tach, etc." },
+      { key: "rate", label: "Rate", placeholder: "80, 120, etc." },
+    ],
+  },
+  "12-lead-ekg": {
+    label: "12-Lead EKG", category: "Cardiac Skills",
+    fields: [
+      { key: "rhythm", label: "Rhythm", placeholder: "NSR, A-fib, V-tach, etc." },
+      { key: "rate", label: "Rate", placeholder: "80, 120, etc." },
+      { key: "findings", label: "Findings", placeholder: "ST elevation, T wave inversion, etc." },
+    ],
+  },
+  // Airway Skills
+  "endotracheal-intubation": {
+    label: "Endotracheal Intubation", category: "Airway Skills",
+    fields: [
+      { key: "size", label: "Tube Size", placeholder: "6.0, 7.0, 8.0, etc." },
+      { key: "depth", label: "Depth (cm)", placeholder: "21, 23, 25, etc." },
+      { key: "attempts", label: "# of Attempts", placeholder: "1, 2, 3, etc." },
+    ],
+  },
+  "supraglottic-airway": {
+    label: "Supraglottic Airway", category: "Airway Skills",
+    fields: [
+      { key: "type", label: "Type", placeholder: "King LT, i-gel, etc." },
+      { key: "size", label: "Size", placeholder: "3, 4, 5, etc." },
+    ],
+  },
+  "needle-decompression": {
+    label: "Needle Decompression", category: "Airway Skills",
+    fields: [
+      { key: "location", label: "Location", placeholder: "2nd ICS, 3rd ICS, etc." },
+      { key: "needle-size", label: "Needle Size", placeholder: "14g, 16g, etc." },
+    ],
+  },
+  "cricothyrotomy": { label: "Cricothyrotomy", category: "Airway Skills", fields: [] },
+  "endotracheal-suction": { label: "Endotracheal Suction", category: "Airway Skills", fields: [] },
+  "fbao-removal": { label: "FBAO Removal with McGill Forceps", category: "Airway Skills", fields: [] },
+  "waveform-capnography": {
+    label: "Waveform Capnography", category: "Airway Skills",
+    fields: [{ key: "etco2", label: "EtCO2 (mmHg)", placeholder: "35, 40, 45, etc." }],
+  },
+  "ppv-bvm": { label: "PPV with BVM", category: "Airway Skills", fields: [] },
+  // IV/IO/Blood Draw Skills
+  "iv-access": {
+    label: "IV Access", category: "IV/IO/Blood Draw Skills",
+    fields: [
+      { key: "gauge", label: "Gauge", placeholder: "18, 20, 22, etc." },
+      { key: "location", label: "Location", placeholder: "AC, hand, etc." },
+      { key: "attempts", label: "# of Attempts", placeholder: "1, 2, 3, etc." },
+    ],
+  },
+  "io-access": {
+    label: "IO Access", category: "IV/IO/Blood Draw Skills",
+    fields: [
+      { key: "location", label: "Location", placeholder: "Tibia, humerus, etc." },
+      { key: "needle-size", label: "Needle Size", placeholder: "15mm, 25mm, etc." },
+    ],
+  },
+  "venous-blood-sampling": {
+    label: "Venous Blood Sampling", category: "IV/IO/Blood Draw Skills",
+    fields: [
+      { key: "tubes", label: "Tubes", placeholder: "Red, purple, etc." },
+      { key: "amount", label: "Amount (mL)", placeholder: "5, 10, etc." },
+    ],
+  },
+  // Medications
+  "iv-bolus-medication": {
+    label: "IV Bolus Medication", category: "Medications",
+    fields: [
+      { key: "medication", label: "Medication", placeholder: "Aspirin, Nitro, etc." },
+      { key: "dose", label: "Dose", placeholder: "324mg, 0.4mg, etc." },
+    ],
+  },
+  "iv-infusion-medication": {
+    label: "IV Infusion Medication", category: "Medications",
+    fields: [
+      { key: "medication", label: "Medication", placeholder: "Dopamine, Dobutamine, etc." },
+      { key: "dose", label: "Dose/Rate", placeholder: "5mcg/kg/min, etc." },
+    ],
+  },
+  "im-injection": {
+    label: "IM Injection", category: "Medications",
+    fields: [
+      { key: "medication", label: "Medication", placeholder: "EpiPen, Glucagon, etc." },
+      { key: "dose", label: "Dose", placeholder: "0.3mg, 1mg, etc." },
+    ],
+  },
+  "intranasal-medication": {
+    label: "Intranasal Medication", category: "Medications",
+    fields: [
+      { key: "medication", label: "Medication", placeholder: "Naloxone, Midazolam, etc." },
+      { key: "dose", label: "Dose", placeholder: "2mg, 5mg, etc." },
+    ],
+  },
+  "intraosseous-medication": {
+    label: "Intraosseous Medication", category: "Medications",
+    fields: [
+      { key: "medication", label: "Medication", placeholder: "Epi, Atropine, etc." },
+      { key: "dose", label: "Dose", placeholder: "1mg, 0.5mg, etc." },
+    ],
+  },
+  "sq-injection": {
+    label: "SQ Injection", category: "Medications",
+    fields: [
+      { key: "medication", label: "Medication", placeholder: "Insulin, etc." },
+      { key: "dose", label: "Dose", placeholder: "10 units, etc." },
+    ],
+  },
+  "oral-medication": {
+    label: "Oral Medication", category: "Medications",
+    fields: [
+      { key: "medication", label: "Medication", placeholder: "Aspirin, Nitro, etc." },
+      { key: "dose", label: "Dose", placeholder: "324mg, 0.4mg, etc." },
+    ],
+  },
+};
+
+const SKILL_CATEGORIES = ["Cardiac Skills", "Airway Skills", "IV/IO/Blood Draw Skills", "Medications"] as const;
+
+const schema = z.object({
   skillName: z.string().min(1, "Skill name is required"),
-  certificationLevel: z.string().min(1, "Certification level is required"),
-  category: z.string().min(1, "Category is required"),
+  category: z.string().default("labIsolatedSkills"),
   competencyLevel: z.enum(["successful", "unsuccessful"]),
-  supervisorName: z.string().min(1, "Supervisor name is required"),
-  supervisorSignature: z.string().optional(),
-  studentNotes: z.string().optional(),
-  supervisorNotes: z.string().optional(),
-  stepCompletions: z.array(z.object({
-    stepId: z.string(),
-    completed: z.boolean(),
-    notes: z.string().optional()
-  })).optional()
+  skillDetails: z.record(z.string()).optional(),
 });
 
-type IsolatedSkillsFormData = z.infer<typeof isolatedSkillsSchema>;
+type FormData = z.infer<typeof schema>;
 
 export default function IsolatedSkillsForm() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  
-  // Get URL parameters
+
   const urlParams = new URLSearchParams(window.location.search);
-  const shiftId = urlParams.get('shiftId');
-  const reportId = urlParams.get('reportId'); // For editing existing reports
-  
+  const shiftId = urlParams.get("shiftId");
+  const reportId = urlParams.get("reportId");
   const studentId = user?.id;
 
-  // Fetch shift details
+  const [skillDetails, setSkillDetails] = useState<Record<string, string>>({});
+
   const { data: shift } = useQuery({
     queryKey: ["/api/shifts", shiftId],
-    enabled: !!shiftId
+    enabled: !!shiftId,
   });
 
-  // Fetch existing report if editing
-  const { data: existingReport, isLoading: isLoadingReport, error: reportError } = useQuery({
+  const { data: existingReport, isLoading: isLoadingReport } = useQuery({
     queryKey: ["/api/isolated-skills-reports/report", reportId],
     queryFn: async () => {
-      console.log('Fetching existing report with ID:', reportId);
       const response = await fetch(`/api/isolated-skills-reports/report/${reportId}`);
-      console.log('Response status:', response.status);
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-      const data = await response.json();
-      console.log('Fetched report data:', data);
-      return data;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
     },
-    enabled: !!reportId
+    enabled: !!reportId,
   });
 
-  // Debug logging for existing report
-  console.log('Isolated Skills Form Debug:', {
-    reportId,
-    existingReport,
-    isLoadingReport,
-    reportError,
-    hasData: !!existingReport,
-    timestamp: new Date().toISOString()
-  });
-
-  // Fetch available skills for the certification level
-  const { data: availableSkills = [] } = useQuery({
-    queryKey: ["/api/skills", "isolated"],
-  });
-
-  // Fetch skill steps for selected skill
-  const [selectedSkill, setSelectedSkill] = useState<string>("");
-  const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
-  // Note: Using mock data instead of API call since endpoint doesn't exist
-  // const { data: skillSteps = [] } = useQuery({
-  //   queryKey: ["/api/skill-steps", selectedSkill],
-  //   enabled: !!selectedSkill
-  // });
-
-  // Mock data for development
-  const mockSkills = [
-    { name: "Establishing IV Access", category: "labIsolatedSkills", certificationLevel: "paramedic" },
-    { name: "Endotracheal Intubation", category: "labIsolatedSkills", certificationLevel: "paramedic" },
-    { name: "Cardiac Monitoring", category: "labIsolatedSkills", certificationLevel: "paramedic" },
-    { name: "Medication Administration", category: "labIsolatedSkills", certificationLevel: "paramedic" },
-    { name: "Spinal Immobilization", category: "labIsolatedSkills", certificationLevel: "emt" },
-    { name: "Oxygen Administration", category: "labIsolatedSkills", certificationLevel: "emt" },
-  ];
-
-  const mockSteps = [
-    { id: "step-1", stepNumber: 1, stepDescription: "Gather necessary equipment", isRequired: "true" },
-    { id: "step-2", stepNumber: 2, stepDescription: "Verify patient identification", isRequired: "true" },
-    { id: "step-3", stepNumber: 3, stepDescription: "Explain procedure to patient", isRequired: "true" },
-    { id: "step-4", stepNumber: 4, stepDescription: "Perform hand hygiene", isRequired: "true" },
-    { id: "step-5", stepNumber: 5, stepDescription: "Select appropriate insertion site", isRequired: "true" },
-    { id: "step-6", stepNumber: 6, stepDescription: "Clean insertion site", isRequired: "true" },
-    { id: "step-7", stepNumber: 7, stepDescription: "Insert IV catheter using proper technique", isRequired: "true" },
-    { id: "step-8", stepNumber: 8, stepDescription: "Secure IV catheter", isRequired: "true" },
-    { id: "step-9", stepNumber: 9, stepDescription: "Document procedure", isRequired: "true" },
-  ];
-
-  const form = useForm<IsolatedSkillsFormData>({
-    resolver: zodResolver(isolatedSkillsSchema),
+  const form = useForm<FormData>({
+    resolver: zodResolver(schema),
     defaultValues: {
       skillName: "",
-      certificationLevel: "",
       category: "labIsolatedSkills",
-      competencyLevel: "successful" as const,
-      supervisorName: "",
-      supervisorSignature: "",
-      studentNotes: "",
-      supervisorNotes: "",
-      stepCompletions: []
-    }
+      competencyLevel: "successful",
+      skillDetails: {},
+    },
   });
 
-  // Prefill form when editing existing report
+  const selectedSkillKey = form.watch("skillName");
+  const selectedSkillDef = SKILLS[selectedSkillKey];
+
+  // Prefill when editing
   useEffect(() => {
     if (existingReport && reportId) {
-      console.log('Prefilling form with existing report data:', existingReport);
-      
-      // Set form values
       form.setValue("skillName", existingReport.skillName || "");
-      form.setValue("certificationLevel", existingReport.certificationLevel || "");
       form.setValue("category", existingReport.category || "labIsolatedSkills");
-      form.setValue("competencyLevel", existingReport.competencyLevel || "");
-      form.setValue("supervisorName", existingReport.supervisorName || "");
-      form.setValue("supervisorSignature", existingReport.supervisorSignature || "");
-      form.setValue("studentNotes", existingReport.studentNotes || "");
-      form.setValue("supervisorNotes", existingReport.supervisorNotes || "");
-      
-      // Set the selected skill to trigger skill steps display
-      setSelectedSkill(existingReport.skillName || "");
-      
-      // Convert step completions to checked steps format
-      if (existingReport.stepCompletions && Array.isArray(existingReport.stepCompletions)) {
-        const checkedStepsData: Record<string, boolean> = {};
-        existingReport.stepCompletions.forEach((step: any) => {
-          if (step.stepId && typeof step.completed === 'boolean') {
-            checkedStepsData[step.stepId] = step.completed;
-          }
-        });
-        setCheckedSteps(checkedStepsData);
+      form.setValue("competencyLevel", existingReport.competencyLevel || "successful");
+      if (existingReport.skillDetails) {
+        setSkillDetails(existingReport.skillDetails);
       }
     }
   }, [existingReport, reportId, form]);
 
-  // Additional debug logging
-  useEffect(() => {
-    console.log('Debug useEffect - Form state:', {
-      formValues: form.getValues(),
-      selectedSkill,
-      checkedSteps,
-      timestamp: new Date().toISOString()
-    });
-  }, [form, selectedSkill, checkedSteps]);
-
-  // Create/update mutation
   const submitMutation = useMutation({
-    mutationFn: async (data: IsolatedSkillsFormData & { status: string }) => {
+    mutationFn: async (data: FormData & { status: string }) => {
       const payload = {
         ...data,
         studentId,
         shiftId,
+        certificationLevel: user?.studentLevel || "paramedic",
         cohortId: (shift as any)?.cohortId || null,
+        skillDetails,
       };
-
       if (reportId) {
         return apiRequest("PUT", `/api/isolated-skills-reports/${reportId}`, payload);
-      } else {
-        return apiRequest("POST", "/api/isolated-skills-reports", payload);
       }
+      return apiRequest("POST", "/api/isolated-skills-reports", payload);
     },
     onSuccess: () => {
-      console.log('Isolated Skills Form submission successful, invalidating queries...');
-      
-      queryClient.invalidateQueries({ queryKey: ["/api/shifts"] });
       queryClient.invalidateQueries({ queryKey: ["/api/isolated-skills-reports"] });
-      // Invalidate the specific shift's isolated skills reports to refresh the display
-      if (shiftId) {
-        console.log('Invalidating specific shift isolated skills query:', ["/api/isolated-skills-reports", shiftId, studentId]);
-        queryClient.invalidateQueries({ queryKey: ["/api/isolated-skills-reports", shiftId, studentId] });
-      }
-      
-      toast({
-        title: "Success",
-        description: "Isolated skills report saved successfully",
-      });
-      
-      console.log('Navigating back to shift detail modal...');
-      // Navigate back to the shift detail modal to maintain context
-      if (shiftId) {
-        setLocation(`/student-my-shifts?shiftId=${shiftId}&openModal=true`);
-      } else {
-        setLocation("/student-my-shifts");
-      }
+      if (shiftId) queryClient.invalidateQueries({ queryKey: ["/api/isolated-skills-reports", shiftId, studentId] });
+      toast({ title: "Success", description: "Isolated skills report saved successfully" });
+      setLocation(shiftId ? `/student-my-shifts?shiftId=${shiftId}&openModal=true` : "/student-my-shifts");
     },
-    onError: (error) => {
-      console.error('Isolated Skills Form submission failed:', error);
-      toast({
-        title: "Error",
-        description: "Failed to save isolated skills report",
-        variant: "destructive"
-      });
-    }
+    onError: () => {
+      toast({ title: "Error", description: "Failed to save isolated skills report", variant: "destructive" });
+    },
   });
 
-  const onSubmit = (data: IsolatedSkillsFormData, status: "draft" | "submitted") => {
-    console.log('Isolated Skills Form onSubmit called with:', {
-      data,
-      status,
-      shiftId,
-      reportId,
-      studentId,
-      checkedSteps,
-      stepCompletions: mockSteps.map(step => ({
-        stepId: step.id,
-        completed: checkedSteps[step.id] || false,
-        notes: ""
-      }))
-    });
-
-    // Convert checked steps to stepCompletions format
-    const stepCompletions = mockSteps.map(step => ({
-      stepId: step.id,
-      completed: checkedSteps[step.id] || false,
-      notes: "" // Could be extended to include individual step notes
-    }));
-
-    submitMutation.mutate({ 
-      ...data, 
-      status,
-      stepCompletions
-    });
+  const onSubmit = (data: FormData) => {
+    submitMutation.mutate({ ...data, status: "submitted" });
   };
 
   const onCancel = () => {
-    if (shiftId) {
-      // Navigate back to the shift detail modal to maintain context
-      setLocation(`/student-my-shifts?shiftId=${shiftId}&openModal=true`);
-    } else {
-      setLocation("/student-my-shifts");
-    }
+    setLocation(shiftId ? `/student-my-shifts?shiftId=${shiftId}&openModal=true` : "/student-my-shifts");
   };
 
-  // Handle select all steps
-  const handleSelectAll = () => {
-    const allStepsChecked: Record<string, boolean> = {};
-    mockSteps.forEach(step => {
-      allStepsChecked[step.id] = true;
-    });
-    setCheckedSteps(allStepsChecked);
-  };
-
-  // Handle deselect all steps
-  const handleDeselectAll = () => {
-    setCheckedSteps({});
-  };
-
-  // Check if all steps are selected
-  const areAllStepsSelected = mockSteps.length > 0 && mockSteps.every(step => checkedSteps[step.id]);
-
-  // Handle individual step change
-  const handleStepChange = (stepId: string, checked: boolean) => {
-    setCheckedSteps(prev => ({
-      ...prev,
-      [stepId]: checked
-    }));
-  };
-
-  // Automatically update competency level based on checked steps
-  useEffect(() => {
-    if (selectedSkill && mockSteps.length > 0) {
-      const allStepsChecked = mockSteps.every(step => checkedSteps[step.id]);
-      const hasAnyStepsChecked = Object.keys(checkedSteps).length > 0;
-      
-      if (hasAnyStepsChecked) {
-        const newCompetencyLevel = allStepsChecked ? "successful" : "unsuccessful";
-        form.setValue("competencyLevel", newCompetencyLevel);
-      }
-    }
-  }, [checkedSteps, selectedSkill, mockSteps, form]);
-
-  // Check if user is authenticated
   if (!user) {
     return (
       <div className="container mx-auto p-6 max-w-4xl text-center">
-        <div className="space-y-4">
-          <h1 className="text-2xl font-bold text-red-600">Authentication Required</h1>
-          <p className="text-muted-foreground">
-            You must be logged in to access the isolated skills form.
-          </p>
-          <Button onClick={() => setLocation("/login")}>
-            Go to Login
-          </Button>
-        </div>
+        <p className="text-red-600 font-bold">Authentication Required</p>
+        <Button onClick={() => setLocation("/login")}>Go to Login</Button>
       </div>
     );
   }
 
-  if (isLoadingReport) {
-    return <div>Loading...</div>;
-  }
+  if (isLoadingReport) return <div>Loading...</div>;
+
+  const competency = form.watch("competencyLevel");
 
   return (
-    <div className="container mx-auto p-6 max-w-4xl">
+    <div className="container mx-auto p-6 max-w-3xl">
+      {/* Header */}
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-2">
             <ClipboardList className="h-8 w-8" />
-            {reportId ? "Edit" : "New"} Isolated Skills Assessment
+            {reportId ? "Edit" : "New"} Isolated Skill
           </h1>
-          <p className="text-muted-foreground">
-            {reportId ? "Update your isolated skill demonstration and competency assessment" : "Document isolated skill demonstration and competency assessment"}
-          </p>
+          <p className="text-muted-foreground">Document a skill performed during a clinical or field shift</p>
           {shift && (
-            <div className="mt-2 text-sm text-muted-foreground">
-              Shift: {String((shift as any)?.title || "Unknown")} • {String((shift as any)?.location || "Unknown")}
-            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {String((shift as any)?.title || "")} • {String((shift as any)?.location || "")}
+            </p>
           )}
         </div>
         <Button variant="outline" onClick={onCancel}>
@@ -353,246 +298,110 @@ export default function IsolatedSkillsForm() {
       </div>
 
       <Form {...form}>
-        <form className="space-y-6">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          {/* Skill Selection */}
           <Card>
             <CardHeader>
               <CardTitle>Skill Information</CardTitle>
-              <CardDescription>
-                Select the skill being assessed and basic information
-              </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="skillName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Skill Name</FormLabel>
-                      <Select onValueChange={(value) => {
+            <CardContent className="space-y-6">
+              {/* Skill Name */}
+              <FormField
+                control={form.control}
+                name="skillName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Skill</FormLabel>
+                    <Select
+                      onValueChange={(value) => {
                         field.onChange(value);
-                        setSelectedSkill(value);
-                      }} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select skill" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {mockSkills.map((skill) => (
-                            <SelectItem key={skill.name} value={skill.name}>
-                              {skill.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="certificationLevel"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Certification Level</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select level" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="emr">EMR</SelectItem>
-                          <SelectItem value="emt">EMT</SelectItem>
-                          <SelectItem value="aemt">AEMT</SelectItem>
-                          <SelectItem value="paramedic">Paramedic</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="supervisorName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Supervisor Name</FormLabel>
+                        setSkillDetails({});
+                      }}
+                      value={field.value}
+                    >
                       <FormControl>
-                        <Input {...field} placeholder="Enter supervisor name" />
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select a skill" />
+                        </SelectTrigger>
                       </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-            </CardContent>
-          </Card>
+                      <SelectContent>
+                        {SKILL_CATEGORIES.map((cat) => (
+                          <SelectGroup key={cat}>
+                            <SelectLabel>{cat}</SelectLabel>
+                            {Object.entries(SKILLS)
+                              .filter(([, def]) => def.category === cat)
+                              .map(([key, def]) => (
+                                <SelectItem key={key} value={key}>{def.label}</SelectItem>
+                              ))}
+                          </SelectGroup>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-          {/* Skill Steps Checklist */}
-          {selectedSkill && (
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle>Skill Steps Assessment</CardTitle>
-                    <CardDescription>
-                      Check off each step as it is completed successfully
-                    </CardDescription>
-                  </div>
-                  <div className="flex gap-2">
-                    {areAllStepsSelected ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleDeselectAll}
-                      >
-                        <XCircle className="h-4 w-4 mr-2" />
-                        Deselect All
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleSelectAll}
-                      >
-                        <CheckCircle className="h-4 w-4 mr-2" />
-                        Select All
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {mockSteps.map((step, index) => (
-                    <div key={step.id} className="flex items-start gap-3 p-3 border rounded-lg">
-                      <Checkbox
-                        id={`step-${step.id}`}
-                        className="mt-1"
-                        checked={checkedSteps[step.id] || false}
-                        onCheckedChange={(checked) => handleStepChange(step.id, checked as boolean)}
+              {/* Dynamic skill detail fields */}
+              {selectedSkillDef && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t">
+                  <p className="col-span-full text-sm font-medium text-muted-foreground">
+                    {selectedSkillDef.label} Details:
+                  </p>
+                  {selectedSkillDef.fields.map((f) => (
+                    <div key={f.key} className="space-y-1">
+                      <label className="text-sm font-medium">{f.label}</label>
+                      <Input
+                        placeholder={f.placeholder}
+                        value={skillDetails[f.key] || ""}
+                        onChange={(e) =>
+                          setSkillDetails((prev) => ({ ...prev, [f.key]: e.target.value }))
+                        }
                       />
-                      <div className="flex-1">
-                        <label
-                          htmlFor={`step-${step.id}`}
-                          className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                        >
-                          Step {step.stepNumber}: {step.stepDescription}
-                        </label>
-                        {step.isRequired === "true" && (
-                          <Badge variant="secondary" className="mt-1 text-xs">
-                            Required
-                          </Badge>
-                        )}
-                      </div>
                     </div>
                   ))}
                 </div>
-              </CardContent>
-            </Card>
-          )}
+              )}
+            </CardContent>
+          </Card>
 
-          {/* Competency Level Assessment */}
-          {selectedSkill && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Competency Assessment</CardTitle>
-                <CardDescription>
-                  Competency level is automatically determined based on skill steps completion
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <FormField
-                  control={form.control}
-                  name="competencyLevel"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Overall Competency Level</FormLabel>
-                      <div className="p-3 border rounded-lg bg-muted/50">
-                        {field.value ? (
-                          <div className="flex items-center gap-2">
-                            {field.value === "successful" ? (
-                              <>
-                                <CheckCircle className="h-5 w-5 text-green-600" />
-                                <span className="font-medium text-green-700">Successful</span>
-                                <span className="text-sm text-muted-foreground">- All skill steps completed</span>
-                              </>
-                            ) : (
-                              <>
-                                <XCircle className="h-5 w-5 text-red-600" />
-                                <span className="font-medium text-red-700">Unsuccessful</span>
-                                <span className="text-sm text-muted-foreground">- Some skill steps incomplete</span>
-                              </>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="text-sm text-muted-foreground">
-                            Complete the skill steps assessment above to determine competency level
-                          </div>
-                        )}
-                      </div>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Notes Section */}
+          {/* Outcome */}
           <Card>
             <CardHeader>
-              <CardTitle>Notes & Observations</CardTitle>
-              <CardDescription>
-                Document any additional observations or notes about the skill demonstration
-              </CardDescription>
+              <CardTitle>Outcome</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent>
               <FormField
                 control={form.control}
-                name="studentNotes"
+                name="competencyLevel"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Student Notes</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        {...field}
-                        placeholder="Record your observations, challenges, or insights about performing this skill..."
-                        className="min-h-[100px]"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="supervisorNotes"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      <div className="flex items-center gap-2">
-                        <User className="h-4 w-4" />
-                        Supervisor Notes (Optional)
-                      </div>
-                    </FormLabel>
-                    <FormControl>
-                      <Textarea
-                        {...field}
-                        placeholder="Supervisor feedback, areas for improvement, or additional observations..."
-                        className="min-h-[100px]"
-                      />
-                    </FormControl>
-                    <FormDescription>
-                      These notes can be filled in by your supervisor during the assessment
-                    </FormDescription>
+                    <div className="flex gap-4">
+                      <button
+                        type="button"
+                        onClick={() => field.onChange("successful")}
+                        className={`flex-1 flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors ${
+                          field.value === "successful"
+                            ? "border-green-500 bg-green-50 text-green-700"
+                            : "border-gray-200 hover:border-gray-300"
+                        }`}
+                      >
+                        <CheckCircle className={`h-5 w-5 ${field.value === "successful" ? "text-green-600" : "text-gray-400"}`} />
+                        <span className="font-medium">Successful</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => field.onChange("unsuccessful")}
+                        className={`flex-1 flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors ${
+                          field.value === "unsuccessful"
+                            ? "border-red-500 bg-red-50 text-red-700"
+                            : "border-gray-200 hover:border-gray-300"
+                        }`}
+                      >
+                        <XCircle className={`h-5 w-5 ${field.value === "unsuccessful" ? "text-red-600" : "text-gray-400"}`} />
+                        <span className="font-medium">Unsuccessful</span>
+                      </button>
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -600,22 +409,15 @@ export default function IsolatedSkillsForm() {
             </CardContent>
           </Card>
 
-          {/* Action Buttons */}
-          <div className="flex justify-between gap-4">
+          {/* Actions */}
+          <div className="flex justify-between">
             <Button type="button" variant="outline" onClick={onCancel}>
               Cancel
             </Button>
-            
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                onClick={() => form.handleSubmit((data) => onSubmit(data, "submitted"))()}
-                disabled={submitMutation.isPending}
-              >
-                <Send className="h-4 w-4 mr-2" />
-                {reportId ? "Update" : "Submit"} Assessment
-              </Button>
-            </div>
+            <Button type="submit" disabled={submitMutation.isPending}>
+              <Send className="h-4 w-4 mr-2" />
+              {reportId ? "Update" : "Submit"} Skill
+            </Button>
           </div>
         </form>
       </Form>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -16,7 +16,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import RequirementsManagement from "@/components/requirements-management";
 import { 
   Users, 
   GraduationCap, 
@@ -29,14 +28,10 @@ import {
   Calendar,
   Mail,
   Edit3,
-  Eye,
-  MoreHorizontal,
   Edit,
-  Key,
   AlertCircle,
   X
 } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import React from "react";
 
 interface Cohort {
@@ -70,7 +65,7 @@ interface Instructor {
 // Cohort form schema - match the database schema
 const cohortSchema = z.object({
   name: z.string().min(1, "Cohort name is required"),
-  type: z.enum(["emr", "emt", "aemt", "paramedic"], {
+  type: z.enum(["emr", "emt", "aemt", "paramedic", "aemt_paramedic"], {
     required_error: "Please select a certification level",
   }),
   startDate: z.string().min(1, "Start date is required"),
@@ -108,6 +103,96 @@ const instructorSchema = z.object({
 
 type InstructorFormData = z.infer<typeof instructorSchema>;
 
+function CohortRequirementsOverride({ cohortId, cohortName, cohortLevel, editPath }: { cohortId: string; cohortName: string; cohortLevel: string; editPath?: string | null }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+
+  const { data: overrides, isLoading } = useQuery<any[]>({
+    queryKey: [`/api/cohorts/${cohortId}/requirements`],
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiRequest('DELETE', `/api/cohorts/requirements/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/cohorts/${cohortId}/requirements`] });
+      toast({ title: "Override removed" });
+    },
+  });
+
+  const hasOverrides = Array.isArray(overrides) && overrides.length > 0;
+
+  return (
+    <div className="border rounded-lg p-5">
+      <div className="flex items-center justify-between mb-3">
+        <div>
+          <h3 className="font-semibold text-gray-900">Cohort-Specific Overrides</h3>
+          <p className="text-sm text-gray-500 mt-0.5">
+            {hasOverrides
+              ? `${overrides.length} override(s) set for ${cohortName}`
+              : `No overrides — ${cohortName} uses state defaults`}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {editPath && (
+            <Link href={editPath}>
+              <Button size="sm" variant="outline">
+                <Settings className="h-4 w-4 mr-2" />
+                Edit Custom Requirements
+              </Button>
+            </Link>
+          )}
+          <Button size="sm" variant="outline" onClick={() => setOpen(!open)}>
+            {open ? 'Hide' : 'Show'} Overrides
+          </Button>
+        </div>
+      </div>
+
+      {open && (
+        <div className="mt-3">
+          {isLoading ? (
+            <p className="text-sm text-gray-500">Loading…</p>
+          ) : hasOverrides ? (
+            <div className="overflow-auto max-h-64 border rounded">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 sticky top-0">
+                  <tr>
+                    <th className="text-left px-3 py-2 font-medium text-gray-600">Category</th>
+                    <th className="text-left px-3 py-2 font-medium text-gray-600">Subcategory</th>
+                    <th className="text-right px-3 py-2 font-medium text-gray-600">Required</th>
+                    <th className="px-3 py-2"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(overrides as any[]).map((r: any) => (
+                    <tr key={r.id} className="border-t hover:bg-gray-50">
+                      <td className="px-3 py-1.5 text-gray-700">{r.category}</td>
+                      <td className="px-3 py-1.5 text-gray-700">{r.subcategory}</td>
+                      <td className="px-3 py-1.5 text-right font-mono">{r.requiredTotal}</td>
+                      <td className="px-3 py-1.5 text-right">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-red-600 hover:text-red-700 hover:bg-red-50"
+                          onClick={() => deleteMutation.mutate(r.id)}
+                        >
+                          Remove
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-500 italic">No cohort-specific overrides. Global defaults apply.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ManageProgram() {
   const [activeTab, setActiveTab] = useState("students");
   const [selectedCohort, setSelectedCohort] = useState<string>("");
@@ -131,10 +216,11 @@ export default function ManageProgram() {
   const [isEnrollStudentDialogOpen, setIsEnrollStudentDialogOpen] = useState(false);
   const [selectedStudentForEnrollment, setSelectedStudentForEnrollment] = useState<string>("");
 
-  const [isEditCohortDialogOpen, setIsEditCohortDialogOpen] = useState(false);
-  const [isViewDetailsDialogOpen, setIsViewDetailsDialogOpen] = useState(false);
-  const [editingCohort, setEditingCohort] = useState<Cohort | null>(null);
-  const [viewingCohort, setViewingCohort] = useState<Cohort | null>(null);
+  const [isManageCohortDialogOpen, setIsManageCohortDialogOpen] = useState(false);
+  const [managingCohort, setManagingCohort] = useState<Cohort | null>(null);
+  const [manageCohortTab, setManageCohortTab] = useState("details");
+  const [inviteEmailInput, setInviteEmailInput] = useState("");
+  const [inviteEmailList, setInviteEmailList] = useState<string[]>([]);
   
   // Instructor management states
   const [isAddInstructorDialogOpen, setIsAddInstructorDialogOpen] = useState(false);
@@ -494,6 +580,20 @@ export default function ManageProgram() {
     });
   }, [instructors, instructorSearchQuery]);
 
+  // Send invitations to an existing cohort
+  const sendInvitationsMutation = useMutation({
+    mutationFn: async ({ cohortId, emails }: { cohortId: string; emails: string[] }) =>
+      apiRequest("POST", `/api/cohorts/${cohortId}/invitations`, { emails }),
+    onSuccess: () => {
+      setInviteEmailList([]);
+      setInviteEmailInput("");
+      toast({ title: "Invitations sent", description: "Registration links have been sent to the provided emails." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to send invitations.", variant: "destructive" });
+    },
+  });
+
   // Enroll student in cohort mutation
   const enrollStudentMutation = useMutation({
     mutationFn: async ({ studentId, cohortId }: { studentId: string; cohortId: string }) => {
@@ -526,36 +626,32 @@ export default function ManageProgram() {
 
   // Create cohort mutation
   const createCohortMutation = useMutation({
-    mutationFn: (data: CohortFormData) => {
-      console.log('createCohortMutation.mutationFn called with:', data);
-      
-      // Process data and determine status
+    mutationFn: async (data: CohortFormData) => {
       const processedData = {
         ...data,
-        // Keep dates as YYYY-MM-DD strings (no timezone conversion needed)
         startDate: data.startDate,
         endDate: data.endDate,
-        // Automatically determine status based on dates
         status: determineCohortStatus(data.startDate, data.endDate),
-        // Email invitations are handled separately via emailList state
       };
-      
-      console.log('Processed data being sent to API:', processedData);
-      
-      return apiRequest("POST", "/api/cohorts", processedData);
+
+      const cohort = await apiRequest("POST", "/api/cohorts", processedData);
+
+      if (emailList.length > 0) {
+        await apiRequest("POST", `/api/cohorts/${cohort.id}/invitations`, { emails: emailList });
+      }
+
+      return { cohort, emailCount: emailList.length };
     },
-    onSuccess: (response, variables) => {
+    onSuccess: ({ emailCount }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/cohorts"] });
       setShowAddCohortDialog(false);
       cohortForm.reset();
       setEmailList([]);
-      
-      const emailCount = emailList.length;
-        
+
       toast({
         title: "Success",
-        description: emailCount > 0 
-          ? `Cohort created successfully! Email invitations sent to ${emailCount} student${emailCount > 1 ? 's' : ''}.`
+        description: emailCount > 0
+          ? `Cohort created! Invitations sent to ${emailCount} student${emailCount > 1 ? 's' : ''}.`
           : "Cohort created successfully",
       });
     },
@@ -599,66 +695,46 @@ export default function ManageProgram() {
     mutationFn: ({ id, data }: { id: string; data: CohortFormData }) => {
       const processedData = {
         ...data,
-        // Keep dates as YYYY-MM-DD strings (no timezone conversion needed)
         startDate: data.startDate,
         endDate: data.endDate,
-        // Automatically determine status based on dates
         status: determineCohortStatus(data.startDate, data.endDate),
       };
-      
       return apiRequest("PUT", `/api/cohorts/${id}`, processedData);
     },
-    onSuccess: (response, { data }) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/cohorts"] });
-      setIsEditCohortDialogOpen(false);
-      setEditingCohort(null);
       editCohortForm.reset();
-      
-      toast({
-        title: "Success",
-        description: "Cohort updated successfully!",
-      });
+      toast({ title: "Success", description: "Cohort updated successfully!" });
     },
     onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to update cohort",
-        variant: "destructive",
-      });
+      toast({ title: "Error", description: error.message || "Failed to update cohort", variant: "destructive" });
     },
   });
 
-  const handleEditCohort = (cohort: Cohort) => {
-    console.log('Editing cohort:', cohort);
-    setEditingCohort(cohort);
-    setIsEditCohortDialogOpen(true);
+  const handleManageCohort = (cohort: Cohort) => {
+    setManagingCohort(cohort);
+    setSelectedCohort(cohort.id);
+    setManageCohortTab("details");
+    setIsManageCohortDialogOpen(true);
   };
 
-  // Ensure edit form is updated when editingCohort changes
+  // Sync edit form when manage dialog opens
   React.useEffect(() => {
-    if (editingCohort && isEditCohortDialogOpen) {
-      const formData = {
-        name: editingCohort.name || "",
-        type: editingCohort.type as "emr" | "emt" | "aemt" | "paramedic",
-        startDate: editingCohort.startDate ? new Date(editingCohort.startDate).toISOString().split('T')[0] : '',
-        endDate: editingCohort.endDate ? new Date(editingCohort.endDate).toISOString().split('T')[0] : '',
-        leadInstructor: editingCohort.leadInstructor || "",
-        description: editingCohort.description || "",
-      };
-      
-      console.log('useEffect: Setting form data:', formData);
-      editCohortForm.reset(formData);
+    if (managingCohort && isManageCohortDialogOpen) {
+      editCohortForm.reset({
+        name: managingCohort.name || "",
+        type: managingCohort.type as "emr" | "emt" | "aemt" | "paramedic" | "aemt_paramedic",
+        startDate: managingCohort.startDate ? new Date(managingCohort.startDate).toISOString().split('T')[0] : '',
+        endDate: managingCohort.endDate ? new Date(managingCohort.endDate).toISOString().split('T')[0] : '',
+        leadInstructor: managingCohort.leadInstructor || "",
+        description: managingCohort.description || "",
+      });
     }
-  }, [editingCohort, isEditCohortDialogOpen, editCohortForm]);
-
-  const handleViewDetails = (cohort: Cohort) => {
-    setViewingCohort(cohort);
-    setIsViewDetailsDialogOpen(true);
-  };
+  }, [managingCohort, isManageCohortDialogOpen, editCohortForm]);
 
   const handleUpdateCohort = (data: CohortFormData) => {
-    if (editingCohort) {
-      updateCohortMutation.mutate({ id: editingCohort.id, data });
+    if (managingCohort) {
+      updateCohortMutation.mutate({ id: managingCohort.id, data });
     }
   };
 
@@ -938,9 +1014,9 @@ export default function ManageProgram() {
               {selectedCohort && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium">Select Student</label>
-                  <Select value={selectedStudent} onValueChange={setSelectedStudent}>
+                  <Select value={selectedStudent} onValueChange={(id) => setLocation(`/admin/student/${id}`)}>
                     <SelectTrigger className="w-full max-w-md">
-                      <SelectValue placeholder={studentsLoading ? "Loading students..." : "Choose a student to view their shifts"} />
+                      <SelectValue placeholder={studentsLoading ? "Loading students..." : "Choose a student to view their page"} />
                     </SelectTrigger>
                     <SelectContent>
                       {allStudents?.map((student: any) => (
@@ -1066,106 +1142,6 @@ export default function ManageProgram() {
                 </div>
               )}
 
-              {/* Enroll Student Dialog */}
-              <Dialog open={isEnrollStudentDialogOpen} onOpenChange={setIsEnrollStudentDialogOpen}>
-                <DialogContent className="max-w-md">
-                  <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                      <Plus className="h-5 w-5" />
-                      Enroll Student in Cohort
-                    </DialogTitle>
-                    <DialogDescription>
-                      Select a student to enroll in the {cohorts?.find(c => c.id === selectedCohort)?.name} cohort.
-                    </DialogDescription>
-                  </DialogHeader>
-                  
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium">Select Student</label>
-                      <Select 
-                        value={selectedStudentForEnrollment} 
-                        onValueChange={setSelectedStudentForEnrollment}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder={availableStudentsLoading ? "Loading students..." : "Choose a student to enroll"} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {availableStudentsLoading ? (
-                            <div className="p-2 text-sm text-gray-500">Loading students...</div>
-                          ) : availableStudents && availableStudents.length > 0 ? (
-                            (() => {
-                              // Filter students by role and exclude already enrolled ones
-                              const students = availableStudents
-                                .filter((user: any) => user.role === 'student')
-                                .filter((student: any) => {
-                                  // Filter out students already enrolled in this cohort
-                                  return !allStudents?.some((enrolledStudent: any) => 
-                                    enrolledStudent.id === student.id
-                                  );
-                                });
-                              
-
-                              
-                              if (students.length === 0) {
-                                return (
-                                  <div className="p-2 text-sm text-gray-500">
-                                    {availableStudents.filter((u: any) => u.role === 'student').length === 0 
-                                      ? "No students found in system" 
-                                      : "All students already enrolled in this cohort"
-                                    }
-                                  </div>
-                                );
-                              }
-                              
-                              return students.map((student: any) => (
-                                <SelectItem key={student.id} value={student.id}>
-                                  {student.name || `${student.firstName || ''} ${student.lastName || ''}`.trim() || 'Unknown Student'}
-                                </SelectItem>
-                              ));
-                            })()
-                          ) : (
-                            <div className="p-2 text-sm text-gray-500">
-                              {availableStudentsLoading ? "Loading..." : "No users found"}
-                            </div>
-                          )}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {selectedStudentForEnrollment && (
-                      <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
-                        <p className="text-sm text-blue-800">
-                          <strong>Ready to enroll:</strong> {
-                            availableStudents?.find((s: any) => s.id === selectedStudentForEnrollment)?.name ||
-                            `${availableStudents?.find((s: any) => s.id === selectedStudentForEnrollment)?.firstName || ''} ${availableStudents?.find((s: any) => s.id === selectedStudentForEnrollment)?.lastName || ''}`.trim() ||
-                            'Selected Student'
-                          }
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="flex justify-end space-x-2 pt-4">
-                      <Button 
-                        type="button" 
-                        variant="outline" 
-                        onClick={() => {
-                          setIsEnrollStudentDialogOpen(false);
-                          setSelectedStudentForEnrollment("");
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                      <Button 
-                        onClick={handleEnrollStudent}
-                        disabled={!selectedStudentForEnrollment || enrollStudentMutation.isPending}
-                        className="bg-blue-600 hover:bg-blue-700"
-                      >
-                        {enrollStudentMutation.isPending ? "Enrolling..." : "Enroll Student"}
-                      </Button>
-                    </div>
-                  </div>
-                </DialogContent>
-              </Dialog>
 
               {/* Student not selected state */}
               {selectedCohort && !selectedStudent && (
@@ -1214,200 +1190,6 @@ export default function ManageProgram() {
               </div>
             </CardHeader>
             
-            {/* Edit Cohort Dialog */}
-            <Dialog open={isEditCohortDialogOpen} onOpenChange={setIsEditCohortDialogOpen}>
-              <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-                <DialogHeader>
-                  <DialogTitle className="flex items-center">
-                    <Edit3 className="w-5 h-5 mr-2 text-blue-600" />
-                    Edit Cohort
-                  </DialogTitle>
-                  <DialogDescription>
-                    Update cohort details and settings.
-                  </DialogDescription>
-                </DialogHeader>
-                <Form {...editCohortForm}>
-                  <form onSubmit={editCohortForm.handleSubmit(handleUpdateCohort)} className="space-y-4">
-                    <FormField
-                      control={editCohortForm.control}
-                      name="name"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Cohort Name</FormLabel>
-                          <FormControl>
-                            <Input 
-                              placeholder="EMT Class 2025-A" 
-                              {...field} 
-                              value={field.value || ""}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                          <div className="text-xs text-gray-500">Debug: {field.value || "undefined"}</div>
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={editCohortForm.control}
-                      name="type"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Certification Level</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value}>
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select certification level" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              <SelectItem value="emr">EMR - Emergency Medical Responder</SelectItem>
-                              <SelectItem value="emt">EMT - Emergency Medical Technician</SelectItem>
-                              <SelectItem value="aemt">AEMT - Advanced Emergency Medical Technician</SelectItem>
-                              <SelectItem value="paramedic">Paramedic</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <FormField
-                        control={editCohortForm.control}
-                        name="startDate"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Start Date</FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="date" 
-                                value={field.value}
-                                onChange={(e) => field.onChange(e.target.value)}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={editCohortForm.control}
-                        name="endDate"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>End Date</FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="date"
-                                value={field.value}
-                                onChange={(e) => field.onChange(e.target.value)}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-
-                    <FormField
-                      control={editCohortForm.control}
-                      name="leadInstructor"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Lead Instructor</FormLabel>
-                          <FormControl>
-                            <Select onValueChange={field.onChange} value={field.value}>
-                              <FormControl>
-                                <SelectTrigger>
-                                  <SelectValue placeholder="Select lead instructor" />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                {(() => {
-                                  const selectedType = editCohortForm.watch("type");
-                                  const filteredInstructors = instructors?.filter((instructor: any) => {
-                                    const instructorLevel = instructor.certificationLevel?.toLowerCase();
-                                    const formType = selectedType?.toLowerCase();
-                                    
-                                    console.log('Edit form - Comparing:', {
-                                      instructor: instructor.firstName + ' ' + instructor.lastName,
-                                      instructorLevel,
-                                      formType,
-                                      matches: instructorLevel === formType
-                                    });
-                                    
-                                    return instructorLevel === formType;
-                                  });
-                                  
-                                  console.log('Edit form - Selected type:', selectedType);
-                                  console.log('Edit form - All instructors:', instructors);
-                                  console.log('Edit form - Filtered instructors:', filteredInstructors);
-                                  
-                                  if (!filteredInstructors || filteredInstructors.length === 0) {
-                                    return (
-                                      <div className="p-2 text-sm text-gray-500">
-                                        No {selectedType?.toUpperCase()} instructors found
-                                      </div>
-                                    );
-                                  }
-                                  
-                                  return filteredInstructors.map((instructor: any) => (
-                                    <SelectItem key={instructor.id} value={instructor.id}>
-                                      {instructor.firstName} {instructor.lastName}
-                                    </SelectItem>
-                                  ));
-                                })()}
-                              </SelectContent>
-                            </Select>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={editCohortForm.control}
-                      name="description"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Description (Optional)</FormLabel>
-                          <FormControl>
-                            <Textarea 
-                              placeholder="Additional details about the cohort..."
-                              className="min-h-[60px]"
-                              {...field}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-
-
-                    <div className="flex justify-end space-x-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => {
-                          setIsEditCohortDialogOpen(false);
-                          setEditingCohort(null);
-                          editCohortForm.reset();
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                      <Button 
-                        type="submit"
-                        className="bg-blue-600 hover:bg-blue-700"
-                        disabled={updateCohortMutation.isPending}
-                      >
-                        {updateCohortMutation.isPending ? "Updating..." : "Update Cohort"}
-                      </Button>
-                    </div>
-                  </form>
-                </Form>
-              </DialogContent>
-            </Dialog>
             <CardContent>
               {cohortsLoading ? (
                 <div className="text-center py-12 text-muted-foreground">
@@ -1451,7 +1233,11 @@ export default function ManageProgram() {
                   
                   <div className="grid gap-4">
                     {filteredCohorts.map((cohort) => (
-                      <div key={cohort.id} className="border rounded-lg p-4 hover:shadow-md transition-shadow">
+                      <div
+                        key={cohort.id}
+                        className="border rounded-lg p-4 hover:shadow-md hover:border-blue-300 transition-all cursor-pointer"
+                        onClick={() => handleManageCohort(cohort)}
+                      >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-3">
                             <div className="p-2 bg-blue-100 rounded-lg">
@@ -1467,16 +1253,16 @@ export default function ManageProgram() {
                                 <div className="flex items-center gap-1 mt-1">
                                   <Calendar className="h-3 w-3 text-muted-foreground" />
                                   <p className="text-xs text-muted-foreground">
-                                    {cohort.startDate && parseLocalDate(cohort.startDate)?.toLocaleDateString('en-US', { 
-                                      month: 'short', 
-                                      day: 'numeric', 
-                                      year: 'numeric' 
+                                    {cohort.startDate && parseLocalDate(cohort.startDate)?.toLocaleDateString('en-US', {
+                                      month: 'short',
+                                      day: 'numeric',
+                                      year: 'numeric'
                                     })}
                                     {cohort.startDate && cohort.endDate && ' - '}
-                                    {cohort.endDate && parseLocalDate(cohort.endDate)?.toLocaleDateString('en-US', { 
-                                      month: 'short', 
-                                      day: 'numeric', 
-                                      year: 'numeric' 
+                                    {cohort.endDate && parseLocalDate(cohort.endDate)?.toLocaleDateString('en-US', {
+                                      month: 'short',
+                                      day: 'numeric',
+                                      year: 'numeric'
                                     })}
                                   </p>
                                 </div>
@@ -1484,9 +1270,9 @@ export default function ManageProgram() {
                             </div>
                           </div>
                           <div className="flex items-center space-x-3">
-                            <Badge 
+                            <Badge
                               variant={
-                                getCohortStatus(cohort) === "active" ? "default" : 
+                                getCohortStatus(cohort) === "active" ? "default" :
                                 getCohortStatus(cohort) === "planning" ? "outline" :
                                 getCohortStatus(cohort) === "completed" ? "secondary" :
                                 "destructive"
@@ -1500,23 +1286,6 @@ export default function ManageProgram() {
                             >
                               {getCohortStatus(cohort).charAt(0).toUpperCase() + getCohortStatus(cohort).slice(1)}
                             </Badge>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={() => handleEditCohort(cohort)}>
-                                  <Edit3 className="h-4 w-4 mr-2" />
-                                  Edit Cohort
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => handleViewDetails(cohort)}>
-                                  <Eye className="h-4 w-4 mr-2" />
-                                  View Details
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
                           </div>
                         </div>
                       </div>
@@ -1753,13 +1522,47 @@ export default function ManageProgram() {
                 (() => {
                   const cohort = cohorts?.find(c => c.id === selectedCohort);
                   if (!cohort) return null;
-                  
+                  const level = cohort.type?.toLowerCase() ?? '';
+                  const reqPath =
+                    level === 'paramedic' ? '/manage-paramedic-requirements' :
+                    level === 'aemt' ? '/manage-aemt-requirements' :
+                    level === 'emt' ? '/manage-emt-requirements' :
+                    level === 'emr' ? '/manage-emr-requirements' :
+                    level === 'aemt_paramedic' ? '/manage-aemt-requirements' :
+                    null;
+
                   return (
-                    <div className="border rounded-lg p-6">
-                      <RequirementsManagement 
+                    <div className="space-y-4">
+                      {/* Global defaults link */}
+                      <div className="border rounded-lg p-5 bg-amber-50 border-amber-200">
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <h3 className="font-semibold text-amber-900">
+                              State Defaults — {cohort.type.toUpperCase().replace('_', '/')}
+                            </h3>
+                            <p className="text-sm text-amber-800 mt-1">
+                              These are the state-mandated GA OEMS minimums that apply to all{' '}
+                              {cohort.type.toUpperCase().replace('_', '/')} cohorts unless a custom override is set.
+                              Edit them here to update the defaults for every cohort of this type.
+                            </p>
+                          </div>
+                          {reqPath && (
+                            <Link href={reqPath}>
+                              <Button size="sm" className="shrink-0 bg-amber-700 hover:bg-amber-800 text-white">
+                                <Settings className="h-4 w-4 mr-2" />
+                                Edit State Defaults
+                              </Button>
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Cohort-specific overrides (cohort_requirements table) */}
+                      <CohortRequirementsOverride
                         cohortId={cohort.id}
-                        cohortLevel={cohort.type}
                         cohortName={cohort.name}
+                        cohortLevel={cohort.type}
+                        editPath={reqPath ? `${reqPath}?cohortId=${cohort.id}&cohortName=${encodeURIComponent(cohort.name)}` : null}
                       />
                     </div>
                   );
@@ -1777,95 +1580,381 @@ export default function ManageProgram() {
         </TabsContent>
       </Tabs>
 
-      {/* View Details Dialog */}
-      <Dialog open={isViewDetailsDialogOpen} onOpenChange={setIsViewDetailsDialogOpen}>
-        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+      {/* Manage Cohort Dialog */}
+      <Dialog
+        open={isManageCohortDialogOpen}
+        onOpenChange={(open) => {
+          setIsManageCohortDialogOpen(open);
+          if (!open) { setManagingCohort(null); setInviteEmailInput(""); setInviteEmailList([]); }
+        }}
+      >
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Eye className="h-5 w-5" />
-              Cohort Details: {viewingCohort?.name}
+              <GraduationCap className="h-5 w-5 text-blue-600" />
+              Manage Cohort: {managingCohort?.name}
             </DialogTitle>
           </DialogHeader>
-          
-          {viewingCohort && (
-            <div className="space-y-6">
-              {/* Basic Info */}
-              <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
-                <div>
-                  <label className="text-sm font-medium text-gray-600">Certification Level</label>
-                  <p className="text-sm">{viewingCohort.type.toUpperCase()}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-600">Status</label>
-                  <Badge 
-                    variant={
-                      getCohortStatus(viewingCohort) === "active" ? "default" : 
-                      getCohortStatus(viewingCohort) === "planning" ? "outline" :
-                      getCohortStatus(viewingCohort) === "completed" ? "secondary" :
-                      "destructive"
-                    }
-                    className={
-                      getCohortStatus(viewingCohort) === "planning" ? "border-blue-500 text-blue-700" :
-                      getCohortStatus(viewingCohort) === "active" ? "" :
-                      getCohortStatus(viewingCohort) === "completed" ? "bg-green-100 text-green-800" :
-                      ""
-                    }
-                  >
-                    {getCohortStatus(viewingCohort).charAt(0).toUpperCase() + getCohortStatus(viewingCohort).slice(1)}
-                  </Badge>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-600">Start Date</label>
-                  <p className="text-sm">{parseLocalDate(viewingCohort.startDate)?.toLocaleDateString() || 'Not set'}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-600">End Date</label>
-                  <p className="text-sm">{parseLocalDate(viewingCohort.endDate)?.toLocaleDateString() || 'Not set'}</p>
-                </div>
-                <div className="col-span-2">
-                  <label className="text-sm font-medium text-gray-600">Lead Instructor</label>
-                  <p className="text-sm">{getInstructorName(viewingCohort.leadInstructor)}</p>
-                </div>
-                {viewingCohort.description && (
-                  <div className="col-span-2">
-                    <label className="text-sm font-medium text-gray-600">Description</label>
-                    <p className="text-sm">{viewingCohort.description}</p>
-                  </div>
-                )}
-              </div>
 
-              {/* Student Roster */}
-              <div>
-                <h3 className="text-lg font-medium mb-3 flex items-center gap-2">
-                  <Users className="h-5 w-5" />
-                  Student Roster
-                </h3>
-                <div className="border rounded-lg">
-                  <div className="p-4 border-b bg-gray-50">
-                    <div className="grid grid-cols-4 gap-4 text-sm font-medium text-gray-600">
-                      <span>Name</span>
-                      <span>Email</span>
-                      <span>Status</span>
-                      <span>Enrolled Date</span>
+          {managingCohort && (
+            <Tabs value={manageCohortTab} onValueChange={setManageCohortTab}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="details" className="flex items-center gap-2">
+                  <Edit3 className="h-4 w-4" />
+                  Cohort Details
+                </TabsTrigger>
+                <TabsTrigger value="students" className="flex items-center gap-2">
+                  <Users className="h-4 w-4" />
+                  Students
+                </TabsTrigger>
+              </TabsList>
+
+              {/* Details Tab */}
+              <TabsContent value="details" className="mt-4">
+                <Form {...editCohortForm}>
+                  <form onSubmit={editCohortForm.handleSubmit(handleUpdateCohort)} className="space-y-4">
+                    <FormField
+                      control={editCohortForm.control}
+                      name="name"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Cohort Name</FormLabel>
+                          <FormControl>
+                            <Input placeholder="EMT Class 2025-A" {...field} value={field.value || ""} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editCohortForm.control}
+                      name="type"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Certification Level</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select certification level" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="emr">EMR - Emergency Medical Responder</SelectItem>
+                              <SelectItem value="emt">EMT - Emergency Medical Technician</SelectItem>
+                              <SelectItem value="aemt">AEMT - Advanced Emergency Medical Technician</SelectItem>
+                              <SelectItem value="aemt_paramedic">AEMT/Paramedic Combo</SelectItem>
+                              <SelectItem value="paramedic">Paramedic</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={editCohortForm.control}
+                        name="startDate"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Start Date</FormLabel>
+                            <FormControl>
+                              <Input type="date" value={field.value} onChange={(e) => field.onChange(e.target.value)} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={editCohortForm.control}
+                        name="endDate"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>End Date</FormLabel>
+                            <FormControl>
+                              <Input type="date" value={field.value} onChange={(e) => field.onChange(e.target.value)} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
+                    <FormField
+                      control={editCohortForm.control}
+                      name="leadInstructor"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Lead Instructor</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select lead instructor" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {(() => {
+                                const selectedType = editCohortForm.watch("type");
+                                const filtered = instructors?.filter((i: any) =>
+                                  i.certificationLevel?.toLowerCase() === selectedType?.toLowerCase()
+                                );
+                                if (!filtered || filtered.length === 0) {
+                                  return <div className="p-2 text-sm text-gray-500">No {selectedType?.toUpperCase()} instructors found</div>;
+                                }
+                                return filtered.map((i: any) => (
+                                  <SelectItem key={i.id} value={i.id}>{i.firstName} {i.lastName}</SelectItem>
+                                ));
+                              })()}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={editCohortForm.control}
+                      name="description"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Description (Optional)</FormLabel>
+                          <FormControl>
+                            <Textarea placeholder="Additional details about the cohort..." className="min-h-[60px]" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <div className="flex justify-end space-x-2">
+                      <Button type="button" variant="outline" onClick={() => setIsManageCohortDialogOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button type="submit" className="bg-blue-600 hover:bg-blue-700" disabled={updateCohortMutation.isPending}>
+                        {updateCohortMutation.isPending ? "Saving..." : "Save Changes"}
+                      </Button>
+                    </div>
+                  </form>
+                </Form>
+              </TabsContent>
+
+              {/* Students Tab */}
+              <TabsContent value="students" className="mt-4 space-y-6">
+                {/* Invite Students */}
+                <div className="space-y-3">
+                  <h3 className="text-base font-semibold flex items-center gap-2">
+                    <Mail className="h-4 w-4" />
+                    Invite Students
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    Enter email addresses to send registration invitations. Students who register via the link will automatically be enrolled in this cohort.
+                  </p>
+                  <div className="flex gap-2">
+                    <Input
+                      type="email"
+                      placeholder="student@email.com"
+                      value={inviteEmailInput}
+                      onChange={(e) => setInviteEmailInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          const email = inviteEmailInput.trim();
+                          if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !inviteEmailList.includes(email)) {
+                            setInviteEmailList((prev) => [...prev, email]);
+                            setInviteEmailInput("");
+                          }
+                        }
+                      }}
+                      className="flex-1"
+                    />
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        const email = inviteEmailInput.trim();
+                        if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !inviteEmailList.includes(email)) {
+                          setInviteEmailList((prev) => [...prev, email]);
+                          setInviteEmailInput("");
+                        }
+                      }}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                  {inviteEmailList.length > 0 && (
+                    <div className="space-y-1">
+                      {inviteEmailList.map((email) => (
+                        <div key={email} className="flex items-center justify-between px-3 py-1.5 bg-blue-50 rounded text-sm">
+                          <span>{email}</span>
+                          <button
+                            onClick={() => setInviteEmailList((prev) => prev.filter((e) => e !== email))}
+                            className="text-gray-400 hover:text-red-500 ml-2"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                      <Button
+                        size="sm"
+                        className="mt-1"
+                        disabled={sendInvitationsMutation.isPending}
+                        onClick={() => sendInvitationsMutation.mutate({ cohortId: managingCohort.id, emails: inviteEmailList })}
+                      >
+                        {sendInvitationsMutation.isPending ? "Sending..." : `Send ${inviteEmailList.length} Invitation${inviteEmailList.length > 1 ? "s" : ""}`}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Student Roster */}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-base font-semibold flex items-center gap-2">
+                      <Users className="h-4 w-4" />
+                      Student Roster
+                      {allStudents && Array.isArray(allStudents) && (
+                        <Badge variant="secondary">{allStudents.length}</Badge>
+                      )}
+                    </h3>
+                  </div>
+                  <div className="border rounded-lg">
+                    <div className="p-3 border-b bg-gray-50">
+                      <div className="grid grid-cols-3 gap-4 text-sm font-medium text-gray-600">
+                        <span>Name</span>
+                        <span>Email</span>
+                        <span>Status</span>
+                      </div>
+                    </div>
+                    <div className="divide-y">
+                      {studentsLoading ? (
+                        <div className="p-4 text-center text-gray-500">
+                          <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary mx-auto mb-2" />
+                          <p className="text-sm">Loading students...</p>
+                        </div>
+                      ) : allStudents && Array.isArray(allStudents) && allStudents.length > 0 ? (
+                        allStudents.map((student: any) => (
+                          <div
+                            key={student.id}
+                            className="p-3 grid grid-cols-3 gap-4 text-sm items-center cursor-pointer hover:bg-blue-50 transition-colors"
+                            onClick={() => setLocation(`/admin/student/${student.id}`)}
+                          >
+                            <span className="font-medium text-blue-700 underline-offset-2 hover:underline">
+                              {student.name || `${student.firstName || ''} ${student.lastName || ''}`.trim() || 'Unknown'}
+                            </span>
+                            <span className="text-gray-500">{student.email || '—'}</span>
+                            <Badge variant="outline" className="w-fit">{student.status || 'Active'}</Badge>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="p-6 text-center text-gray-500">
+                          <Users className="h-8 w-8 mx-auto mb-2 text-gray-300" />
+                          <p className="text-sm">No students enrolled yet</p>
+                          <p className="text-xs mt-1">Use the invite section above to bring students in</p>
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <div className="p-4">
-                    <div className="text-center text-gray-500 py-8">
-                      <Users className="h-8 w-8 mx-auto mb-2 text-gray-300" />
-                      <p>No students enrolled yet</p>
-                      <p className="text-sm">Students will appear here after registering for this cohort</p>
-                    </div>
-                  </div>
                 </div>
-              </div>
-
-              <div className="flex justify-end">
-                <Button variant="outline" onClick={() => setIsViewDetailsDialogOpen(false)}>
-                  Close
-                </Button>
-              </div>
-            </div>
+              </TabsContent>
+            </Tabs>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Enroll Student Dialog */}
+      <Dialog open={isEnrollStudentDialogOpen} onOpenChange={setIsEnrollStudentDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5" />
+              Enroll Student in Cohort
+            </DialogTitle>
+            <DialogDescription>
+              Select a student to enroll in the {cohorts?.find(c => c.id === selectedCohort)?.name} cohort.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Select Student</label>
+              <Select
+                value={selectedStudentForEnrollment}
+                onValueChange={setSelectedStudentForEnrollment}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={availableStudentsLoading ? "Loading students..." : "Choose a student to enroll"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableStudentsLoading ? (
+                    <div className="p-2 text-sm text-gray-500">Loading students...</div>
+                  ) : availableStudents && availableStudents.length > 0 ? (
+                    (() => {
+                      const students = availableStudents
+                        .filter((user: any) => user.role === 'student')
+                        .filter((student: any) => {
+                          return !allStudents?.some((enrolledStudent: any) =>
+                            enrolledStudent.id === student.id
+                          );
+                        });
+
+                      if (students.length === 0) {
+                        return (
+                          <div className="p-2 text-sm text-gray-500">
+                            {availableStudents.filter((u: any) => u.role === 'student').length === 0
+                              ? "No students found in system"
+                              : "All students already enrolled in this cohort"
+                            }
+                          </div>
+                        );
+                      }
+
+                      return students.map((student: any) => (
+                        <SelectItem key={student.id} value={student.id}>
+                          {student.name || `${student.firstName || ''} ${student.lastName || ''}`.trim() || 'Unknown Student'}
+                        </SelectItem>
+                      ));
+                    })()
+                  ) : (
+                    <div className="p-2 text-sm text-gray-500">
+                      {availableStudentsLoading ? "Loading..." : "No users found"}
+                    </div>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {selectedStudentForEnrollment && (
+              <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                <p className="text-sm text-blue-800">
+                  <strong>Ready to enroll:</strong> {
+                    availableStudents?.find((s: any) => s.id === selectedStudentForEnrollment)?.name ||
+                    `${availableStudents?.find((s: any) => s.id === selectedStudentForEnrollment)?.firstName || ''} ${availableStudents?.find((s: any) => s.id === selectedStudentForEnrollment)?.lastName || ''}`.trim() ||
+                    'Selected Student'
+                  }
+                </p>
+              </div>
+            )}
+
+            <div className="flex justify-end space-x-2 pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIsEnrollStudentDialogOpen(false);
+                  setSelectedStudentForEnrollment("");
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleEnrollStudent}
+                disabled={!selectedStudentForEnrollment || enrollStudentMutation.isPending}
+                className="bg-blue-600 hover:bg-blue-700"
+              >
+                {enrollStudentMutation.isPending ? "Enrolling..." : "Enroll Student"}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -1918,6 +2007,7 @@ export default function ManageProgram() {
                   <SelectItem value="emr">EMR</SelectItem>
                   <SelectItem value="emt">EMT</SelectItem>
                   <SelectItem value="aemt">AEMT</SelectItem>
+                  <SelectItem value="aemt_paramedic">AEMT/Paramedic Combo</SelectItem>
                   <SelectItem value="paramedic">Paramedic</SelectItem>
                 </SelectContent>
               </Select>

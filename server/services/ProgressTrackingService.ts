@@ -296,7 +296,9 @@ export class ProgressTrackingService {
       return 'cathLab';
     } else if (location.includes('psych') || location.includes('psychiatric')) {
       return 'psych';
-    } else if (shiftType === 'field' || location.includes('ambulance')) {
+    } else if (shiftType === 'field' || location.includes('ambulance') || location.includes('ems') || location.includes('metro')) {
+      return 'fieldEMS';
+    } else if (location.includes('medical director') || location.includes('med director')) {
       return 'medicalDirector';
     } else {
       return 'otherClinicalHours';

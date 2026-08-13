@@ -67,22 +67,28 @@ const preceptorEvaluationSchema = z.object({
 
 type PreceptorEvaluationFormData = z.infer<typeof preceptorEvaluationSchema>;
 
-export default function PreceptorEvaluationForm() {
+interface PreceptorEvaluationFormProps {
+  shiftId?: string;       // override URL param (scheduled shift ID)
+  onSuccess?: () => void; // override navigation on submit
+  onCancel?: () => void;  // override navigation on cancel
+}
+
+export default function PreceptorEvaluationForm({ shiftId: propShiftId, onSuccess: propOnSuccess, onCancel: propOnCancel }: PreceptorEvaluationFormProps = {}) {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [showQRCode, setShowQRCode] = useState(false);
-  
-  // Get URL parameters
+
+  // Get URL parameters (fallback when not provided as props)
   const urlParams = new URLSearchParams(window.location.search);
-  const scheduledShiftId = urlParams.get('shiftId'); // This is the scheduled shift ID
-  const evaluationId = urlParams.get('evaluationId'); // For editing existing evaluations
-  
+  const scheduledShiftId = propShiftId || urlParams.get('shiftId');
+  const evaluationId = urlParams.get('evaluationId');
+
   const studentId = user?.id;
 
   // Fetch scheduled shift to get the actual shift ID
-  const { data: scheduledShift, error: scheduledShiftError } = useQuery({
+  const { data: scheduledShift, error: scheduledShiftError, isLoading: isLoadingScheduledShift } = useQuery({
     queryKey: ["/api/scheduled-shifts", scheduledShiftId],
     queryFn: () => fetch(`/api/scheduled-shifts/${scheduledShiftId}`).then(res => res.json()),
     enabled: !!scheduledShiftId
@@ -173,21 +179,17 @@ export default function PreceptorEvaluationForm() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/shifts"] });
       queryClient.invalidateQueries({ queryKey: ["/api/preceptor-evaluations"] });
-      // Also invalidate the student's specific preceptor evaluations query
       if (studentId) {
-        console.log('Invalidating query with key:', ["/api/students/preceptor-evaluations", studentId]);
         queryClient.invalidateQueries({ queryKey: ["/api/students/preceptor-evaluations", studentId] });
-        // Force a refetch to ensure we get the latest data
         queryClient.refetchQueries({ queryKey: ["/api/students/preceptor-evaluations", studentId] });
       }
       toast({
         title: "Success",
         description: "Preceptor evaluation saved successfully",
       });
-      
-      // Navigate back to student-my-shifts and automatically open the shift detail modal
-      if (scheduledShiftId) {
-        console.log('Navigating back with scheduledShiftId:', scheduledShiftId);
+      if (propOnSuccess) {
+        propOnSuccess();
+      } else if (scheduledShiftId) {
         setLocation(`/student-my-shifts?shiftId=${scheduledShiftId}&openModal=true`);
       } else {
         setLocation("/student-my-shifts");
@@ -242,7 +244,9 @@ export default function PreceptorEvaluationForm() {
   };
 
   const onCancel = () => {
-    if (scheduledShiftId) {
+    if (propOnCancel) {
+      propOnCancel();
+    } else if (scheduledShiftId) {
       setLocation(`/student-my-shifts?shiftId=${scheduledShiftId}`);
     } else {
       setLocation("/student-my-shifts");
@@ -398,6 +402,10 @@ export default function PreceptorEvaluationForm() {
     );
   }
 
+  if (scheduledShiftId && isLoadingScheduledShift) {
+    return <div className="p-8 text-center text-muted-foreground">Loading shift details...</div>;
+  }
+
   if (scheduledShiftId && !scheduledShift) {
     return (
       <div className="container mx-auto p-6 max-w-4xl">
@@ -406,7 +414,7 @@ export default function PreceptorEvaluationForm() {
           <p className="text-muted-foreground mt-2">
             The specified scheduled shift could not be found. It may have been deleted or you may not have access to it.
           </p>
-          <Button onClick={() => setLocation("/student-my-shifts")} className="mt-4">
+          <Button onClick={() => onCancel()} className="mt-4">
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to My Shifts
           </Button>

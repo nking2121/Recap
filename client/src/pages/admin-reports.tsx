@@ -67,13 +67,42 @@ export default function AdminReports() {
     { value: "student-pcr", label: "Student PCR Report" },
     { value: "student-isolated-skills", label: "Student Isolated Skills Report" },
     { value: "student-lab-scenario", label: "Student Lab: Scenario Report" },
-    { value: "student-lab-isolated", label: "Student Lab: Isolated Skills Report" }
+    { value: "student-lab-isolated", label: "Student Lab: Isolated Skills Report" },
+    { value: "state-file-review", label: "State File Review" }
   ];
 
   const runReport = async () => {
     setIsRunningReport(true);
-    
-    // Simulate API call
+
+    if (reportType === "state-file-review") {
+      try {
+        const params = new URLSearchParams({
+          cohortId: selectedCohort,
+          scope: reportScope,
+          ...(reportScope === "individual" && selectedStudent ? { studentId: selectedStudent } : {}),
+        });
+        const response = await fetch(`/api/reports/state-file-review?${params}`, { credentials: "include" });
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({ error: "Unknown error" }));
+          console.error("State File Review error:", err);
+          setIsRunningReport(false);
+          return;
+        }
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `StateFileReview_${new Date().toISOString().split("T")[0]}.xls`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error("State File Review fetch error:", err);
+      }
+      setIsRunningReport(false);
+      return;
+    }
+
+    // Simulate API call for other report types
     setTimeout(() => {
       if (reportType === "student-progress") {
         setReportData(generateProgressReportData());
@@ -909,7 +938,10 @@ export default function AdminReports() {
           <div className="mt-6">
             <Button 
               onClick={runReport}
-              disabled={!reportScope || !reportType || !selectedCohort || isRunningReport}
+              disabled={
+                !reportScope || !reportType || !selectedCohort || isRunningReport ||
+                (reportScope === "individual" && reportType !== "state-file-review" && !selectedStudent)
+              }
               className="flex items-center space-x-2"
             >
               <BarChart3 className="w-4 h-4" />

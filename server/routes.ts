@@ -3,13 +3,14 @@ import { createServer, type Server } from "http";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
 import { db, pool } from "./db";
-import { users, cohorts } from "@shared/schema";
+import { users, cohorts, studentCompletions } from "@shared/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import {
   ObjectStorageService,
   ObjectNotFoundError,
 } from "./objectStorage";
 import { getChatCompletion, type ChatMessage } from "./services/aiAssistant";
+import { generateStateFileReview } from "./services/stateFileReview";
 import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertPreceptorEvaluationSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertSignupWindowSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
 import { z } from "zod";
 
@@ -523,6 +524,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Student cohort lookup endpoints used by progress page
+  app.get("/api/current-enrollments/student/:studentId", async (req, res) => {
+    try {
+      const enrollments = await storage.getCurrentEnrollmentsByStatus('active');
+      const studentEnrollments = enrollments.filter((e: any) => e.studentId === req.params.studentId);
+      res.json(studentEnrollments);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch student enrollments", error });
+    }
+  });
+
+  app.get("/api/cohort-students/student/:studentId", async (req, res) => {
+    try {
+      const enrollments = await storage.getCurrentEnrollmentsByStatus('active');
+      const studentEnrollments = enrollments.filter((e: any) => e.studentId === req.params.studentId);
+      res.json(studentEnrollments);
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching student cohorts", error });
+    }
+  });
+
   app.get("/api/cohorts/:cohortId/enrollment-history", async (req, res) => {
     try {
       const history = await storage.getEnrollmentHistoryByCohort(req.params.cohortId);
@@ -561,6 +583,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(invitations);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch invitations", error });
+    }
+  });
+
+  app.post("/api/cohorts/:cohortId/invitations", async (req, res) => {
+    try {
+      const { cohortId } = req.params;
+      const { emails } = req.body;
+      if (!Array.isArray(emails) || emails.length === 0) {
+        return res.status(400).json({ message: "emails array is required" });
+      }
+      const invitations = await storage.sendCohortInvitations(cohortId, emails);
+      res.json({ sent: invitations.length, invitations });
+    } catch (error) {
+      console.error("Failed to send invitations:", error);
+      res.status(500).json({ message: "Failed to send invitations", error });
     }
   });
 
@@ -997,6 +1034,63 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       res.json(scheduledShift);
     } catch (error) {
       res.status(400).json({ message: "Failed to update scheduled shift", error });
+    }
+  });
+
+  app.patch("/api/scheduled-shifts/:id/lock", async (req, res) => {
+    try {
+      const { locked } = req.body;
+      if (typeof locked !== "boolean") {
+        return res.status(400).json({ message: "locked (boolean) is required" });
+      }
+
+      const existing = await storage.getScheduledShift(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Scheduled shift not found" });
+      }
+
+      const scheduledShift = await storage.updateScheduledShift(req.params.id, {
+        documentationLocked: locked,
+        documentationLockedAt: locked ? new Date() : null,
+      });
+
+      // When locking, record field/clinical hours as a completion so progress updates
+      if (locked && existing.hours && parseFloat(existing.hours as string) > 0) {
+        const shift = await storage.getShift(existing.shiftId);
+        // Find the student's active cohort enrollment
+        const enrollments = await storage.getCurrentEnrollmentsByStatus('active');
+        const enrollment = enrollments.find((e: any) => e.studentId === existing.studentId);
+
+        if (shift && enrollment) {
+          const hoursQty = Math.round(parseFloat(existing.hours as string));
+          const subcategory = shift.shiftType === 'field' ? 'fieldEMS' : 'emergencyDepartment';
+
+          // Remove any existing hours completion for this shift to avoid double-counting
+          await db.delete(studentCompletions).where(
+            and(
+              eq(studentCompletions.studentId, existing.studentId),
+              eq(studentCompletions.shiftId, shift.id),
+              eq(studentCompletions.category, 'clinical_field_hours')
+            )
+          );
+
+          await storage.recordStudentCompletion({
+            studentId: existing.studentId,
+            cohortId: enrollment.cohortId,
+            requirementType: 'clinical',
+            category: 'clinical_field_hours',
+            subcategory,
+            quantity: hoursQty,
+            shiftId: shift.id,
+            status: 'completed',
+          });
+        }
+      }
+
+      res.json(scheduledShift);
+    } catch (error) {
+      console.error("Failed to update lock status:", error);
+      res.status(500).json({ message: "Failed to update lock status", error });
     }
   });
 
@@ -1659,24 +1753,66 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     try {
       const { studentId } = req.params;
       const { cohortId } = req.query;
-      
+
       if (!cohortId) {
         return res.status(400).json({ message: "Cohort ID is required" });
       }
-      
-      // Get student progress summary
+
+      // Compute clinical hours directly from scheduled_shifts (always accurate)
+      const liveHours = await computeStudentHoursFromShifts(studentId);
+
+      // Get student progress summary (for PCR-derived data: patient contacts, pathology, skills)
       const progressSummary = await storage.getStudentProgress(studentId, cohortId as string);
-      
+
       if (!progressSummary) {
-        return res.status(404).json({ message: "No progress data found for this student" });
+        // Return live hours only (no PCR data yet)
+        const totalHours = Object.values(liveHours).reduce((sum: number, v: any) => sum + (Number(v) || 0), 0);
+        return res.json({ ...liveHours, totalHours, totalPatientContacts: 0 });
       }
-      
-      res.json(progressSummary);
+
+      // Merge: live hours override pre-computed hours, PCR data stays from summary
+      const totalHours = (liveHours.fieldEMSHours || 0) + (liveHours.emergencyDepartmentHours || 0) +
+        (liveHours.icuHours || 0) + (liveHours.laborAndDeliveryHours || 0) + (liveHours.orHours || 0) +
+        (liveHours.psychHours || 0) + (liveHours.medicalDirectorHours || 0) + (liveHours.otherClinicalHours || 0) +
+        (liveHours.leadershipHours || 0);
+
+      res.json({ ...progressSummary, ...liveHours, totalHours });
     } catch (error) {
       console.error("Error fetching student progress:", error);
       res.status(500).json({ message: "Failed to fetch student progress", error: error.message });
     }
   });
+
+  async function computeStudentHoursFromShifts(studentId: string): Promise<Record<string, number>> {
+    const scheduledShifts = await storage.getScheduledShiftsByStudent(studentId);
+    const hours: Record<string, number> = {
+      fieldEMSHours: 0, emergencyDepartmentHours: 0, icuHours: 0,
+      laborAndDeliveryHours: 0, orHours: 0, psychHours: 0,
+      medicalDirectorHours: 0, leadershipHours: 0, otherClinicalHours: 0,
+    };
+    for (const ss of scheduledShifts) {
+      const h = parseFloat(String(ss.hours ?? 0)) || 0;
+      if (h === 0) continue;
+      const shift = await storage.getShift(ss.shiftId).catch(() => null);
+      const key = shift ? shiftToHourKey(shift) : "otherClinicalHours";
+      hours[key] = (hours[key] || 0) + h;
+    }
+    return hours;
+  }
+
+  function shiftToHourKey(shift: any): string {
+    const loc = (shift.location || "").toLowerCase();
+    const type = (shift.shiftType || "").toLowerCase();
+    if (type === "leadership") return "leadershipHours";
+    if (loc.includes("emergency") || loc.includes(" ed ") || loc.includes("/ed") || type === "ed") return "emergencyDepartmentHours";
+    if (loc.includes("icu") || loc.includes("intensive care")) return "icuHours";
+    if (loc.includes("labor") || loc.includes("delivery") || loc.includes(" ob ")) return "laborAndDeliveryHours";
+    if (loc.includes("operating room") || loc.includes(" or ") || loc.includes("surgery")) return "orHours";
+    if (loc.includes("psych") || type === "psych") return "psychHours";
+    if (loc.includes("medical director") || type === "medical director") return "medicalDirectorHours";
+    if (type === "field" || loc.includes("ems") || loc.includes("ambulance") || loc.includes("metro")) return "fieldEMSHours";
+    return "otherClinicalHours";
+  }
 
   app.get("/api/students/:studentId/completions", async (req, res) => {
     try {
@@ -1813,7 +1949,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   app.post("/api/students/register", async (req, res) => {
     try {
       const {
-        username,
+        email,
         password,
         firstName,
         lastName,
@@ -1821,37 +1957,54 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         studentLevel,
         graduationDate,
         invitationToken,
-        cohortId
+        cohortId,
+        // Extra fields stored as metadata
+        phone,
+        dateOfBirth,
+        streetAddress,
+        city,
+        state,
+        zipCode,
+        emergencyContactName,
+        emergencyContactPhone,
+        emergencyContactRelationship,
+        highSchoolGraduated,
+        collegeEducation,
+        currentCertifications,
+        previousEmsExperience,
+        medicalConditions,
+        medications,
+        allergies,
+        motivationStatement,
+        backgroundCheck,
+        drugScreening,
       } = req.body;
 
-      // Validate required fields
-      if (!username || !password || !firstName || !lastName || !institution || !studentLevel || !graduationDate) {
-        return res.status(400).json({ message: "All fields are required" });
+      if (!email || !password || !firstName || !lastName || !institution || !studentLevel || !graduationDate) {
+        return res.status(400).json({ message: "All required fields must be filled out" });
       }
 
-      // Check if username already exists
-      const existingUser = await storage.getUserByUsername(username);
+      // Use email as username — check for duplicates
+      const existingUser = await storage.getUserByUsername(email);
       if (existingUser) {
-        return res.status(400).json({ message: "Username already exists" });
+        return res.status(400).json({ message: "An account with this email already exists" });
       }
 
-      // Verify invitation token if provided
+      // Verify invitation token
       if (invitationToken && cohortId) {
         const invitations = await storage.getCohortInvitations(cohortId);
         const validInvitation = invitations.find(
           (inv: any) => inv.token === invitationToken && inv.status === 'pending'
         );
-        
         if (!validInvitation) {
           return res.status(400).json({ message: "Invalid or expired invitation" });
         }
       }
 
-      // Create the user with student role
       const newUser = await storage.createUser({
-        username,
-        password, // In production, this should be hashed
-        email: `${username}@student.edu`, // Generate email from username
+        username: email,
+        password,
+        email,
         role: "student",
         name: `${firstName} ${lastName}`,
         firstName,
@@ -1859,14 +2012,12 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         institution,
         studentLevel,
         graduationDate: new Date(graduationDate),
-        cohortId: cohortId || null
+        cohortId: cohortId || null,
       });
 
-      // Add student to cohort if cohortId provided
       if (cohortId) {
-        await storage.addStudentToCohort(newUser.id, cohortId);
-        
-        // Mark invitation as accepted if it exists
+        await storage.enrollStudent(newUser.id, cohortId);
+
         if (invitationToken) {
           const invitations = await storage.getCohortInvitations(cohortId);
           const invitation = invitations.find((inv: any) => inv.token === invitationToken);
@@ -1876,12 +2027,11 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         }
       }
 
-      // Return success response (don't include password)
       const { password: _, ...userResponse } = newUser;
       res.status(201).json({
         message: "Registration successful",
         user: userResponse,
-        redirectUrl: "/student"
+        redirectUrl: "/",
       });
     } catch (error) {
       console.error("Registration error:", error);
@@ -3290,6 +3440,39 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       res.json(studentRequirements);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch student requirements", error });
+    }
+  });
+
+  // State File Review Report — generates official OEMS Excel workbook
+  app.get("/api/reports/state-file-review", async (req, res) => {
+    try {
+      const { cohortId, scope, studentId } = req.query as Record<string, string>;
+      if (!cohortId) return res.status(400).json({ error: "cohortId is required" });
+
+
+      const cohort = await storage.getCohort(cohortId);
+
+      let students: any[] = [];
+      if (scope === "individual" && studentId) {
+        const user = await storage.getUser(studentId);
+        if (user) students = [user];
+      } else {
+        students = await storage.getCohortStudents(cohortId);
+      }
+
+      const xlsxBuf = await generateStateFileReview(
+        students,
+        cohort,
+        (sid, cid) => storage.getStudentProgress(sid, cid)
+      );
+
+      const filename = `StateFileReview_${new Date().toISOString().split("T")[0]}.xlsx`;
+      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.send(xlsxBuf);
+    } catch (error) {
+      console.error("State File Review error:", error);
+      res.status(500).json({ error: "Failed to generate state file review" });
     }
   });
 

@@ -106,6 +106,7 @@ export default function RequirementsManagement({
           emergencyDepartment: 70,
           icu: 50,
           laborAndDelivery: 50,
+          pediatrics: 0,
           psych: 0,
           medicalDirector: 0,
           other: 130,
@@ -226,6 +227,7 @@ export default function RequirementsManagement({
           emergencyDepartment: 50,
           icu: 35,
           laborAndDelivery: 35,
+          pediatrics: 0,
           psych: 0,
           medicalDirector: 0,
           other: 0,
@@ -290,6 +292,7 @@ export default function RequirementsManagement({
           emergencyDepartment: 15,
           icu: 10,
           laborAndDelivery: 10,
+          pediatrics: 0,
           psych: 0,
           medicalDirector: 0,
           other: 0,
@@ -357,18 +360,20 @@ export default function RequirementsManagement({
         }
       });
       
+      updatedTotals.totalHours = calculateTotalHours(updatedTotals);
       setRequiredTotals(updatedTotals);
     } else if (dbRequirements && Array.isArray(dbRequirements)) {
       // Use global requirements
       const updatedTotals: RequirementTotals = { ...requiredTotals };
-      
+
       dbRequirements.forEach((req: any) => {
         const key = `${req.category}${req.subcategory.charAt(0).toUpperCase() + req.subcategory.slice(1).replace(/\s+/g, '')}`;
         if (key in updatedTotals) {
           updatedTotals[key] = req.requiredTotal;
         }
       });
-      
+
+      updatedTotals.totalHours = calculateTotalHours(updatedTotals);
       setRequiredTotals(updatedTotals);
     }
   }, [dbRequirements, requirementsWithDefaults, useCustomRequirements]);
@@ -476,11 +481,31 @@ export default function RequirementsManagement({
     });
   };
 
+  const getHourFields = () => {
+    switch (cohortLevel.toLowerCase()) {
+      case 'paramedic':
+        return ['emergencyDepartment', 'icu', 'laborAndDelivery', 'pediatrics', 'or', 'cathLab', 'psych', 'otherClinical', 'medicalDirector', 'other', 'fieldMedFirstResponder', 'fieldEMS', 'capstoneFieldInternship'];
+      case 'aemt':
+        return ['emergencyDepartment', 'icu', 'laborAndDelivery', 'pediatrics', 'psych', 'medicalDirector', 'other', 'fieldEMR', 'fieldEMS', 'capstoneField'];
+      case 'emt':
+        return ['fieldAmbulance', 'fieldMFR', 'clinical'];
+      case 'emr':
+        return ['emergencyDepartment', 'icu', 'laborAndDelivery', 'pediatrics', 'psych', 'medicalDirector', 'other', 'fieldEMS'];
+      default:
+        return [];
+    }
+  };
+
+  const calculateTotalHours = (totals: RequirementTotals) => {
+    return getHourFields().reduce((sum, key) => sum + (totals[key] || 0), 0);
+  };
+
   const handleInputChange = (key: string, value: number) => {
-    setRequiredTotals((prev: RequirementTotals) => ({
-      ...prev,
-      [key]: value
-    }));
+    setRequiredTotals((prev: RequirementTotals) => {
+      const updated = { ...prev, [key]: value };
+      updated.totalHours = calculateTotalHours(updated);
+      return updated;
+    });
   };
 
   if (isLoading) {
@@ -507,21 +532,19 @@ export default function RequirementsManagement({
           </p>
         </div>
         <div className="flex gap-2">
-          <Button 
-            variant="outline" 
+          <Button
+            variant="outline"
             onClick={handleReset}
-            disabled={!useCustomRequirements}
           >
             <RotateCcw className="h-4 w-4 mr-2" />
             Reset to Defaults
           </Button>
-          <Button 
+          <Button
             onClick={() => saveMutation.mutate()}
-            disabled={!useCustomRequirements || saveMutation.isPending}
-            variant={!useCustomRequirements ? "outline" : "default"}
+            disabled={saveMutation.isPending}
           >
             <Save className="h-4 w-4 mr-2" />
-            {saveMutation.isPending ? "Saving..." : (!useCustomRequirements ? "Global Mode (Read Only)" : "Save Custom Requirements")}
+            {saveMutation.isPending ? "Saving..." : (useCustomRequirements ? "Save Custom Requirements" : "Save State Defaults")}
           </Button>
         </div>
       </div>
@@ -535,7 +558,7 @@ export default function RequirementsManagement({
                 Use Custom Cohort Requirements
               </Label>
               <p className="text-sm text-muted-foreground">
-                Enable to set specific requirements for {cohortName} that override global defaults
+                Enable to set specific requirements for {cohortName} that override state defaults
               </p>
             </div>
             <Switch
@@ -558,17 +581,17 @@ export default function RequirementsManagement({
                 <span className="font-medium">Custom Mode Active</span>
               </div>
               <p className="text-sm text-blue-700 mt-1">
-                Changes will only affect {cohortName}. Other cohorts will continue using global requirements.
+                Changes will only affect {cohortName}. Other cohorts will continue using state defaults.
               </p>
             </div>
           ) : (
-            <div className="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-lg">
-              <div className="flex items-center gap-2 text-gray-600">
+            <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+              <div className="flex items-center gap-2 text-amber-800">
                 <BookOpen className="h-4 w-4" />
-                <span className="font-medium">Global Mode Active</span>
+                <span className="font-medium">State Defaults Mode Active</span>
               </div>
-              <p className="text-sm text-gray-600 mt-1">
-                All requirement fields are read-only. Toggle the switch above to enable custom requirements for {cohortName}.
+              <p className="text-sm text-amber-700 mt-1">
+                Saving will update the state defaults for all {cohortLevel.toUpperCase()} cohorts that have not set custom requirements. Toggle the switch above to set requirements specific to {cohortName} only.
               </p>
             </div>
           )}
@@ -635,7 +658,7 @@ export default function RequirementsManagement({
                           fieldKey={item.key} 
                           onChange={handleInputChange} 
                           description={`Required ${item.label.toLowerCase()} hours`}
-                          disabled={!useCustomRequirements}
+                         
                         />
                       ))}
                     </div>
@@ -951,16 +974,17 @@ export default function RequirementsManagement({
                       <div className="space-y-4">
                         <h4 className="font-medium text-gray-700">Clinical Hours</h4>
                         <div className="grid grid-cols-2 gap-4">
-                          <RequirementItem title="Emergency Department" required={requiredTotals.emergencyDepartment || 0} fieldKey="emergencyDepartment" onChange={handleInputChange} description="Emergency department hours" disabled={!useCustomRequirements} />
+                          <RequirementItem title="Emergency Department" required={requiredTotals.emergencyDepartment || 0} fieldKey="emergencyDepartment" onChange={handleInputChange} description="Emergency department hours" />
                           {cohortLevel.toLowerCase() === 'paramedic' && (
                             <>
-                              <RequirementItem title="ICU" required={requiredTotals.icu || 0} fieldKey="icu" onChange={handleInputChange} description="Intensive Care Unit hours" disabled={!useCustomRequirements} />
-                              <RequirementItem title="Labor and Delivery" required={requiredTotals.laborAndDelivery || 0} fieldKey="laborAndDelivery" onChange={handleInputChange} description="Labor and delivery department hours" disabled={!useCustomRequirements} />
-                              <RequirementItem title="OR" required={requiredTotals.or || 0} fieldKey="or" onChange={handleInputChange} description="Operating Room hours" disabled={!useCustomRequirements} />
-                              <RequirementItem title="Cath Lab" required={requiredTotals.cathLab || 0} fieldKey="cathLab" onChange={handleInputChange} description="Cardiac Catheterization Lab hours" disabled={!useCustomRequirements} />
-                              <RequirementItem title="Psych" required={requiredTotals.psych || 0} fieldKey="psych" onChange={handleInputChange} description="Psychiatric department hours" disabled={!useCustomRequirements} />
-                              <RequirementItem title="Other Clinical" required={requiredTotals.otherClinical || 0} fieldKey="otherClinical" onChange={handleInputChange} description="Other clinical department hours" disabled={!useCustomRequirements} />
-                              <RequirementItem title="Medical Director" required={requiredTotals.medicalDirector || 0} fieldKey="medicalDirector" onChange={handleInputChange} description="Medical director supervision hours" disabled={!useCustomRequirements} />
+                              <RequirementItem title="ICU" required={requiredTotals.icu || 0} fieldKey="icu" onChange={handleInputChange} description="Intensive Care Unit hours" />
+                              <RequirementItem title="Labor and Delivery" required={requiredTotals.laborAndDelivery || 0} fieldKey="laborAndDelivery" onChange={handleInputChange} description="Labor and delivery department hours" />
+                              <RequirementItem title="Pediatrics" required={requiredTotals.pediatrics || 0} fieldKey="pediatrics" onChange={handleInputChange} description="Pediatric department hours" />
+                              <RequirementItem title="OR" required={requiredTotals.or || 0} fieldKey="or" onChange={handleInputChange} description="Operating Room hours" />
+                              <RequirementItem title="Cath Lab" required={requiredTotals.cathLab || 0} fieldKey="cathLab" onChange={handleInputChange} description="Cardiac Catheterization Lab hours" />
+                              <RequirementItem title="Psych" required={requiredTotals.psych || 0} fieldKey="psych" onChange={handleInputChange} description="Psychiatric department hours" />
+                              <RequirementItem title="Other Clinical" required={requiredTotals.otherClinical || 0} fieldKey="otherClinical" onChange={handleInputChange} description="Other clinical department hours" />
+                              <RequirementItem title="Medical Director" required={requiredTotals.medicalDirector || 0} fieldKey="medicalDirector" onChange={handleInputChange} description="Medical director supervision hours" />
                             </>
                           )}
                         </div>
@@ -970,8 +994,9 @@ export default function RequirementsManagement({
                       {/* Other Hours */}
                       <div className="space-y-4">
                         <h4 className="font-medium text-gray-700">Other Hours</h4>
-                        <div className="grid grid-cols-1 gap-4">
-                          <RequirementItem title="Other" required={requiredTotals.other || 0} fieldKey="other" onChange={handleInputChange} description="Other clinical hours" disabled={!useCustomRequirements} />
+                        <div className="grid grid-cols-2 gap-4">
+                          <RequirementItem title="Other" required={requiredTotals.other || 0} fieldKey="other" onChange={handleInputChange} description="Other clinical hours" />
+                          <RequirementItem title="Leadership Hours" required={requiredTotals.leadershipHours || 0} fieldKey="leadershipHours" onChange={handleInputChange} description="Hours spent in leadership/supervisory role" />
                         </div>
                       </div>
 
@@ -986,7 +1011,7 @@ export default function RequirementsManagement({
                           fieldKey="fieldEMR" 
                           onChange={handleInputChange} 
                           description="Emergency Medical Responder field hours"
-                          disabled={!useCustomRequirements}
+                         
                         />
                       )}
 
@@ -997,17 +1022,17 @@ export default function RequirementsManagement({
                           fieldKey="fieldMedFirstResponder" 
                           onChange={handleInputChange} 
                           description="Medical First Responder field hours"
-                          disabled={!useCustomRequirements}
+                         
                         />
                       )}
                       
-                      <RequirementItem 
-                        title="Field EMS" 
-                        required={requiredTotals.fieldEMS || 0} 
-                        fieldKey="fieldEMS" 
-                        onChange={handleInputChange} 
+                      <RequirementItem
+                        title="Field EMS"
+                        required={requiredTotals.fieldEMSHours || 0}
+                        fieldKey="fieldEMSHours"
+                        onChange={handleInputChange}
                         description="Emergency Medical Services field hours"
-                        disabled={!useCustomRequirements}
+                       
                       />
                       
                       {cohortLevel.toLowerCase() === 'aemt' && (
@@ -1017,7 +1042,7 @@ export default function RequirementsManagement({
                           fieldKey="capstoneField" 
                           onChange={handleInputChange} 
                           description="Advanced EMT capstone field hours"
-                          disabled={!useCustomRequirements}
+                         
                         />
                       )}
                       
@@ -1028,7 +1053,7 @@ export default function RequirementsManagement({
                           fieldKey="capstoneFieldInternship" 
                           onChange={handleInputChange} 
                           description="Paramedic capstone field internship hours"
-                          disabled={!useCustomRequirements}
+                         
                         />
                       )}
                     </div>
@@ -1041,11 +1066,11 @@ export default function RequirementsManagement({
                       <Input
                         type="number"
                         value={requiredTotals.totalHours || 0}
-                        onChange={(e) => handleInputChange('totalHours', parseInt(e.target.value) || 0)}
-                        className="w-full max-w-xs bg-white"
-                        disabled={!useCustomRequirements}
-                        title={!useCustomRequirements ? "Enable custom cohort requirements to edit this value" : "Total hours required"}
+                        readOnly
+                        className="w-full max-w-xs bg-gray-100 cursor-not-allowed"
+                        title="Auto-calculated sum of all hour fields"
                       />
+                      <p className="text-xs text-gray-500">Automatically calculated from all hour fields above</p>
                     </div>
                   </div>
                 </TabsContent>
@@ -1056,28 +1081,28 @@ export default function RequirementsManagement({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-4">
                       <h4 className="font-medium text-gray-900">By Age</h4>
-                      <RequirementItem title="Neonate (0-30 days)" required={requiredTotals.neonate || 0} fieldKey="neonate" onChange={handleInputChange} description="Patient contacts with neonatal patients" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Infant (1 month - 1 year)" required={requiredTotals.infant || 0} fieldKey="infant" onChange={handleInputChange} description="Infant patient assessments" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Toddler (1-2 years)" required={requiredTotals.toddler || 0} fieldKey="toddler" onChange={handleInputChange} description="Toddler patient assessments" disabled={!useCustomRequirements} />
-                      <RequirementItem title="School Aged (6-12 years)" required={requiredTotals.schoolAged || 0} fieldKey="schoolAged" onChange={handleInputChange} description="School-aged patient assessments" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Adolescent (13-18 years)" required={requiredTotals.adolescent || 0} fieldKey="adolescent" onChange={handleInputChange} description="Adolescent patient assessments" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Total Pediatric" required={requiredTotals.totalPediatric || 0} fieldKey="totalPediatric" onChange={handleInputChange} description="Total pediatric patient contacts" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Adult" required={requiredTotals.adult || 0} fieldKey="adult" onChange={handleInputChange} description="Adult patient assessments" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Geriatric" required={requiredTotals.geriatric || 0} fieldKey="geriatric" onChange={handleInputChange} description="Geriatric patient assessments" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Total Patients" required={requiredTotals.totalPatients || 0} fieldKey="totalPatients" onChange={handleInputChange} description="Total patient contacts required" disabled={!useCustomRequirements} />
+                      <RequirementItem title="Neonate (0-30 days)" required={requiredTotals.neonate || 0} fieldKey="neonate" onChange={handleInputChange} description="Patient contacts with neonatal patients" />
+                      <RequirementItem title="Infant (1 month - 1 year)" required={requiredTotals.infant || 0} fieldKey="infant" onChange={handleInputChange} description="Infant patient assessments" />
+                      <RequirementItem title="Toddler (1-2 years)" required={requiredTotals.toddler || 0} fieldKey="toddler" onChange={handleInputChange} description="Toddler patient assessments" />
+                      <RequirementItem title="School Aged (6-12 years)" required={requiredTotals.schoolAged || 0} fieldKey="schoolAged" onChange={handleInputChange} description="School-aged patient assessments" />
+                      <RequirementItem title="Adolescent (13-18 years)" required={requiredTotals.adolescent || 0} fieldKey="adolescent" onChange={handleInputChange} description="Adolescent patient assessments" />
+                      <RequirementItem title="Total Pediatric" required={requiredTotals.totalPediatric || 0} fieldKey="totalPediatric" onChange={handleInputChange} description="Total pediatric patient contacts" />
+                      <RequirementItem title="Adult" required={requiredTotals.adult || 0} fieldKey="adult" onChange={handleInputChange} description="Adult patient assessments" />
+                      <RequirementItem title="Geriatric" required={requiredTotals.geriatric || 0} fieldKey="geriatric" onChange={handleInputChange} description="Geriatric patient assessments" />
+                      <RequirementItem title="Total Patients" required={requiredTotals.totalPatients || 0} fieldKey="totalPatients" onChange={handleInputChange} description="Total patient contacts required" />
                     </div>
                     <div className="space-y-4">
                       <h4 className="font-medium text-gray-900">By Pathology</h4>
-                      <RequirementItem title="Cardiac Arrest" required={requiredTotals.cardiacArrest || 0} fieldKey="cardiacArrest" onChange={handleInputChange} description="Cardiac arrest patient contacts" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Cardiac Dysrhythmia" required={requiredTotals.cardiacDysrhythmia || 0} fieldKey="cardiacDysrhythmia" onChange={handleInputChange} description="Cardiac rhythm disorder patients" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Cardiac Patho/Complaint" required={requiredTotals.cardiacPatho || 0} fieldKey="cardiacPatho" onChange={handleInputChange} description="Cardiac pathology complaints" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Distressed Neonate" required={requiredTotals.distressedNeonate || 0} fieldKey="distressedNeonate" onChange={handleInputChange} description="Neonatal distress cases" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Neuro Patho/Complaint" required={requiredTotals.neuroPatho || 0} fieldKey="neuroPatho" onChange={handleInputChange} description="Neurological pathology cases" disabled={!useCustomRequirements} />
-                      <RequirementItem title="OB Delivery Normal/Abnormal" required={requiredTotals.obDelivery || 0} fieldKey="obDelivery" onChange={handleInputChange} description="Obstetric delivery cases" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Other Medical Complaint" required={requiredTotals.otherMedical || 0} fieldKey="otherMedical" onChange={handleInputChange} description="Other medical complaints" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Psychiatric/Behavior" required={requiredTotals.psychiatric || 0} fieldKey="psychiatric" onChange={handleInputChange} description="Psychiatric and behavioral cases" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Respiratory Patho/Complaint" required={requiredTotals.respiratoryPatho || 0} fieldKey="respiratoryPatho" onChange={handleInputChange} description="Respiratory pathology cases" disabled={!useCustomRequirements} />
-                      <RequirementItem title="Trauma" required={requiredTotals.trauma || 0} fieldKey="trauma" onChange={handleInputChange} description="Trauma patient contacts" disabled={!useCustomRequirements} />
+                      <RequirementItem title="Cardiac Arrest" required={requiredTotals.cardiacArrest || 0} fieldKey="cardiacArrest" onChange={handleInputChange} description="Cardiac arrest patient contacts" />
+                      <RequirementItem title="Cardiac Dysrhythmia" required={requiredTotals.cardiacDysrhythmia || 0} fieldKey="cardiacDysrhythmia" onChange={handleInputChange} description="Cardiac rhythm disorder patients" />
+                      <RequirementItem title="Cardiac Patho/Complaint" required={requiredTotals.cardiacPatho || 0} fieldKey="cardiacPatho" onChange={handleInputChange} description="Cardiac pathology complaints" />
+                      <RequirementItem title="Distressed Neonate" required={requiredTotals.distressedNeonate || 0} fieldKey="distressedNeonate" onChange={handleInputChange} description="Neonatal distress cases" />
+                      <RequirementItem title="Neuro Patho/Complaint" required={requiredTotals.neuroPatho || 0} fieldKey="neuroPatho" onChange={handleInputChange} description="Neurological pathology cases" />
+                      <RequirementItem title="OB Delivery Normal/Abnormal" required={requiredTotals.obDelivery || 0} fieldKey="obDelivery" onChange={handleInputChange} description="Obstetric delivery cases" />
+                      <RequirementItem title="Other Medical Complaint" required={requiredTotals.otherMedical || 0} fieldKey="otherMedical" onChange={handleInputChange} description="Other medical complaints" />
+                      <RequirementItem title="Psychiatric/Behavior" required={requiredTotals.psychiatric || 0} fieldKey="psychiatric" onChange={handleInputChange} description="Psychiatric and behavioral cases" />
+                      <RequirementItem title="Respiratory Patho/Complaint" required={requiredTotals.respiratoryPatho || 0} fieldKey="respiratoryPatho" onChange={handleInputChange} description="Respiratory pathology cases" />
+                      <RequirementItem title="Trauma" required={requiredTotals.trauma || 0} fieldKey="trauma" onChange={handleInputChange} description="Trauma patient contacts" />
                     </div>
                   </div>
                   </TabsContent>
@@ -1087,10 +1112,10 @@ export default function RequirementsManagement({
                 {cohortLevel.toLowerCase() === 'paramedic' && (
                 <TabsContent value="cardiac" className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <RequirementItem title="Chest Compressions" required={requiredTotals.chestCompressions || 0} fieldKey="chestCompressions" onChange={handleInputChange} description="Chest compression procedures" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Defibrillation" required={requiredTotals.defibrillation || 0} fieldKey="defibrillation" onChange={handleInputChange} description="Defibrillation procedures" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Synchronized Cardioversion" required={requiredTotals.synchronizedCardioversion || 0} fieldKey="synchronizedCardioversion" onChange={handleInputChange} description="Synchronized cardioversion procedures" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Transcutaneous Pacing" required={requiredTotals.transcutaneousPacing || 0} fieldKey="transcutaneousPacing" onChange={handleInputChange} description="External cardiac pacing" disabled={!useCustomRequirements} />
+                    <RequirementItem title="Chest Compressions" required={requiredTotals.chestCompressions || 0} fieldKey="chestCompressions" onChange={handleInputChange} description="Chest compression procedures" />
+                    <RequirementItem title="Defibrillation" required={requiredTotals.defibrillation || 0} fieldKey="defibrillation" onChange={handleInputChange} description="Defibrillation procedures" />
+                    <RequirementItem title="Synchronized Cardioversion" required={requiredTotals.synchronizedCardioversion || 0} fieldKey="synchronizedCardioversion" onChange={handleInputChange} description="Synchronized cardioversion procedures" />
+                    <RequirementItem title="Transcutaneous Pacing" required={requiredTotals.transcutaneousPacing || 0} fieldKey="transcutaneousPacing" onChange={handleInputChange} description="External cardiac pacing" />
                   </div>
                 </TabsContent>
                 )}
@@ -1099,14 +1124,14 @@ export default function RequirementsManagement({
                 {cohortLevel.toLowerCase() === 'paramedic' && (
                 <TabsContent value="airway" className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <RequirementItem title="Cricothyrotomy" required={requiredTotals.cricothyrotomy || 0} fieldKey="cricothyrotomy" onChange={handleInputChange} description="Surgical airway procedure" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Endotracheal Intubation" required={requiredTotals.endotrachealIntubation || 0} fieldKey="endotrachealIntubation" onChange={handleInputChange} description="Endotracheal tube placement" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Endotracheal Suction" required={requiredTotals.endotrachealSuction || 0} fieldKey="endotrachealSuction" onChange={handleInputChange} description="Endotracheal suctioning procedures" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Supraglottic Airway" required={requiredTotals.supraglotticAirway || 0} fieldKey="supraglotticAirway" onChange={handleInputChange} description="Supraglottic airway device placement" disabled={!useCustomRequirements} />
-                    <RequirementItem title="FBAO Removal with McGill Forceps" required={requiredTotals.fbaoRemovalMcGillForceps || 0} fieldKey="fbaoRemovalMcGillForceps" onChange={handleInputChange} description="Foreign body airway obstruction removal" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Needle Decompression" required={requiredTotals.needleDecompression || 0} fieldKey="needleDecompression" onChange={handleInputChange} description="Needle thoracostomy procedure" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Waveform Capnography" required={requiredTotals.waveformeCapnography || 0} fieldKey="waveformeCapnography" onChange={handleInputChange} description="End-tidal CO2 monitoring" disabled={!useCustomRequirements} />
-                    <RequirementItem title="PPV with BVM" required={requiredTotals.ppvWithBVM || 0} fieldKey="ppvWithBVM" onChange={handleInputChange} description="Positive pressure ventilation with bag-mask" disabled={!useCustomRequirements} />
+                    <RequirementItem title="Cricothyrotomy" required={requiredTotals.cricothyrotomy || 0} fieldKey="cricothyrotomy" onChange={handleInputChange} description="Surgical airway procedure" />
+                    <RequirementItem title="Endotracheal Intubation" required={requiredTotals.endotrachealIntubation || 0} fieldKey="endotrachealIntubation" onChange={handleInputChange} description="Endotracheal tube placement" />
+                    <RequirementItem title="Endotracheal Suction" required={requiredTotals.endotrachealSuction || 0} fieldKey="endotrachealSuction" onChange={handleInputChange} description="Endotracheal suctioning procedures" />
+                    <RequirementItem title="Supraglottic Airway" required={requiredTotals.supraglotticAirway || 0} fieldKey="supraglotticAirway" onChange={handleInputChange} description="Supraglottic airway device placement" />
+                    <RequirementItem title="FBAO Removal with McGill Forceps" required={requiredTotals.fbaoRemovalMcGillForceps || 0} fieldKey="fbaoRemovalMcGillForceps" onChange={handleInputChange} description="Foreign body airway obstruction removal" />
+                    <RequirementItem title="Needle Decompression" required={requiredTotals.needleDecompression || 0} fieldKey="needleDecompression" onChange={handleInputChange} description="Needle thoracostomy procedure" />
+                    <RequirementItem title="Waveform Capnography" required={requiredTotals.waveformeCapnography || 0} fieldKey="waveformeCapnography" onChange={handleInputChange} description="End-tidal CO2 monitoring" />
+                    <RequirementItem title="PPV with BVM" required={requiredTotals.ppvWithBVM || 0} fieldKey="ppvWithBVM" onChange={handleInputChange} description="Positive pressure ventilation with bag-mask" />
                   </div>
                 </TabsContent>
                 )}
@@ -1115,15 +1140,15 @@ export default function RequirementsManagement({
                 {cohortLevel.toLowerCase() === 'paramedic' && (
                 <TabsContent value="iv-medication" className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <RequirementItem title="IV Access" required={requiredTotals.ivAccess || 0} fieldKey="ivAccess" onChange={handleInputChange} description="Intravenous line establishment" disabled={!useCustomRequirements} />
-                    <RequirementItem title="IO Access" required={requiredTotals.ioAccess || 0} fieldKey="ioAccess" onChange={handleInputChange} description="Intraosseous access procedures" disabled={!useCustomRequirements} />
-                    <RequirementItem title="IV Bolus Medication" required={requiredTotals.ivBolusMedication || 0} fieldKey="ivBolusMedication" onChange={handleInputChange} description="Intravenous bolus medication administration" disabled={!useCustomRequirements} />
-                    <RequirementItem title="IV Infusion Medication" required={requiredTotals.ivInfusionMedication || 0} fieldKey="ivInfusionMedication" onChange={handleInputChange} description="Intravenous infusion medication administration" disabled={!useCustomRequirements} />
-                    <RequirementItem title="IM Injection" required={requiredTotals.imInjection || 0} fieldKey="imInjection" onChange={handleInputChange} description="Intramuscular injection procedures" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Intranasal Medication" required={requiredTotals.intranasalMedication || 0} fieldKey="intranasalMedication" onChange={handleInputChange} description="Intranasal medication administration" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Intraosseous Medication" required={requiredTotals.intraosseousMedication || 0} fieldKey="intraosseousMedication" onChange={handleInputChange} description="Intraosseous medication administration" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Other Medication Admin" required={requiredTotals.otherMedicationAdmin || 0} fieldKey="otherMedicationAdmin" onChange={handleInputChange} description="Other medication administration routes" disabled={!useCustomRequirements} />
-                    <RequirementItem title="Venous Blood Sampling (Labs)" required={requiredTotals.venousBloodSamplingLabs || 0} fieldKey="venousBloodSamplingLabs" onChange={handleInputChange} description="Venous blood sample collection" disabled={!useCustomRequirements} />
+                    <RequirementItem title="IV Access" required={requiredTotals.ivAccess || 0} fieldKey="ivAccess" onChange={handleInputChange} description="Intravenous line establishment" />
+                    <RequirementItem title="IO Access" required={requiredTotals.ioAccess || 0} fieldKey="ioAccess" onChange={handleInputChange} description="Intraosseous access procedures" />
+                    <RequirementItem title="IV Bolus Medication" required={requiredTotals.ivBolusMedication || 0} fieldKey="ivBolusMedication" onChange={handleInputChange} description="Intravenous bolus medication administration" />
+                    <RequirementItem title="IV Infusion Medication" required={requiredTotals.ivInfusionMedication || 0} fieldKey="ivInfusionMedication" onChange={handleInputChange} description="Intravenous infusion medication administration" />
+                    <RequirementItem title="IM Injection" required={requiredTotals.imInjection || 0} fieldKey="imInjection" onChange={handleInputChange} description="Intramuscular injection procedures" />
+                    <RequirementItem title="Intranasal Medication" required={requiredTotals.intranasalMedication || 0} fieldKey="intranasalMedication" onChange={handleInputChange} description="Intranasal medication administration" />
+                    <RequirementItem title="Intraosseous Medication" required={requiredTotals.intraosseousMedication || 0} fieldKey="intraosseousMedication" onChange={handleInputChange} description="Intraosseous medication administration" />
+                    <RequirementItem title="Other Medication Admin" required={requiredTotals.otherMedicationAdmin || 0} fieldKey="otherMedicationAdmin" onChange={handleInputChange} description="Other medication administration routes" />
+                    <RequirementItem title="Venous Blood Sampling (Labs)" required={requiredTotals.venousBloodSamplingLabs || 0} fieldKey="venousBloodSamplingLabs" onChange={handleInputChange} description="Venous blood sample collection" />
                   </div>
                 </TabsContent>
                 )}
@@ -1142,7 +1167,7 @@ export default function RequirementsManagement({
                           fieldKey="fieldInternshipHours" 
                           onChange={handleInputChange} 
                           description="Total hours required for capstone field internship"
-                          disabled={!useCustomRequirements}
+                         
                         />
                         {cohortLevel.toLowerCase() === 'paramedic' && (
                           <RequirementItem 
@@ -1151,7 +1176,7 @@ export default function RequirementsManagement({
                             fieldKey="successfullyLedALSCalls" 
                             onChange={handleInputChange} 
                             description="Advanced life support calls led during capstone"
-                            disabled={!useCustomRequirements}
+                           
                           />
                         )}
                       </div>
@@ -1215,7 +1240,7 @@ export default function RequirementsManagement({
                           fieldKey={item.key} 
                           onChange={handleInputChange} 
                           description={`Lab skill: ${item.label.toLowerCase()}`}
-                          disabled={!useCustomRequirements}
+                         
                         />
                       ))}
                     </div>
@@ -1254,7 +1279,7 @@ export default function RequirementsManagement({
                           fieldKey={item.key} 
                           onChange={handleInputChange} 
                           description={`Lab simulation: ${item.label.toLowerCase()}`}
-                          disabled={!useCustomRequirements}
+                         
                         />
                       ))}
                     </div>
@@ -1291,7 +1316,7 @@ export default function RequirementsManagement({
                           fieldKey={item.key} 
                           onChange={handleInputChange} 
                           description={`Simulation skill: ${item.label.toLowerCase()}`}
-                          disabled={!useCustomRequirements}
+                         
                         />
                       ))}
                     </div>
@@ -1357,7 +1382,7 @@ export default function RequirementsManagement({
                         fieldKey={item.key} 
                         onChange={handleInputChange} 
                         description={`Lab skill: ${item.label.toLowerCase()}`}
-                        disabled={!useCustomRequirements}
+                       
                       />
                     ))}
                   </div>
@@ -1397,7 +1422,7 @@ export default function RequirementsManagement({
                         fieldKey={item.key} 
                         onChange={handleInputChange} 
                         description={`Lab simulation: ${item.label.toLowerCase()}`}
-                        disabled={!useCustomRequirements}
+                       
                       />
                     ))}
                   </div>
@@ -1435,7 +1460,7 @@ export default function RequirementsManagement({
                         fieldKey={item.key} 
                         onChange={handleInputChange} 
                         description={`Simulation skill: ${item.label.toLowerCase()}`}
-                        disabled={!useCustomRequirements}
+                       
                       />
                     ))}
                   </div>

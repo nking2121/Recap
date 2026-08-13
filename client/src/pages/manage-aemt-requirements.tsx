@@ -10,10 +10,46 @@ import { apiRequest } from "@/lib/queryClient";
 import { ArrowLeft, Save, RotateCcw, FileText } from "lucide-react";
 import { Link } from "wouter";
 
+function ReqInput({ fieldKey, label, isNSS, value, onUpdate }: {
+  fieldKey: string; label: string; isNSS: boolean; value: number; onUpdate: (key: string, val: string) => void;
+}) {
+  const [localValue, setLocalValue] = useState(String(value ?? 0));
+  useEffect(() => { setLocalValue(String(value ?? 0)); }, [value]);
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={fieldKey} className={isNSS ? 'text-gray-400' : ''}>
+        {label}
+        {isNSS && <span className="ml-2 text-xs font-normal bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">NSS</span>}
+      </Label>
+      <Input
+        id={fieldKey}
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        value={localValue}
+        onChange={(e) => setLocalValue(e.target.value.replace(/[^0-9]/g, ''))}
+        onBlur={() => {
+          const num = parseInt(localValue) || 0;
+          setLocalValue(String(num));
+          onUpdate(fieldKey, String(num));
+        }}
+        onFocus={(e) => e.target.select()}
+        className={`w-full ${isNSS ? 'bg-gray-50 text-gray-400 cursor-not-allowed' : ''}`}
+        disabled={isNSS}
+      />
+    </div>
+  );
+}
+
 export default function ManageAemtRequirements() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const cohortId = urlParams.get('cohortId');
+  const cohortName = urlParams.get('cohortName') ?? '';
+  const isOverrideMode = !!cohortId;
+
   // Fetch requirements from the database
   const { data: dbRequirements, isLoading } = useQuery({
     queryKey: ['/api/aemt-requirements'],
@@ -152,18 +188,42 @@ export default function ManageAemtRequirements() {
     obDeliveryNormalAbnormalScenario: 0,
   });
 
+  // GA OEMS 2023 AEMT — fields marked "NSS" on the state form
+  const nssKeys = new Set([
+    'fieldAmbulance', 'fieldMFR', 'clinical', 'clinicalOther', 'fieldMedFirstResponder', 'fieldEMS',
+    'cardiacArrest', 'distressedNeonate', 'obDeliveryNormalAbnormal',
+    'defibrillationAutoSemi', 'performingChestCompressionsField', 'performingChestCompressions',
+    'performingPPVBVM', 'performingEndotrachealSuctioning', 'insertingSupraglotticAirwayField', 'insertingSupraglotticAirway',
+    'administeringIntraosseousMedication', 'administeringIntranasalMedication', 'administeringIVBolusMedication',
+    'establishingIOAccess', 'establishingIntraosseousAccess', 'administeringIntranasalMed',
+    'administeringIMInjectionLab', 'administeringSQInjection', 'ivBolusMedicationAdministration',
+    'otherMedAdministration',
+    'cardiacArrestSim', 'distressedNeonateSim', 'obDeliveryNormalAbnormalSim',
+  ]);
+
+  const req = (fieldKey: string, label: string) => (
+    <ReqInput
+      key={fieldKey}
+      fieldKey={fieldKey}
+      label={label}
+      isNSS={!isOverrideMode && nssKeys.has(fieldKey)}
+      value={(requiredTotals as any)[fieldKey] ?? 0}
+      onUpdate={updateRequiredTotal}
+    />
+  );
+
   // Load data from database when it's available
   useEffect(() => {
     if (dbRequirements && Array.isArray(dbRequirements)) {
       const newTotals = { ...requiredTotals };
-      
-      dbRequirements.forEach((req: any) => {
+
+      (dbRequirements as any[]).forEach((req: any) => {
         const key = getKeyFromCategorySubcategory(req.category, req.subcategory);
         if (key && key in newTotals) {
           (newTotals as any)[key] = req.requiredTotal;
         }
       });
-      
+
       setRequiredTotals(newTotals);
     }
   }, [dbRequirements]);
@@ -505,13 +565,20 @@ export default function ManageAemtRequirements() {
         { category: 'labSims', subcategory: 'ob delivery normal abnormal', requiredTotal: requiredTotals.obDeliveryNormalAbnormalSim }
       );
 
-      return apiRequest('POST', '/api/aemt-requirements/bulk', requirements);
+      const endpoint = isOverrideMode
+        ? `/api/cohorts/${cohortId}/requirements/bulk`
+        : '/api/aemt-requirements/bulk';
+      return apiRequest('POST', endpoint, requirements);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/aemt-requirements'] });
+      queryClient.invalidateQueries({
+        queryKey: isOverrideMode ? [`/api/cohorts/${cohortId}/requirements`] : ['/api/aemt-requirements'],
+      });
       toast({
         title: "Requirements Saved",
-        description: "AEMT requirements have been successfully updated.",
+        description: isOverrideMode
+          ? `Override requirements saved for ${cohortName}.`
+          : "AEMT state requirements have been updated.",
       });
     },
     onError: (error) => {
@@ -542,15 +609,21 @@ export default function ManageAemtRequirements() {
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Link href="/cohort-requirements">
+          <Link href="/manage-program?tab=requirements">
             <Button variant="outline" size="sm">
               <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Cohort Requirements
+              Back to Program
             </Button>
           </Link>
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Manage AEMT Requirements</h1>
-            <p className="text-gray-600 mt-1">Set required totals for Advanced Emergency Medical Technician certification tracking</p>
+            <h1 className="text-3xl font-bold text-gray-900">
+              {isOverrideMode ? `Custom Requirements — ${cohortName}` : 'Manage AEMT Requirements'}
+            </h1>
+            <p className="text-gray-600 mt-1">
+              {isOverrideMode
+                ? 'Set cohort-specific overrides. All fields including NSS are editable.'
+                : 'Set required totals for Advanced Emergency Medical Technician certification tracking'}
+            </p>
           </div>
         </div>
         
@@ -608,17 +681,7 @@ export default function ManageAemtRequirements() {
                   { key: "fieldEMS" as const, label: "Field: EMS" },
                   { key: "capstoneFieldInternship" as const, label: "Capstone Field Internship" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key}>{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
               
@@ -649,17 +712,7 @@ export default function ManageAemtRequirements() {
                   { key: "geriatric" as const, label: "Geriatric (65+ years)" },
                   { key: "totalAssessments" as const, label: "Total Assessments" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key}>{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -678,17 +731,7 @@ export default function ManageAemtRequirements() {
                   { key: "respiratoryPathoComplaint" as const, label: "Respiratory Patho/Complaint" },
                   { key: "trauma" as const, label: "Trauma" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key}>{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -704,17 +747,7 @@ export default function ManageAemtRequirements() {
                   { key: "insertingSupraglotticAirway" as const, label: "Inserting Supraglottic Airway" },
                   { key: "waveformCapnography" as const, label: "Waveform Capnography" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key}>{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -734,17 +767,7 @@ export default function ManageAemtRequirements() {
                   { key: "administeringSublingual" as const, label: "Administering Sub-Lingual Medication" },
                   { key: "administeringTransdermal" as const, label: "Administering Transdermal Medication" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key}>{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -783,17 +806,7 @@ export default function ManageAemtRequirements() {
                   { key: "venousBloodSamplingLabs" as const, label: "Venous Blood Sampling (Labs)" },
                   { key: "endTidalCO2MonitoringInterpretation" as const, label: "End-tidal CO2 Monitoring & Interpretation of Waveform Capnography" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key} className="text-xs">{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -815,17 +828,7 @@ export default function ManageAemtRequirements() {
                   { key: "distressedNeonateSim" as const, label: "Distressed Neonate" },
                   { key: "obDeliveryNormalAbnormalSim" as const, label: "OB Delivery Normal/Abnormal" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key}>{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -850,17 +853,7 @@ export default function ManageAemtRequirements() {
                   { key: "venousBloodSamplingLabs" as const, label: "Venous Blood Sampling (Labs)" },
                   { key: "endTidalCO2MonitoringInterpretation" as const, label: "End-tidal CO2 Monitoring & Interpretation of Waveform Capnography" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key} className="text-xs">{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -872,17 +865,7 @@ export default function ManageAemtRequirements() {
                 {[
                   { key: "capstoneFieldInternship" as const, label: "Capstone Team Leads" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key}>{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -924,17 +907,7 @@ export default function ManageAemtRequirements() {
                   { key: "venousBloodSamplingLabs" as const, label: "Venous Blood Sampling (Labs)" },
                   { key: "endTidalCO2MonitoringInterpretation" as const, label: "End-tidal CO2 Monitoring & Interpretation of Waveform Capnography" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key} className="text-xs">{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -956,17 +929,7 @@ export default function ManageAemtRequirements() {
                   { key: "distressedNeonateSim" as const, label: "Distressed Neonate" },
                   { key: "obDeliveryNormalAbnormalSim" as const, label: "OB Delivery Normal/Abnormal" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key}>{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>
@@ -991,17 +954,7 @@ export default function ManageAemtRequirements() {
                   { key: "venousBloodSamplingLabs" as const, label: "Venous Blood Sampling (Labs)" },
                   { key: "endTidalCO2MonitoringInterpretation" as const, label: "End-tidal CO2 Monitoring & Interpretation of Waveform Capnography" }
                 ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <Label htmlFor={item.key} className="text-xs">{item.label}</Label>
-                    <Input
-                      id={item.key}
-                      type="number"
-                      min="0"
-                      value={requiredTotals[item.key]}
-                      onChange={(e) => updateRequiredTotal(item.key, e.target.value)}
-                      className="w-full"
-                    />
-                  </div>
+                  req(item.key, item.label)
                 ))}
               </div>
             </TabsContent>

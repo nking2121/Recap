@@ -44,25 +44,28 @@ export const skillSuccessRates = pgTable("skill_success_rates", {
 
 export const aemtRequirements = pgTable("aemt_requirements", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  category: text("category").notNull(), // "hours", "age", "pathology", "cardiac", "airway", "medication", "labIsolatedSkills", "labSimulations", "labScenarioSkills"
-  subcategory: text("subcategory").notNull(), // specific requirement name
+  category: text("category").notNull(),
+  subcategory: text("subcategory").notNull(),
   requiredTotal: integer("required_total").notNull().default(0),
+  isNss: boolean("is_nss").notNull().default(false),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 });
 
 export const emtRequirements = pgTable("emt_requirements", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  category: text("category").notNull(), // "hours", "age", "pathology", "skills", "labIsolatedSkills", "labSimulations", "labOptionalSkills"
-  subcategory: text("subcategory").notNull(), // specific requirement name
+  category: text("category").notNull(),
+  subcategory: text("subcategory").notNull(),
   requiredTotal: integer("required_total").notNull().default(0),
+  isNss: boolean("is_nss").notNull().default(false),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 });
 
 export const emrRequirements = pgTable("emr_requirements", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  category: text("category").notNull(), // "hours", "age", "pathology", "skills", "labIsolatedSkills", "labSimulations", "labOptionalSkills"
-  subcategory: text("subcategory").notNull(), // specific requirement name
+  category: text("category").notNull(),
+  subcategory: text("subcategory").notNull(),
   requiredTotal: integer("required_total").notNull().default(0),
+  isNss: boolean("is_nss").notNull().default(false),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 });
 
@@ -231,6 +234,8 @@ export const studentProgressSummary = pgTable("student_progress_summary", {
   psychHours: integer("psych_hours").notNull().default(0),
   otherClinicalHours: integer("other_clinical_hours").notNull().default(0),
   medicalDirectorHours: integer("medical_director_hours").notNull().default(0),
+  fieldEMSHours: integer("field_ems_hours").notNull().default(0),
+  leadershipHours: integer("leadership_hours").notNull().default(0),
   otherHours: integer("other_hours").notNull().default(0),
   totalHours: integer("total_hours").notNull().default(0),
   
@@ -359,6 +364,11 @@ export const scheduledShifts = pgTable("scheduled_shifts", {
   hours: decimal("hours", { precision: 4, scale: 2 }).default("0.00"),
   skills: jsonb("skills"), // array of skills practiced
   notes: text("notes"),
+  documentationLocked: boolean("documentation_locked").notNull().default(false),
+  documentationLockedAt: timestamp("documentation_locked_at"),
+  documentationAudited: boolean("documentation_audited").notNull().default(false),
+  documentationAuditedAt: timestamp("documentation_audited_at"),
+  documentationAuditedBy: varchar("documentation_audited_by").references(() => users.id),
   scheduledAt: timestamp("scheduled_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 });
@@ -819,6 +829,7 @@ export const isolatedSkillsSettings = pgTable("isolated_skills_settings", {
 
 export const labAssessmentSettings = pgTable("lab_assessment_settings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  enabled: boolean("enabled").notNull().default(false),
   inputMethod: varchar("input_method").notNull().default("instructor"), // "student", "instructor", "both"
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
   updatedBy: varchar("updated_by"), // admin user who made the change

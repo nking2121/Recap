@@ -9,10 +9,46 @@ import { apiRequest } from "@/lib/queryClient";
 import { ArrowLeft, Save, RotateCcw } from "lucide-react";
 import { Link } from "wouter";
 
+function ReqInput({ fieldKey, label, isNSS, value, onUpdate }: {
+  fieldKey: string; label: string; isNSS: boolean; value: number; onUpdate: (key: string, val: string) => void;
+}) {
+  const [localValue, setLocalValue] = useState(String(value ?? 0));
+  useEffect(() => { setLocalValue(String(value ?? 0)); }, [value]);
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={fieldKey} className={isNSS ? 'text-gray-400' : ''}>
+        {label}
+        {isNSS && <span className="ml-2 text-xs font-normal bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">NSS</span>}
+      </Label>
+      <Input
+        id={fieldKey}
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        value={localValue}
+        onChange={(e) => setLocalValue(e.target.value.replace(/[^0-9]/g, ''))}
+        onBlur={() => {
+          const num = parseInt(localValue) || 0;
+          setLocalValue(String(num));
+          onUpdate(fieldKey, String(num));
+        }}
+        onFocus={(e) => e.target.select()}
+        className={`w-full ${isNSS ? 'bg-gray-50 text-gray-400 cursor-not-allowed' : ''}`}
+        disabled={isNSS}
+      />
+    </div>
+  );
+}
+
 export default function ManageEmtRequirements() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const cohortId = urlParams.get('cohortId');
+  const cohortName = urlParams.get('cohortName') ?? '';
+  const isOverrideMode = !!cohortId;
+
   // Fetch requirements from the database
   const { data: dbRequirements, isLoading } = useQuery({
     queryKey: ['/api/emt-requirements'],
@@ -194,6 +230,26 @@ export default function ManageEmtRequirements() {
     partialFaceHelmetRemovalOpt: 2,
     fullFaceHelmetRemovalOpt: 2,
   });
+
+  // GA OEMS 2023 EMT — fields marked "NSS" on the state form
+  const nssKeys = new Set([
+    'fieldMFR', 'clinical',
+    'overdosePoisoningAdult', 'behavioralEmergencyAdult', 'obstetricEmergency',
+    'neonatalResuscitation', 'multiPatientIncident', 'hazmatResponse',
+  ]);
+
+  const fieldReq = (fieldKey: string, label: string) => (
+    <ReqInput key={fieldKey} fieldKey={fieldKey} label={label}
+      isNSS={!isOverrideMode && nssKeys.has(fieldKey)}
+      value={(fieldClinicalTotals as any)[fieldKey] ?? 0}
+      onUpdate={updateFieldClinicalTotal} />
+  );
+  const labReq = (fieldKey: string, label: string) => (
+    <ReqInput key={fieldKey} fieldKey={fieldKey} label={label}
+      isNSS={!isOverrideMode && nssKeys.has(fieldKey)}
+      value={(labTotals as any)[fieldKey] ?? 0}
+      onUpdate={updateLabTotal} />
+  );
 
   // Load data from database when available
   useEffect(() => {
@@ -455,13 +511,21 @@ export default function ManageEmtRequirements() {
         })
       ];
 
-      await apiRequest('POST', '/api/emt-requirements', { requirements: allRequirements });
+      if (isOverrideMode) {
+        await apiRequest('POST', `/api/cohorts/${cohortId}/requirements/bulk`, allRequirements);
+      } else {
+        await apiRequest('POST', '/api/emt-requirements', { requirements: allRequirements });
+      }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/emt-requirements'] });
+      queryClient.invalidateQueries({
+        queryKey: isOverrideMode ? [`/api/cohorts/${cohortId}/requirements`] : ['/api/emt-requirements'],
+      });
       toast({
         title: "Requirements Saved",
-        description: "EMT requirements have been updated successfully",
+        description: isOverrideMode
+          ? `Override requirements saved for ${cohortName}.`
+          : "EMT requirements have been updated successfully",
       });
     },
     onError: (error) => {
@@ -517,15 +581,21 @@ export default function ManageEmtRequirements() {
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Link href="/cohort-requirements">
+          <Link href="/manage-program?tab=requirements">
             <Button variant="outline" size="sm">
               <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Cohort Requirements
+              Back to Program
             </Button>
           </Link>
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Manage EMT Requirements</h1>
-            <p className="text-gray-600 mt-1">Set required totals for Emergency Medical Technician certification tracking</p>
+            <h1 className="text-3xl font-bold text-gray-900">
+              {isOverrideMode ? `Custom Requirements — ${cohortName}` : 'Manage EMT Requirements'}
+            </h1>
+            <p className="text-gray-600 mt-1">
+              {isOverrideMode
+                ? 'Set cohort-specific overrides. All fields including NSS are editable.'
+                : 'Set required totals for Emergency Medical Technician certification tracking'}
+            </p>
           </div>
         </div>
         
@@ -579,17 +649,7 @@ export default function ManageEmtRequirements() {
                       { key: "clinical" as const, label: "Clinical" },
                       { key: "totalHours" as const, label: "Total Hours" }
                     ].map(item => (
-                      <div key={item.key} className="space-y-2">
-                        <Label htmlFor={item.key}>{item.label}</Label>
-                        <Input
-                          id={item.key}
-                          type="number"
-                          min="0"
-                          value={fieldClinicalTotals[item.key]}
-                          onChange={(e) => updateFieldClinicalTotal(item.key, e.target.value)}
-                          className="w-full"
-                        />
-                      </div>
+                      fieldReq(item.key, item.label)
                     ))}
                   </div>
                 </TabsContent>
@@ -603,17 +663,7 @@ export default function ManageEmtRequirements() {
                       { key: "geriatric" as const, label: "Geriatric (65+ years)" },
                       { key: "totalAssessments" as const, label: "Total Assessments" }
                     ].map(item => (
-                      <div key={item.key} className="space-y-2">
-                        <Label htmlFor={item.key}>{item.label}</Label>
-                        <Input
-                          id={item.key}
-                          type="number"
-                          min="0"
-                          value={fieldClinicalTotals[item.key]}
-                          onChange={(e) => updateFieldClinicalTotal(item.key, e.target.value)}
-                          className="w-full"
-                        />
-                      </div>
+                      fieldReq(item.key, item.label)
                     ))}
                   </div>
                 </TabsContent>
@@ -626,17 +676,7 @@ export default function ManageEmtRequirements() {
                       { key: "transports" as const, label: "Transports" },
                       { key: "gemsisPCRs" as const, label: "GEMSIS Elite PCRs" }
                     ].map(item => (
-                      <div key={item.key} className="space-y-2">
-                        <Label htmlFor={item.key}>{item.label}</Label>
-                        <Input
-                          id={item.key}
-                          type="number"
-                          min="0"
-                          value={fieldClinicalTotals[item.key]}
-                          onChange={(e) => updateFieldClinicalTotal(item.key, e.target.value)}
-                          className="w-full"
-                        />
-                      </div>
+                      fieldReq(item.key, item.label)
                     ))}
                   </div>
                 </TabsContent>
@@ -737,17 +777,7 @@ export default function ManageEmtRequirements() {
                       { key: "multiPatientIncident" as const, label: "Multi-Patient Incident" },
                       { key: "hazmatResponse" as const, label: "Hazmat Response" }
                     ].map(item => (
-                      <div key={item.key} className="space-y-2">
-                        <Label htmlFor={item.key}>{item.label}</Label>
-                        <Input
-                          id={item.key}
-                          type="number"
-                          min="0"
-                          value={labTotals[item.key]}
-                          onChange={(e) => updateLabTotal(item.key, e.target.value)}
-                          className="w-full"
-                        />
-                      </div>
+                      labReq(item.key, item.label)
                     ))}
                   </div>
                 </TabsContent>

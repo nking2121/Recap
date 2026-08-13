@@ -921,6 +921,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
                                             shouldTouch: true
                                           });
                                         }
+                                        setShowInterventions(false);
 
                                       }}
                                       className="text-xs"
@@ -1106,6 +1107,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
                                             shouldTouch: true
                                           });
                                         }
+                                        setShowInterventions(false);
 
                                       }}
                                       className="text-xs"
@@ -1256,6 +1258,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
                                           });
                                           form.setValue("interventionDetails", clearedDetails);
                                         }
+                                        setShowInterventions(false);
                                       }}
                                       className="text-xs"
                                     >
@@ -1461,6 +1464,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
                                           });
                                           form.setValue("interventionDetails", clearedDetails);
                                         }
+                                        setShowInterventions(false);
                                       }}
                                       className="text-xs"
                                     >

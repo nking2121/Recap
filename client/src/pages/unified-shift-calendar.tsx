@@ -91,9 +91,10 @@ export default function UnifiedShiftCalendar() {
   
   // Determine if user is accessing from admin portal or student portal
   const isAdminPortal = location.startsWith('/admin') || location.startsWith('/manage') || location.startsWith('/cohort-requirements') || location.startsWith('/reports') || location.startsWith('/clinical-forms') || location.startsWith('/patients') || location.startsWith('/lab-results') || location.startsWith('/equipment') || location.startsWith('/shift-scheduling') || location.startsWith('/student-shift-scheduling') || location.startsWith('/field-clinical-shift-settings') || location.startsWith('/signup-windows') || location.startsWith('/student-progress-report');
-  
+
   // Student-specific state and data
   const isStudent = !isAdminPortal && user?.role === 'student';
+  const isInstructor = !isAdminPortal && user?.role === 'instructor';
   const studentId = isStudent && user ? user.id : null;
   
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -441,14 +442,14 @@ export default function UnifiedShiftCalendar() {
     if (capacity.available <= 0) return false;
     
     // Check if shift is for student's cohort or certification level
-    const activeCohort = studentCohorts.find((sc: any) => sc.status === "active");
+    const activeCohort = (studentCohorts as any[]).find((sc: any) => sc.status === "active");
     if (activeCohort) {
       // Check if shift is for student's cohort
       if (shift.cohortId && shift.cohortId !== activeCohort.cohortId) {
         return false;
       }
     }
-    
+
     // Check certification level compatibility
     if (shift.certificationLevels && shift.certificationLevels.length > 0) {
       const studentLevel = activeCohort?.certificationLevel || "emt"; // Default fallback
@@ -478,23 +479,33 @@ export default function UnifiedShiftCalendar() {
 
   // Filter shifts based on current filters
   const filteredShifts = (shift: any) => {
+    // Role-based shift type restriction
+    if (isStudent) {
+      // Students only see field and clinical shifts
+      if (shift.shiftType === "lab") return false;
+    } else if (isInstructor) {
+      // Instructors only see lab shifts
+      if (shift.shiftType !== "lab") return false;
+    }
+    // Admins see everything
+
     if (locationFilter !== "all" && shift.location !== locationFilter) return false;
     if (shiftTypeFilter !== "all" && shift.shiftType !== shiftTypeFilter) return false;
     if (certLevelFilter !== "all" && shift.certificationLevel !== certLevelFilter) return false;
-    
+
     // For students, show all shifts but mark them as available/unavailable
     // Don't filter out past shifts - let them render with "Past" status
     if (isStudent && studentId) {
       // Only filter out shifts that are completely unavailable (wrong cohort/cert level)
       // But keep past shifts to show their "Past" status
-      const activeCohort = studentCohorts.find((sc: any) => sc.status === "active");
+      const activeCohort = (studentCohorts as any[]).find((sc: any) => sc.status === "active");
       if (activeCohort) {
         // Check if shift is for student's cohort
         if (shift.cohortId && shift.cohortId !== activeCohort.cohortId) {
           return false;
         }
       }
-      
+
       // Check certification level compatibility
       if (shift.certificationLevels && shift.certificationLevels.length > 0) {
         const studentLevel = activeCohort?.certificationLevel || "emt"; // Default fallback
@@ -541,12 +552,14 @@ export default function UnifiedShiftCalendar() {
        <div className="flex items-center justify-between">
          <div>
            <h1 className="text-3xl font-bold text-foreground">
-             {isAdminPortal ? "Unified Shift Calendar" : "Shift Calendar"}
+             {isAdminPortal ? "Unified Shift Calendar" : isInstructor ? "Lab Session Calendar" : "Field & Clinical Shift Calendar"}
            </h1>
            <p className="text-muted-foreground">
-             {isAdminPortal 
+             {isAdminPortal
                ? "Manage all clinical, field, and lab sessions in one place"
-               : "View and sign up for available clinical, field, and lab sessions"
+               : isInstructor
+               ? "View and sign up for available lab sessions"
+               : "View and sign up for available field and clinical shifts"
              }
            </p>
            

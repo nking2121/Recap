@@ -2,6 +2,7 @@ import { type User, type InsertUser, type ParamedicRequirement, type InsertParam
 import { randomUUID } from "crypto";
 import { db } from "./db";
 import { eq, and, desc } from "drizzle-orm";
+import { sendCohortInvitationEmail } from "./services/email";
 
 export interface IStorage {
   // Users
@@ -512,16 +513,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getCohortRequirementsWithDefaults(cohortId: string, certificationLevel: string): Promise<any[]> {
-    // Get cohort-specific requirements
     const cohortReqs = await this.getCohortRequirements(cohortId);
-    
-    // Only return cohort-specific requirements - no more "all defaults"
-    // This ensures students only see requirements relevant to their specific program
-    return cohortReqs.map(req => ({
-      ...req,
-      isOverride: true,
-      source: 'cohort'
-    }));
+    const cohortMap = new Map(cohortReqs.map(r => [`${r.category}:${r.subcategory}`, r]));
+
+    if (certificationLevel === 'paramedic') {
+      const defaults = await this.getAllParamedicRequirements();
+      return defaults.map(def => {
+        const override = cohortMap.get(`${def.category}:${def.subcategory}`);
+        return override
+          ? { ...def, requiredTotal: override.requiredTotal, isOverride: true }
+          : { ...def, isOverride: false };
+      });
+    }
+
+    // For other cert levels fall back to cohort-only rows
+    return cohortReqs.map(req => ({ ...req, isOverride: true }));
   }
 
   // New method to get OEMS paramedic requirements for student display
@@ -545,20 +551,32 @@ export class DatabaseStorage implements IStorage {
   }
 
   async sendCohortInvitations(cohortId: string, emails: string[]): Promise<CohortInvitation[]> {
+    const cohort = await this.getCohort(cohortId);
+    const cohortName = cohort?.name ?? "EMS Training";
+
     const invitations: InsertCohortInvitation[] = emails.map(email => ({
       cohortId,
       email,
       token: randomUUID(),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days from now
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
       status: 'pending'
     }));
 
     const createdInvitations = await db.insert(cohortInvitations).values(invitations).returning();
-    
-    // In a production environment, you would send actual emails here
-    // For now, we'll just log the invitations
-    console.log(`Sending ${emails.length} cohort invitations for cohort ${cohortId}:`, emails);
-    
+
+    // Send emails (requires SENDGRID_API_KEY in .env)
+    await Promise.allSettled(
+      createdInvitations.map(inv =>
+        sendCohortInvitationEmail({
+          toEmail: inv.email,
+          cohortName,
+          cohortId,
+          token: inv.token,
+          expiresAt: inv.expiresAt,
+        })
+      )
+    );
+
     return createdInvitations;
   }
 
@@ -1449,7 +1467,8 @@ export class DatabaseStorage implements IStorage {
       // Initialize all fields to 0
       const allFields = [
         'emergencyDepartmentHours', 'icuHours', 'laborAndDeliveryHours', 'orHours', 'cathLabHours',
-        'psychHours', 'otherClinicalHours', 'medicalDirectorHours', 'otherHours', 'totalHours',
+        'psychHours', 'otherClinicalHours', 'medicalDirectorHours', 'fieldEMSHours', 'leadershipHours',
+        'otherHours', 'totalHours',
         'neonateContacts', 'infantContacts', 'toddlerContacts', 'schoolAgedContacts', 'adolescentContacts',
         'totalPediatricContacts', 'adultContacts', 'geriatricContacts', 'totalPatientContacts',
         'cardiacArrestContacts', 'cardiacDysrhythmiaContacts', 'cardiacPathoContacts', 'distressedNeonateContacts',
@@ -1490,9 +1509,9 @@ export class DatabaseStorage implements IStorage {
       });
       
       // Calculate derived totals
-      summary.totalHours = summary.emergencyDepartmentHours + summary.icuHours + summary.laborAndDeliveryHours + 
-                           summary.orHours + summary.cathLabHours + summary.psychHours + summary.otherClinicalHours + 
-                           summary.medicalDirectorHours + summary.otherHours;
+      summary.totalHours = summary.emergencyDepartmentHours + summary.icuHours + summary.laborAndDeliveryHours +
+                           summary.orHours + summary.cathLabHours + summary.psychHours + summary.otherClinicalHours +
+                           summary.medicalDirectorHours + summary.fieldEMSHours + summary.leadershipHours + summary.otherHours;
       
       summary.totalPediatricContacts = summary.neonateContacts + summary.infantContacts + summary.toddlerContacts + 
                                       summary.schoolAgedContacts + summary.adolescentContacts;
@@ -1613,8 +1632,10 @@ export class DatabaseStorage implements IStorage {
       'otherClinical': 'otherClinicalHours',
       'medicalDirector': 'medicalDirectorHours',
       'other': 'otherHours',
-      
-      // Patient assessments
+      'fieldEMS': 'fieldEMSHours',
+      'leadership': 'leadershipHours',
+
+      // Patient assessments (camelCase)
       'neonate': 'neonateContacts',
       'infant': 'infantContacts',
       'toddler': 'toddlerContacts',
@@ -1622,8 +1643,17 @@ export class DatabaseStorage implements IStorage {
       'adolescent': 'adolescentContacts',
       'adult': 'adultContacts',
       'geriatric': 'geriatricContacts',
-      
-      // Pathology
+      // Patient assessments (snake_case — actual stored values)
+      'neonate_0_30_days': 'neonateContacts',
+      'infant_1month_1year': 'infantContacts',
+      'toddler_1_2_years': 'toddlerContacts',
+      'preschool_3_5_years': 'schoolAgedContacts',
+      'school_aged_6_12_years': 'schoolAgedContacts',
+      'adolescent_13_18_years': 'adolescentContacts',
+      'adult_19_64_years': 'adultContacts',
+      'geriatric_65_plus': 'geriatricContacts',
+
+      // Pathology (camelCase)
       'cardiacArrest': 'cardiacArrestContacts',
       'cardiacDysrhythmia': 'cardiacDysrhythmiaContacts',
       'cardiacPatho': 'cardiacPathoContacts',
@@ -1634,8 +1664,17 @@ export class DatabaseStorage implements IStorage {
       'psychiatric': 'psychiatricContacts',
       'respiratoryPatho': 'respiratoryPathoContacts',
       'trauma': 'traumaContacts',
+      // Pathology (snake_case)
+      'cardiac_arrest': 'cardiacArrestContacts',
+      'cardiac_dysrhythmia': 'cardiacDysrhythmiaContacts',
+      'cardiac_patho': 'cardiacPathoContacts',
+      'distressed_neonate': 'distressedNeonateContacts',
+      'neuro_patho': 'neuroPathoContacts',
+      'ob_delivery': 'obDeliveryContacts',
+      'other_medical': 'otherMedicalContacts',
+      'respiratory_patho': 'respiratoryPathoContacts',
       
-      // Skills (direct mapping)
+      // Skills (camelCase)
       'chestCompressions': 'chestCompressions',
       'defibrillation': 'defibrillation',
       'synchronizedCardioversion': 'synchronizedCardioversion',
@@ -1646,6 +1685,7 @@ export class DatabaseStorage implements IStorage {
       'supraglotticAirway': 'supraglotticAirway',
       'fbaoRemovalMcGillForceps': 'fbaoRemovalMcGillForceps',
       'needleDecompression': 'needleDecompression',
+      'waveformCapnography': 'waveformCapnography',
       'waveformeCapnography': 'waveformCapnography',
       'ppvWithBVM': 'ppvWithBVM',
       'ivAccess': 'ivAccess',
@@ -1659,6 +1699,28 @@ export class DatabaseStorage implements IStorage {
       'venousBloodSamplingLabs': 'venousBloodSamplingLabs',
       'fieldInternshipHours': 'fieldInternshipHours',
       'successfullyLedALSCalls': 'successfullyLedALSCalls',
+      // Skills (snake_case — actual stored values)
+      'chest_compressions': 'chestCompressions',
+      'synchronized_cardioversion': 'synchronizedCardioversion',
+      'transcutaneous_pacing': 'transcutaneousPacing',
+      'endotracheal_intubation': 'endotrachealIntubation',
+      'endotracheal_suctioning': 'endotrachealSuction',
+      'supraglottic_airway': 'supraglotticAirway',
+      'fbao_removal_magill_forceps': 'fbaoRemovalMcGillForceps',
+      'needle_decompression': 'needleDecompression',
+      'waveform_capnography': 'waveformCapnography',
+      'ppv_with_bvm': 'ppvWithBVM',
+      'iv_access': 'ivAccess',
+      'io_access': 'ioAccess',
+      'iv_bolus_medication': 'ivBolusMedication',
+      'iv_infusion_medication': 'ivInfusionMedication',
+      'im_injection': 'imInjection',
+      'intranasal_medication': 'intranasalMedication',
+      'intraosseous_medication': 'intraosseousMedication',
+      'other_medication_admin': 'otherMedicationAdmin',
+      'venous_blood_sampling_labs': 'venousBloodSamplingLabs',
+      'field_internship_hours': 'fieldInternshipHours',
+      'successfully_led_als_calls': 'successfullyLedALSCalls',
       
       // Lab skills
       'establishingIntravenousAccess': 'establishingIntravenousAccess',

@@ -271,6 +271,11 @@ export default function StudentMyShifts() {
 
   // Utility function to calculate shift documentation status
   const getShiftDocumentationStatus = (shift: any) => {
+    // Documentation locked by student — supersedes time-based status
+    if (shift.documentationLocked) {
+      return { status: "locked", message: "Documentation locked", color: "purple" };
+    }
+
     const now = new Date();
     
     // Parse shift date and times correctly to avoid timezone issues
@@ -353,7 +358,7 @@ export default function StudentMyShifts() {
     const now = new Date();
     const today = startOfDay(new Date(now.getFullYear(), now.getMonth(), now.getDate()));
     
-    return enrolledShifts.reduce((acc: any, enrollment: any) => {
+    const result = enrolledShifts.reduce((acc: any, enrollment: any) => {
 
       
       // Check if this enrollment has the expected structure
@@ -401,6 +406,7 @@ export default function StudentMyShifts() {
       const transformedShift = {
         ...shift,
         enrollmentId: enrollment.id, // Keep enrollment ID separate
+        documentationLocked: enrollment.documentationLocked ?? false, // from scheduled_shifts record
         status: status,
         preceptor: shift.preceptorName || "Not assigned", // Use actual preceptor name from database
         preceptorEmail: shift.preceptorEmail || "Not provided", // Use actual preceptor email from database
@@ -428,7 +434,18 @@ export default function StudentMyShifts() {
       });
       
       return acc;
-    }, { upcoming: [], inProgress: [], completed: [] });
+    }, { upcoming: [], inProgress: [], completed: [] } as { upcoming: any[], inProgress: any[], completed: any[] });
+
+    // Sort each category newest-to-oldest
+    const sortNewestFirst = (a: any, b: any) => {
+      const dateA = parseShiftDate((a?.shift || a)?.date || 0);
+      const dateB = parseShiftDate((b?.shift || b)?.date || 0);
+      return dateB.getTime() - dateA.getTime();
+    };
+    result.upcoming.sort(sortNewestFirst);
+    result.inProgress.sort(sortNewestFirst);
+    result.completed.sort(sortNewestFirst);
+    return result;
   }, [enrolledShifts]);
 
   const upcomingCount = categorizedShifts.upcoming.length;
@@ -486,20 +503,24 @@ export default function StudentMyShifts() {
 
                 {/* Documentation Status Badge */}
                 {!isUpcoming && (
-                  <Badge 
-                    variant="outline" 
+                  <Badge
+                    variant="outline"
                     className={`
                       ${docStatus.color === "green" ? "border-green-500 text-green-700 dark:text-green-400" : ""}
                       ${docStatus.color === "yellow" ? "border-yellow-500 text-yellow-700 dark:text-yellow-400" : ""}
                       ${docStatus.color === "red" ? "border-red-500 text-red-700 dark:text-red-400" : ""}
+                      ${docStatus.color === "purple" ? "border-purple-500 bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300" : ""}
                     `}
                   >
-                    {docStatus.status === "open" || docStatus.status === "in-progress" ? (
+                    {docStatus.status === "locked" ? (
+                      <Lock className="h-3 w-3 mr-1" />
+                    ) : docStatus.status === "open" || docStatus.status === "in-progress" ? (
                       <Unlock className="h-3 w-3 mr-1" />
                     ) : (
                       <Lock className="h-3 w-3 mr-1" />
                     )}
-                    {docStatus.status === "open" ? "Open" : 
+                    {docStatus.status === "locked" ? "Documentation Locked" :
+                     docStatus.status === "open" ? "Open" :
                      docStatus.status === "in-progress" ? "Active" : "Closed"}
                   </Badge>
                 )}
@@ -528,9 +549,10 @@ export default function StudentMyShifts() {
               {/* Documentation Status Message */}
               {!isUpcoming && (
                 <div className={`flex items-center gap-1 mt-1 text-xs ${
-                  docStatus.color === "green" ? "text-green-600 dark:text-green-400" : 
+                  docStatus.color === "green" ? "text-green-600 dark:text-green-400" :
                   docStatus.color === "yellow" ? "text-yellow-600 dark:text-yellow-400" :
-                  docStatus.color === "red" ? "text-red-600 dark:text-red-400" : ""
+                  docStatus.color === "red" ? "text-red-600 dark:text-red-400" :
+                  docStatus.color === "purple" ? "text-purple-600 dark:text-purple-400" : ""
                 }`}>
                   <Clock className="h-3 w-3" />
                   <span>{docStatus.message}</span>
@@ -583,6 +605,9 @@ export default function StudentMyShifts() {
     });
 
     const docStatus = getShiftDocumentationStatus(shift);
+    const docOpen = docStatus.status === "open" || docStatus.status === "in-progress";
+    const docLocked = docStatus.status === "locked";
+    const docClosed = docStatus.status === "closed" || docLocked;
 
     return (
       <Dialog open={!!shift} onOpenChange={() => setSelectedShift(null)}>
@@ -593,20 +618,22 @@ export default function StudentMyShifts() {
               {shift.title}
               {/* Documentation Status Badge in Header */}
               {shift.status !== "upcoming" && (
-                <Badge 
-                  variant="outline" 
+                <Badge
+                  variant="outline"
                   className={`
                     ${docStatus.color === "green" ? "border-green-500 text-green-700 dark:text-green-400" : ""}
                     ${docStatus.color === "yellow" ? "border-yellow-500 text-yellow-700 dark:text-yellow-400" : ""}
                     ${docStatus.color === "red" ? "border-red-500 text-red-700 dark:text-red-400" : ""}
+                    ${docStatus.color === "purple" ? "border-purple-500 bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300" : ""}
                   `}
                 >
-                  {docStatus.status === "open" || docStatus.status === "in-progress" ? (
-                    <Unlock className="h-3 w-3 mr-1" />
-                  ) : (
+                  {docStatus.status === "locked" || docClosed ? (
                     <Lock className="h-3 w-3 mr-1" />
+                  ) : (
+                    <Unlock className="h-3 w-3 mr-1" />
                   )}
-                  {docStatus.status === "open" ? "Open for Documentation" : 
+                  {docStatus.status === "locked" ? "Documentation Locked" :
+                   docStatus.status === "open" ? "Open for Documentation" :
                    docStatus.status === "in-progress" ? "Documentation Available" : "Documentation Closed"}
                 </Badge>
               )}
@@ -667,7 +694,7 @@ export default function StudentMyShifts() {
                     <ClipboardCheck className="h-4 w-4 text-orange-600" />
                     Leadership Call Evaluation
                   </h4>
-                  {!shift.leadershipEvaluation && (docStatus.status === "open" || docStatus.status === "in-progress") && (
+                  {!shift.leadershipEvaluation && (docOpen) && (
                     <Button 
                       size="sm" 
                       className="bg-orange-600 hover:bg-orange-700"
@@ -685,10 +712,10 @@ export default function StudentMyShifts() {
                         New Leadership Eval
                       </Button>
                   )}
-                  {docStatus.status === "closed" && (
+                  {docClosed && (
                     <Button size="sm" disabled className="cursor-not-allowed">
                       <Lock className="h-4 w-4 mr-2" />
-                      Documentation Closed
+                      {docLocked ? "Documentation Locked" : "Documentation Closed"}
                     </Button>
                   )}
                   {shift.status === "upcoming" && (
@@ -722,7 +749,7 @@ export default function StudentMyShifts() {
                           <Button variant="ghost" size="sm">
                             <Eye className="h-4 w-4" />
                           </Button>
-                          {(docStatus.status === "open" || docStatus.status === "in-progress") ? (
+                          {(docOpen) ? (
                             <Link href={`/leadership-call-form?shiftId=${shift.id}&evaluationId=${evaluation.id}`}>
                               <Button variant="ghost" size="sm">
                                 <Edit className="h-4 w-4" />
@@ -743,7 +770,7 @@ export default function StudentMyShifts() {
                     <p className="text-sm text-muted-foreground">
                       {shift.status === "upcoming" 
                         ? "Leadership evaluations can be completed during the shift" 
-                        : docStatus.status === "closed"
+                        : docClosed
                         ? "No leadership evaluations documented (documentation period has ended)"
                         : "No leadership call evaluations documented yet"
                       }
@@ -764,7 +791,7 @@ export default function StudentMyShifts() {
                 <div className="flex gap-2">
                   {(() => {
                     const evalStatus = getPreceptorEvaluationStatus(shift.id);
-                    if (!evalStatus.hasEvaluation && (docStatus.status === "open" || docStatus.status === "in-progress")) {
+                    if (!evalStatus.hasEvaluation && (docOpen || docLocked)) {
                       return (
                   <Button 
                     size="sm" 
@@ -832,7 +859,7 @@ export default function StudentMyShifts() {
                   <FileText className="h-4 w-4" />
                   Patient Care Reports (PCRs)
                 </h4>
-                {(docStatus.status === "open" || docStatus.status === "in-progress") && (
+                {(docOpen) && (
                   <Button 
                     size="sm"
                     onClick={() => {
@@ -844,7 +871,7 @@ export default function StudentMyShifts() {
                       New PCR
                     </Button>
                 )}
-                {docStatus.status === "closed" && (
+                {docClosed && (
                   <Button size="sm" disabled className="cursor-not-allowed">
                     <Lock className="h-4 w-4 mr-2" />
                     Documentation Closed
@@ -888,7 +915,7 @@ export default function StudentMyShifts() {
                           )}
                         </div>
                         <div className="flex items-center gap-2">
-                          {(docStatus.status === "open" || docStatus.status === "in-progress") ? (
+                          {(docOpen) ? (
                             <Link href={`/pcr-form?shiftId=${shift.id}&pcrId=${pcr.id}`}>
                               <Button variant="ghost" size="sm">
                                 <Edit className="h-4 w-4" />
@@ -910,7 +937,7 @@ export default function StudentMyShifts() {
                   <p className="text-sm text-muted-foreground">
                     {shift.status === "upcoming" 
                       ? "PCRs can be added after the shift begins" 
-                      : docStatus.status === "closed"
+                      : docClosed
                       ? "No PCRs documented (documentation period has ended)"
                       : "No PCRs documented yet"
                     }
@@ -927,7 +954,7 @@ export default function StudentMyShifts() {
                   <ClipboardList className="h-4 w-4" />
                   Isolated Skills
                 </h4>
-                {(docStatus.status === "open" || docStatus.status === "in-progress") && (
+                {(docOpen) && (
                   <Button 
                     size="sm" 
                     variant="outline"
@@ -940,7 +967,7 @@ export default function StudentMyShifts() {
                       New Isolated Skills
                   </Button>
                 )}
-                {docStatus.status === "closed" && (
+                {docClosed && (
                   <Button size="sm" variant="outline" disabled className="cursor-not-allowed">
                     <Lock className="h-4 w-4 mr-2" />
                     Documentation Closed
@@ -978,7 +1005,7 @@ export default function StudentMyShifts() {
                           )}
                         </div>
                         <div className="flex items-center gap-2">
-                          {(docStatus.status === "open" || docStatus.status === "in-progress") ? (
+                          {(docOpen) ? (
                             <Link href={`/isolated-skills-form?shiftId=${shift.id}&reportId=${skill.id}`}>
                               <Button variant="ghost" size="sm">
                                 <Edit className="h-4 w-4" />
@@ -1000,7 +1027,7 @@ export default function StudentMyShifts() {
                   <p className="text-sm text-muted-foreground">
                     {shift.status === "upcoming" 
                       ? "Skills can be logged after the shift begins" 
-                      : docStatus.status === "closed"
+                      : docClosed
                       ? "No skills documented (documentation period has ended)"
                       : "No isolated skills documented yet"
                     }
@@ -1018,7 +1045,7 @@ export default function StudentMyShifts() {
                     <File className="h-4 w-4 text-blue-600" />
                     GEMSIS Reports
                   </h4>
-                  {(docStatus.status === "open" || docStatus.status === "in-progress") && (
+                  {(docOpen) && (
                     <ObjectUploader
                       maxNumberOfFiles={5}
                       maxFileSize={10485760} // 10MB
@@ -1030,10 +1057,10 @@ export default function StudentMyShifts() {
                       Upload Files
                     </ObjectUploader>
                   )}
-                  {docStatus.status === "closed" && (
+                  {docClosed && (
                     <Button size="sm" disabled className="cursor-not-allowed">
                       <Lock className="h-4 w-4 mr-2" />
-                      Documentation Closed
+                      {docLocked ? "Documentation Locked" : "Documentation Closed"}
                     </Button>
                   )}
                   {shift.status === "upcoming" && (
@@ -1063,7 +1090,7 @@ export default function StudentMyShifts() {
                               <Eye className="h-4 w-4" />
                             </a>
                           </Button>
-                          {(docStatus.status === "open" || docStatus.status === "in-progress") && (
+                          {(docOpen) && (
                             <Button 
                               variant="ghost" 
                               size="sm" 

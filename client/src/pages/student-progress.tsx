@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Progress } from '../components/ui/progress';
 import { Badge } from '../components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Button } from '../components/ui/button';
-import { Alert, AlertDescription } from '../components/ui/alert';
 import { Clock, Users, Activity, Award, Target, BookOpen, Syringe, Heart, Wind } from 'lucide-react';
 
 interface ClinicalHours {
@@ -18,6 +18,8 @@ interface ClinicalHours {
   psychHours: number;
   otherClinicalHours: number;
   medicalDirectorHours: number;
+  fieldEMSHours: number;
+  leadershipHours: number;
   otherHours: number;
   totalHours: number;
 }
@@ -162,20 +164,171 @@ interface StudentCompletion {
 export default function StudentProgress() {
   const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState('overview');
-  
-  // Mock student ID and cohort ID (in real app, these would come from auth context)
-  const studentId = 'current-student-id';
-  const cohortId = 'current-cohort-id';
+  const { user } = useAuth();
+
+  const studentId = user?.id;
+
+  // Fetch the student's enrolled cohort (try multiple endpoints)
+  const { data: studentCohorts = [] } = useQuery({
+    queryKey: ['/api/cohort-students/student', studentId],
+    queryFn: async () => {
+      const res = await fetch(`/api/cohort-students/student/${studentId}`);
+      if (res.ok) return res.json();
+      const res2 = await fetch(`/api/current-enrollments/student/${studentId}`);
+      if (res2.ok) return res2.json();
+      return [];
+    },
+    enabled: !!studentId,
+  });
+
+  const cohortId: string | undefined = (studentCohorts[0] as any)?.cohortId || (studentCohorts[0] as any)?.id;
+
+  // Fetch cohort requirements set by admin
+  const { data: cohortRequirements = [] } = useQuery({
+    queryKey: ['/api/cohorts', cohortId, 'requirements'],
+    queryFn: () => fetch(`/api/cohorts/${cohortId}/requirements`).then(r => r.json()),
+    enabled: !!cohortId,
+  });
+
+  // Build a lookup: subcategory (lowercase) → requiredTotal
+  const reqMap: Record<string, number> = (cohortRequirements as any[]).reduce((acc: Record<string, number>, req: any) => {
+    if (req.subcategory) acc[req.subcategory.toLowerCase()] = req.requiredTotal;
+    return acc;
+  }, {});
+
+  // Returns the admin-set required value for a given subcategory, or null if not set
+  const getRequired = (subcategory: string, fallback: number | null = null): number | null => {
+    const key = subcategory.toLowerCase().replace(/\s*hours?\s*$/, '').trim();
+    if (key in reqMap) return reqMap[key];
+    if (subcategory.toLowerCase() in reqMap) return reqMap[subcategory.toLowerCase()];
+    return fallback;
+  };
 
   // Fetch student progress data
-  const { data: progressData, isLoading: progressLoading, error: progressError } = useQuery({
+  const { data: progressData, isLoading: progressLoading } = useQuery({
     queryKey: ['student-progress', studentId, cohortId],
-    queryFn: async () => {
+    queryFn: async (): Promise<ProgressSummary | null> => {
       const response = await fetch(`/api/students/${studentId}/progress?cohortId=${cohortId}`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch progress data');
-      }
-      return response.json() as Promise<ProgressSummary>;
+      if (!response.ok) return null;
+      const flat = await response.json();
+      // API returns a flat object; map it to the nested ProgressSummary shape
+      return {
+        studentId: flat.studentId,
+        cohortId: flat.cohortId,
+        certificationLevel: flat.certificationLevel,
+        lastUpdated: flat.lastUpdated,
+        hours: {
+          emergencyDepartmentHours: flat.emergencyDepartmentHours ?? 0,
+          icuHours: flat.icuHours ?? 0,
+          laborAndDeliveryHours: flat.laborAndDeliveryHours ?? 0,
+          orHours: flat.orHours ?? 0,
+          cathLabHours: flat.cathLabHours ?? 0,
+          psychHours: flat.psychHours ?? 0,
+          otherClinicalHours: flat.otherClinicalHours ?? 0,
+          medicalDirectorHours: flat.medicalDirectorHours ?? 0,
+          fieldEMSHours: flat.fieldEMSHours ?? 0,
+          leadershipHours: flat.leadershipHours ?? 0,
+          otherHours: flat.otherHours ?? 0,
+          totalHours: flat.totalHours ?? 0,
+        },
+        patientContacts: {
+          neonateContacts: flat.neonateContacts ?? 0,
+          infantContacts: flat.infantContacts ?? 0,
+          toddlerContacts: flat.toddlerContacts ?? 0,
+          schoolAgedContacts: flat.schoolAgedContacts ?? 0,
+          adolescentContacts: flat.adolescentContacts ?? 0,
+          totalPediatricContacts: flat.totalPediatricContacts ?? 0,
+          adultContacts: flat.adultContacts ?? 0,
+          geriatricContacts: flat.geriatricContacts ?? 0,
+          totalPatientContacts: flat.totalPatientContacts ?? 0,
+        },
+        pathology: {
+          cardiacArrestContacts: flat.cardiacArrestContacts ?? 0,
+          cardiacDysrhythmiaContacts: flat.cardiacDysrhythmiaContacts ?? 0,
+          cardiacPathoContacts: flat.cardiacPathoContacts ?? 0,
+          distressedNeonateContacts: flat.distressedNeonateContacts ?? 0,
+          neuroPathoContacts: flat.neuroPathoContacts ?? 0,
+          obDeliveryContacts: flat.obDeliveryContacts ?? 0,
+          otherMedicalContacts: flat.otherMedicalContacts ?? 0,
+          psychiatricContacts: flat.psychiatricContacts ?? 0,
+          respiratoryPathoContacts: flat.respiratoryPathoContacts ?? 0,
+          traumaContacts: flat.traumaContacts ?? 0,
+        },
+        cardiacSkills: {
+          chestCompressions: flat.chestCompressions ?? 0,
+          defibrillation: flat.defibrillation ?? 0,
+          synchronizedCardioversion: flat.synchronizedCardioversion ?? 0,
+          transcutaneousPacing: flat.transcutaneousPacing ?? 0,
+        },
+        airwaySkills: {
+          cricothyrotomy: flat.cricothyrotomy ?? 0,
+          endotrachealIntubation: flat.endotrachealIntubation ?? 0,
+          endotrachealSuction: flat.endotrachealSuction ?? 0,
+          supraglotticAirway: flat.supraglotticAirway ?? 0,
+          fbaoRemovalMcGillForceps: flat.fbaoRemovalMcGillForceps ?? 0,
+          needleDecompression: flat.needleDecompression ?? 0,
+          waveformCapnography: flat.waveformCapnography ?? 0,
+          ppvWithBVM: flat.ppvWithBVM ?? 0,
+        },
+        medicationSkills: {
+          ivAccess: flat.ivAccess ?? 0,
+          ioAccess: flat.ioAccess ?? 0,
+          ivBolusMedication: flat.ivBolusMedication ?? 0,
+          ivInfusionMedication: flat.ivInfusionMedication ?? 0,
+          imInjection: flat.imInjection ?? 0,
+          intranasalMedication: flat.intranasalMedication ?? 0,
+          intraosseousMedication: flat.intraosseousMedication ?? 0,
+          otherMedicationAdmin: flat.otherMedicationAdmin ?? 0,
+          venousBloodSamplingLabs: flat.venousBloodSamplingLabs ?? 0,
+        },
+        labSkills: {
+          establishingIntravenousAccess: flat.establishingIntravenousAccess ?? 0,
+          administeringIVInfusionMedication: flat.administeringIVInfusionMedication ?? 0,
+          administeringIVBolusMedication: flat.administeringIVBolusMedication ?? 0,
+          administeringIMInjection: flat.administeringIMInjection ?? 0,
+          establishingIntraosseousAccess: flat.establishingIntraosseousAccess ?? 0,
+          performingPPVWithBVM: flat.performingPPVWithBVM ?? 0,
+          performingOralEndotrachealSuctioning: flat.performingOralEndotrachealSuctioning ?? 0,
+          performingFBAORemovalMagillForceps: flat.performingFBAORemovalMagillForceps ?? 0,
+          performingCricothyrotomy: flat.performingCricothyrotomy ?? 0,
+          insertingSupraglotticAirway: flat.insertingSupraglotticAirway ?? 0,
+          performingNeedleDecompressionChest: flat.performingNeedleDecompressionChest ?? 0,
+          performingSynchronizedCardioversion: flat.performingSynchronizedCardioversion ?? 0,
+          performingDefibrillation: flat.performingDefibrillation ?? 0,
+          performingTranscutaneousPacing: flat.performingTranscutaneousPacing ?? 0,
+          performingChestCompressions: flat.performingChestCompressions ?? 0,
+          endTidalCO2WaveformCapnography: flat.endTidalCO2WaveformCapnography ?? 0,
+          settingUpIVFluidAdministrationSet: flat.settingUpIVFluidAdministrationSet ?? 0,
+          assemblingPreloads: flat.assemblingPreloads ?? 0,
+          drawFromAmpuleOrVial: flat.drawFromAmpuleOrVial ?? 0,
+          administeringIntranasalMedication: flat.administeringIntranasalMedication ?? 0,
+          administeringSQInjections: flat.administeringSQInjections ?? 0,
+        },
+        labSimulations: {
+          traumaSimulationPeds: flat.traumaSimulationPeds ?? 0,
+          traumaSimulationAdult: flat.traumaSimulationAdult ?? 0,
+          psychiatricSimulation: flat.psychiatricSimulation ?? 0,
+          complicatedOBDeliveryProlapsedCord: flat.complicatedOBDeliveryProlapsedCord ?? 0,
+          complicatedOBDeliveryBreechDelivery: flat.complicatedOBDeliveryBreechDelivery ?? 0,
+          distressedNeonateSimulation: flat.distressedNeonateSimulation ?? 0,
+          cardiacComplaintSimulation: flat.cardiacComplaintSimulation ?? 0,
+          cardiacArrestSimulation: flat.cardiacArrestSimulation ?? 0,
+          strokeSimulationGeriatric: flat.strokeSimulationGeriatric ?? 0,
+          respiratorySimulationPeds: flat.respiratorySimulationPeds ?? 0,
+          respiratorySimulationGeriatric: flat.respiratorySimulationGeriatric ?? 0,
+          sepsisSimulationGeriatric: flat.sepsisSimulationGeriatric ?? 0,
+          behavioralSimulation: flat.behavioralSimulation ?? 0,
+          uncomplicatedOBDelivery: flat.uncomplicatedOBDelivery ?? 0,
+          cardiacDysrhythmiaSimulation: flat.cardiacDysrhythmiaSimulation ?? 0,
+          neurologicalSimulation: flat.neurologicalSimulation ?? 0,
+          respiratorySimulation: flat.respiratorySimulation ?? 0,
+          otherMedicalSimulation: flat.otherMedicalSimulation ?? 0,
+        },
+        capstone: {
+          fieldInternshipHours: flat.fieldInternshipHours ?? 0,
+          successfullyLedALSCalls: flat.successfullyLedALSCalls ?? 0,
+        },
+      };
     },
     enabled: !!studentId && !!cohortId,
   });
@@ -185,137 +338,32 @@ export default function StudentProgress() {
     queryKey: ['student-completions', studentId, cohortId],
     queryFn: async () => {
       const response = await fetch(`/api/students/${studentId}/completions?cohortId=${cohortId}`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch completions data');
-      }
+      if (!response.ok) return { count: 0, completions: [] };
       return response.json() as Promise<{ count: number; completions: StudentCompletion[] }>;
     },
     enabled: !!studentId && !!cohortId,
   });
 
-  // Mock data for development (remove when real API is working)
-  const mockProgressData: ProgressSummary = {
-    studentId: 'student-1',
-    cohortId: 'cohort-1',
+  // Empty baseline — all zeros, used when no locked shifts exist yet
+  const emptyProgressData: ProgressSummary = {
+    studentId: studentId || '',
+    cohortId: cohortId || '',
     certificationLevel: 'paramedic',
-    hours: {
-      emergencyDepartmentHours: 45.5,
-      icuHours: 12.0,
-      laborAndDeliveryHours: 8.0,
-      orHours: 6.0,
-      cathLabHours: 4.0,
-      psychHours: 3.0,
-      otherClinicalHours: 15.5,
-      medicalDirectorHours: 2.0,
-      otherHours: 0,
-      totalHours: 107.0
-    },
-    patientContacts: {
-      neonateContacts: 2,
-      infantContacts: 3,
-      toddlerContacts: 4,
-      schoolAgedContacts: 5,
-      adolescentContacts: 6,
-      totalPediatricContacts: 20,
-      adultContacts: 45,
-      geriatricContacts: 12,
-      totalPatientContacts: 77
-    },
-    pathology: {
-      cardiacArrestContacts: 3,
-      cardiacDysrhythmiaContacts: 8,
-      cardiacPathoContacts: 15,
-      distressedNeonateContacts: 2,
-      neuroPathoContacts: 6,
-      obDeliveryContacts: 4,
-      otherMedicalContacts: 12,
-      psychiatricContacts: 5,
-      respiratoryPathoContacts: 10,
-      traumaContacts: 18
-    },
-    cardiacSkills: {
-      chestCompressions: 5,
-      defibrillation: 3,
-      synchronizedCardioversion: 2,
-      transcutaneousPacing: 1
-    },
-    airwaySkills: {
-      cricothyrotomy: 1,
-      endotrachealIntubation: 8,
-      endotrachealSuction: 12,
-      supraglotticAirway: 4,
-      fbaoRemovalMcGillForceps: 2,
-      needleDecompression: 1,
-      waveformCapnography: 15,
-      ppvWithBVM: 25
-    },
-    medicationSkills: {
-      ivAccess: 35,
-      ioAccess: 2,
-      ivBolusMedication: 18,
-      ivInfusionMedication: 12,
-      imInjection: 8,
-      intranasalMedication: 5,
-      intraosseousMedication: 1,
-      otherMedicationAdmin: 3,
-      venousBloodSamplingLabs: 22
-    },
-    labSkills: {
-      establishingIntravenousAccess: 15,
-      administeringIVInfusionMedication: 8,
-      administeringIVBolusMedication: 12,
-      administeringIMInjection: 6,
-      establishingIntraosseousAccess: 2,
-      performingPPVWithBVM: 10,
-      performingOralEndotrachealSuctioning: 8,
-      performingFBAORemovalMagillForceps: 3,
-      performingCricothyrotomy: 1,
-      insertingSupraglotticAirway: 4,
-      performingNeedleDecompressionChest: 1,
-      performingSynchronizedCardioversion: 2,
-      performingDefibrillation: 3,
-      performingTranscutaneousPacing: 1,
-      performingChestCompressions: 5,
-      endTidalCO2WaveformCapnography: 8,
-      settingUpIVFluidAdministrationSet: 12,
-      assemblingPreloads: 6,
-      drawFromAmpuleOrVial: 8,
-      administeringIntranasalMedication: 4,
-      administeringSQInjections: 3
-    },
-    labSimulations: {
-      traumaSimulationPeds: 2,
-      traumaSimulationAdult: 3,
-      psychiatricSimulation: 1,
-      complicatedOBDeliveryProlapsedCord: 1,
-      complicatedOBDeliveryBreechDelivery: 1,
-      distressedNeonateSimulation: 1,
-      cardiacComplaintSimulation: 2,
-      cardiacArrestSimulation: 3,
-      strokeSimulationGeriatric: 2,
-      respiratorySimulationPeds: 1,
-      respiratorySimulationGeriatric: 2,
-      sepsisSimulationGeriatric: 1,
-      behavioralSimulation: 1,
-      uncomplicatedOBDelivery: 2,
-      cardiacDysrhythmiaSimulation: 2,
-      neurologicalSimulation: 1,
-      respiratorySimulation: 2,
-      otherMedicalSimulation: 3
-    },
-    capstone: {
-      fieldInternshipHours: 0,
-      successfullyLedALSCalls: 0
-    },
+    hours: { emergencyDepartmentHours: 0, icuHours: 0, laborAndDeliveryHours: 0, orHours: 0, cathLabHours: 0, psychHours: 0, otherClinicalHours: 0, medicalDirectorHours: 0, fieldEMSHours: 0, leadershipHours: 0, otherHours: 0, totalHours: 0 },
+    patientContacts: { neonateContacts: 0, infantContacts: 0, toddlerContacts: 0, schoolAgedContacts: 0, adolescentContacts: 0, totalPediatricContacts: 0, adultContacts: 0, geriatricContacts: 0, totalPatientContacts: 0 },
+    pathology: { cardiacArrestContacts: 0, cardiacDysrhythmiaContacts: 0, cardiacPathoContacts: 0, distressedNeonateContacts: 0, neuroPathoContacts: 0, obDeliveryContacts: 0, otherMedicalContacts: 0, psychiatricContacts: 0, respiratoryPathoContacts: 0, traumaContacts: 0 },
+    cardiacSkills: { chestCompressions: 0, defibrillation: 0, synchronizedCardioversion: 0, transcutaneousPacing: 0 },
+    airwaySkills: { cricothyrotomy: 0, endotrachealIntubation: 0, endotrachealSuction: 0, supraglotticAirway: 0, fbaoRemovalMcGillForceps: 0, needleDecompression: 0, waveformCapnography: 0, ppvWithBVM: 0 },
+    medicationSkills: { ivAccess: 0, ioAccess: 0, ivBolusMedication: 0, ivInfusionMedication: 0, imInjection: 0, intranasalMedication: 0, intraosseousMedication: 0, otherMedicationAdmin: 0, venousBloodSamplingLabs: 0 },
+    labSkills: { establishingIntravenousAccess: 0, administeringIVInfusionMedication: 0, administeringIVBolusMedication: 0, administeringIMInjection: 0, establishingIntraosseousAccess: 0, performingPPVWithBVM: 0, performingOralEndotrachealSuctioning: 0, performingFBAORemovalMagillForceps: 0, performingCricothyrotomy: 0, insertingSupraglotticAirway: 0, performingNeedleDecompressionChest: 0, performingSynchronizedCardioversion: 0, performingDefibrillation: 0, performingTranscutaneousPacing: 0, performingChestCompressions: 0, endTidalCO2WaveformCapnography: 0, settingUpIVFluidAdministrationSet: 0, assemblingPreloads: 0, drawFromAmpuleOrVial: 0, administeringIntranasalMedication: 0, administeringSQInjections: 0 },
+    labSimulations: { traumaSimulationPeds: 0, traumaSimulationAdult: 0, psychiatricSimulation: 0, complicatedOBDeliveryProlapsedCord: 0, complicatedOBDeliveryBreechDelivery: 0, distressedNeonateSimulation: 0, cardiacComplaintSimulation: 0, cardiacArrestSimulation: 0, strokeSimulationGeriatric: 0, respiratorySimulationPeds: 0, respiratorySimulationGeriatric: 0, sepsisSimulationGeriatric: 0, behavioralSimulation: 0, uncomplicatedOBDelivery: 0, cardiacDysrhythmiaSimulation: 0, neurologicalSimulation: 0, respiratorySimulation: 0, otherMedicalSimulation: 0 },
+    capstone: { fieldInternshipHours: 0, successfullyLedALSCalls: 0 },
     lastUpdated: new Date().toISOString()
   };
 
-  // Use mock data for now, replace with real data when API is working
-  const data = progressData || mockProgressData;
-  const isLoading = progressLoading;
-  const error = progressError;
+  const data = progressData || emptyProgressData;
 
-  if (isLoading) {
+  if (progressLoading) {
     return (
       <div className="container mx-auto p-6">
         <div className="flex items-center justify-center h-64">
@@ -324,18 +372,6 @@ export default function StudentProgress() {
             <p className="text-gray-600">Loading progress data...</p>
           </div>
         </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="container mx-auto p-6">
-        <Alert variant="destructive">
-          <AlertDescription>
-            Error loading progress data: {error.message}
-          </AlertDescription>
-        </Alert>
       </div>
     );
   }
@@ -385,13 +421,12 @@ export default function StudentProgress() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatHours(data.hours.totalHours)}</div>
-            <Progress 
-              value={calculateProgressPercentage(data.hours.totalHours, 200)} 
+            <Progress
+              value={getRequired('total hours') !== null ? calculateProgressPercentage(data.hours.totalHours, getRequired('total hours')!) : 0}
               className="mt-2"
             />
             <p className="text-xs text-muted-foreground mt-1">
-              {data.hours.totalHours}/200 hours required
-            </p>
+              {data.hours.totalHours}{getRequired('total hours') !== null ? `/${getRequired('total hours')} hours required` : ' hrs logged'}</p>
           </CardContent>
         </Card>
 
@@ -402,13 +437,12 @@ export default function StudentProgress() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCount(data.patientContacts.totalPatientContacts)}</div>
-            <Progress 
-              value={calculateProgressPercentage(data.patientContacts.totalPatientContacts, 100)} 
+            <Progress
+              value={getRequired('total patients') !== null ? calculateProgressPercentage(data.patientContacts.totalPatientContacts, getRequired('total patients')!) : 0}
               className="mt-2"
             />
             <p className="text-xs text-muted-foreground mt-1">
-              {data.patientContacts.totalPatientContacts}/100 contacts required
-            </p>
+              {data.patientContacts.totalPatientContacts}{getRequired('total patients') !== null ? `/${getRequired('total patients')} required` : ' contacts logged'}</p>
           </CardContent>
         </Card>
 
@@ -421,11 +455,11 @@ export default function StudentProgress() {
             <div className="text-2xl font-bold">
               {Object.values(data.labSkills).reduce((sum, count) => sum + count, 0)}
             </div>
-            <Progress 
+            <Progress
               value={calculateProgressPercentage(
-                Object.values(data.labSkills).reduce((sum, count) => sum + count, 0), 
-                50
-              )} 
+                Object.values(data.labSkills).reduce((sum, count) => sum + count, 0),
+                getRequired('total lab skills', 50)
+              )}
               className="mt-2"
             />
             <p className="text-xs text-muted-foreground mt-1">
@@ -443,11 +477,11 @@ export default function StudentProgress() {
             <div className="text-2xl font-bold">
               {Object.values(data.labSimulations).reduce((sum, count) => sum + count, 0)}
             </div>
-            <Progress 
+            <Progress
               value={calculateProgressPercentage(
-                Object.values(data.labSimulations).reduce((sum, count) => sum + count, 0), 
-                30
-              )} 
+                Object.values(data.labSimulations).reduce((sum, count) => sum + count, 0),
+                getRequired('total lab simulations', 30)
+              )}
               className="mt-2"
             />
             <p className="text-xs text-muted-foreground mt-1">
@@ -540,21 +574,33 @@ export default function StudentProgress() {
           <Card>
             <CardHeader>
               <CardTitle>Clinical Hours Breakdown</CardTitle>
-              <CardDescription>
-                Detailed breakdown of clinical hours by department
-              </CardDescription>
+              <CardDescription>Detailed breakdown of clinical hours by department</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {Object.entries(data.hours).map(([key, hours]) => {
-                if (key === 'totalHours') return null;
-                const displayName = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+              {([
+                { key: 'emergencyDepartmentHours', label: 'Emergency Department', oemsDefault: 72 },
+                { key: 'icuHours',                 label: 'ICU',                  oemsDefault: 24 },
+                { key: 'laborAndDeliveryHours',    label: 'Labor & Delivery',     oemsDefault: 12 },
+                { key: 'orHours',                  label: 'Operating Room',       oemsDefault: 12 },
+                { key: 'cathLabHours',             label: 'Cath Lab',             oemsDefault: 0  },
+                { key: 'psychHours',               label: 'Psychiatric',          oemsDefault: 24 },
+                { key: 'medicalDirectorHours',     label: 'Medical Director',     oemsDefault: 4  },
+                { key: 'fieldEMSHours',            label: 'Field EMS',            oemsDefault: 200 },
+                { key: 'leadershipHours',          label: 'Leadership',           oemsDefault: 0  },
+                { key: 'otherClinicalHours',       label: 'Other Clinical',       oemsDefault: 0  },
+              ] as { key: keyof typeof data.hours; label: string; oemsDefault: number }[]).map(({ key, label, oemsDefault }) => {
+                const hours = data.hours[key] as number;
+                const subcategory = label.toLowerCase().replace(/\s+/g, ' ');
+                const required = getRequired(subcategory) ?? (oemsDefault > 0 ? oemsDefault : null);
                 return (
                   <div key={key} className="space-y-2">
                     <div className="flex justify-between items-center">
-                      <span className="text-sm font-medium">{displayName}</span>
-                      <span className="text-sm text-muted-foreground">{formatHours(hours)}</span>
+                      <span className="text-sm font-medium">{label}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {formatHours(hours)}{required !== null ? ` / ${required} hrs` : ''}
+                      </span>
                     </div>
-                    <Progress value={calculateProgressPercentage(hours, 50)} className="h-2" />
+                    <Progress value={required !== null ? calculateProgressPercentage(hours, required) : 0} className="h-2" />
                   </div>
                 );
               })}
@@ -567,21 +613,27 @@ export default function StudentProgress() {
           <Card>
             <CardHeader>
               <CardTitle>Patient Age Group Contacts</CardTitle>
-              <CardDescription>
-                Patient contacts by age group
-              </CardDescription>
+              <CardDescription>Patient contacts by age group</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {Object.entries(data.patientContacts).map(([key, count]) => {
-                if (key.includes('total')) return null;
-                const displayName = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+              {([
+                { key: 'neonateContacts',    label: 'Neonate (0–30 days)',    oemsDefault: 2  },
+                { key: 'infantContacts',     label: 'Infant (1 mo–1 yr)',     oemsDefault: 2  },
+                { key: 'toddlerContacts',    label: 'Toddler (1–2 yrs)',      oemsDefault: 2  },
+                { key: 'schoolAgedContacts', label: 'School-Aged (3–12 yrs)', oemsDefault: 4  },
+                { key: 'adolescentContacts', label: 'Adolescent (13–18 yrs)', oemsDefault: 4  },
+                { key: 'adultContacts',      label: 'Adult (19–64 yrs)',      oemsDefault: 60 },
+                { key: 'geriatricContacts',  label: 'Geriatric (65+)',        oemsDefault: 18 },
+              ] as { key: keyof typeof data.patientContacts; label: string; oemsDefault: number }[]).map(({ key, label, oemsDefault }) => {
+                const count = data.patientContacts[key] as number;
+                const required = getRequired(label.toLowerCase()) ?? oemsDefault;
                 return (
                   <div key={key} className="space-y-2">
                     <div className="flex justify-between items-center">
-                      <span className="text-sm font-medium">{displayName}</span>
-                      <span className="text-sm text-muted-foreground">{formatCount(count)}</span>
+                      <span className="text-sm font-medium">{label}</span>
+                      <span className="text-sm text-muted-foreground">{formatCount(count)} / {required}</span>
                     </div>
-                    <Progress value={calculateProgressPercentage(count, 10)} className="h-2" />
+                    <Progress value={calculateProgressPercentage(count, required)} className="h-2" />
                   </div>
                 );
               })}
@@ -696,13 +748,17 @@ export default function StudentProgress() {
               {Object.entries(data.pathology).map(([key, count]) => {
                 if (key === 'otherMedicalContacts') return null;
                 const displayName = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+                const subcategory = key.replace(/([A-Z])/g, ' $1').toLowerCase().trim();
+                const required = getRequired(subcategory);
                 return (
                   <div key={key} className="space-y-2">
                     <div className="flex justify-between items-center">
                       <span className="text-sm font-medium">{displayName}</span>
-                      <span className="text-sm text-muted-foreground">{formatCount(count)}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {formatCount(count)}{required !== null ? ` / ${required}` : ''}
+                      </span>
                     </div>
-                    <Progress value={calculateProgressPercentage(count, 5)} className="h-2" />
+                    <Progress value={required !== null ? calculateProgressPercentage(count, required) : 0} className="h-2" />
                   </div>
                 );
               })}

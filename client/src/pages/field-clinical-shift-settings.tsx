@@ -120,8 +120,8 @@ export default function FieldClinicalShiftSettings() {
     isolatedSkillsSettings?.allowedShiftTypes || ["hospital"]
   );
 
-  const [labAssessmentInputMethod, setLabAssessmentInputMethod] = useState<"student" | "instructor" | "both">(
-    labAssessmentSettings?.inputMethod || "instructor"
+  const [labAssessmentMode, setLabAssessmentMode] = useState<"disabled" | "instructor" | "student" | "both">(
+    labAssessmentSettings?.enabled === false ? "disabled" : (labAssessmentSettings?.inputMethod || "disabled") as "disabled" | "instructor" | "student" | "both"
   );
 
   // Update local state when PCR settings are loaded
@@ -143,7 +143,9 @@ export default function FieldClinicalShiftSettings() {
   // Update local state when Lab Assessment settings are loaded
   useEffect(() => {
     if (labAssessmentSettings) {
-      setLabAssessmentInputMethod(labAssessmentSettings.inputMethod || "instructor");
+      setLabAssessmentMode(
+        labAssessmentSettings.enabled === false ? "disabled" : (labAssessmentSettings.inputMethod || "disabled") as "disabled" | "instructor" | "student" | "both"
+      );
     }
   }, [labAssessmentSettings]);
 
@@ -189,13 +191,13 @@ export default function FieldClinicalShiftSettings() {
 
   // Mutation for saving Lab Assessment settings
   const saveLabAssessmentSettingsMutation = useMutation({
-    mutationFn: (settings: { inputMethod: string }) =>
+    mutationFn: (settings: { enabled: boolean; inputMethod: string }) =>
       apiRequest("POST", "/api/lab-assessment-settings", settings),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/lab-assessment-settings"] });
       toast({
         title: "Lab Assessment Policy Saved",
-        description: `Lab Assessment input method set to ${labAssessmentInputMethod} successfully.`,
+        description: labAssessmentMode === "disabled" ? "Lab Assessments have been disabled." : `Lab Assessment input set to: ${labAssessmentMode}.`,
       });
     },
     onError: () => {
@@ -274,7 +276,8 @@ export default function FieldClinicalShiftSettings() {
 
   const saveLabAssessmentSettings = () => {
     saveLabAssessmentSettingsMutation.mutate({
-      inputMethod: labAssessmentInputMethod
+      enabled: labAssessmentMode !== "disabled",
+      inputMethod: labAssessmentMode === "disabled" ? "instructor" : labAssessmentMode
     });
   };
 
@@ -619,75 +622,64 @@ export default function FieldClinicalShiftSettings() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div>
-            <Label className="text-base font-medium mb-3 block">
-              Lab Assessment Input Method
-            </Label>
-            <p className="text-sm text-gray-600 mb-4">
-              Choose who is responsible for inputting lab assessment data into the system
-            </p>
-            <div className="space-y-3">
-              {[
-                { 
-                  value: "instructor", 
-                  label: "Instructor Only", 
-                  description: "Only instructors can input lab assessment data. Students view completed assessments.",
-                  recommended: true
-                },
-                { 
-                  value: "student", 
-                  label: "Student Only", 
-                  description: "Students input their own lab assessment data. Instructors review and approve.",
-                  recommended: false
-                },
-                { 
-                  value: "both", 
-                  label: "Both Student & Instructor", 
-                  description: "Both students and instructors can input lab assessment data with proper permissions.",
-                  recommended: false
-                }
-              ].map((option) => (
-                <div
-                  key={option.value}
-                  className={`p-4 border-2 rounded-lg cursor-pointer transition-all ${
-                    labAssessmentInputMethod === option.value
-                      ? "border-purple-300 bg-purple-100 dark:bg-purple-900/30"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                  onClick={() => setLabAssessmentInputMethod(option.value as "student" | "instructor" | "both")}
-                >
-                  <div className="flex items-start space-x-3">
-                    <div className="flex-shrink-0 mt-1">
-                      {labAssessmentInputMethod === option.value ? (
-                        <CheckCircle className="h-5 w-5 text-purple-600" />
-                      ) : (
-                        <div className="h-5 w-5 border-2 border-gray-300 rounded-full" />
+          <div className="space-y-3">
+            {[
+              {
+                value: "disabled",
+                label: "Disabled",
+                description: "Lab Assessments are hidden from students and instructors.",
+                recommended: false
+              },
+              {
+                value: "instructor",
+                label: "Instructor Input Only",
+                description: "Only instructors can input lab assessment data. Students view completed assessments.",
+                recommended: true
+              },
+              {
+                value: "student",
+                label: "Student Input Only",
+                description: "Students input their own lab assessment data. Instructors review and approve.",
+                recommended: false
+              },
+              {
+                value: "both",
+                label: "Both Student & Instructor",
+                description: "Both students and instructors can input lab assessment data.",
+                recommended: false
+              }
+            ].map((option) => (
+              <div
+                key={option.value}
+                className={`p-4 border-2 rounded-lg cursor-pointer transition-all ${
+                  labAssessmentMode === option.value
+                    ? "border-purple-300 bg-purple-100 dark:bg-purple-900/30"
+                    : "border-gray-200 hover:border-gray-300"
+                }`}
+                onClick={() => setLabAssessmentMode(option.value as "disabled" | "instructor" | "student" | "both")}
+              >
+                <div className="flex items-start space-x-3">
+                  <div className="flex-shrink-0 mt-1">
+                    {labAssessmentMode === option.value ? (
+                      <CheckCircle className="h-5 w-5 text-purple-600" />
+                    ) : (
+                      <div className="h-5 w-5 border-2 border-gray-300 rounded-full" />
+                    )}
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center space-x-2">
+                      <span className="font-medium text-sm">{option.label}</span>
+                      {option.recommended && (
+                        <Badge variant="secondary" className="text-xs bg-green-100 text-green-800">
+                          Recommended
+                        </Badge>
                       )}
                     </div>
-                    <div className="flex-1">
-                      <div className="flex items-center space-x-2">
-                        <span className="font-medium text-sm">{option.label}</span>
-                        {option.recommended && (
-                          <Badge variant="secondary" className="text-xs bg-green-100 text-green-800">
-                            Recommended
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-gray-600 mt-1">{option.description}</p>
-                    </div>
+                    <p className="text-xs text-gray-600 mt-1">{option.description}</p>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-          
-          <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg border border-purple-200 dark:border-purple-800">
-            <p className="text-sm text-purple-800 dark:text-purple-300">
-              <strong>Current Policy:</strong> {" "}
-              {labAssessmentInputMethod === "instructor" && "Only instructors can input lab assessment data. This ensures consistency and quality control."}
-              {labAssessmentInputMethod === "student" && "Students input their own lab assessment data. Instructors can review and provide feedback."}
-              {labAssessmentInputMethod === "both" && "Both students and instructors can input lab assessment data with appropriate role-based permissions."}
-            </p>
+              </div>
+            ))}
           </div>
 
           <div className="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
