@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { randomUUID } from "crypto";
 import { storage, type LabCredit } from "./storage";
 import { db, pool } from "./db";
-import { users, cohorts, studentCompletions, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES, isolatedSkillsAllowed } from "@shared/schema";
+import { users, cohorts, studentCompletions, type Cohort, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES, isolatedSkillsAllowed } from "@shared/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import {
   ObjectStorageService,
@@ -11,8 +11,10 @@ import {
 } from "./objectStorage";
 import { getChatCompletion, type ChatMessage } from "./services/aiAssistant";
 import { generateStateFileReview, hasStateForm } from "./services/stateFileReview";
-import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertSignupWindowSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
+import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
 import { z } from "zod";
+import { canEnterLabAssessments, documentationStatus, LAB_INPUT_METHODS, PCR_TIME_LIMITS } from "@shared/shiftPolicies";
+import { formatMoment, shiftStart } from "@shared/shiftTimes";
 import { preceptorEvaluationFormSchema, SUBMITTED_VIA } from "@shared/preceptorEvaluation";
 import { getLabRequirements, getStateForm, type FormLevel, type LabRequirement, type StateForm } from "@shared/stateForms";
 
@@ -840,67 +842,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Reopen a closed shift for documentation
-  app.post("/api/shifts/:id/reopen", async (req, res) => {
-    try {
-      const { reason } = req.body;
-      if (!reason) {
-        return res.status(400).json({ message: "Reason is required for reopening" });
-      }
-      
-      // Update the shift status to open
-      const shift = await storage.updateShift(req.params.id, { 
-        status: "open",
-        notes: reason 
-      });
-      
-      if (!shift) {
-        return res.status(404).json({ message: "Shift not found" });
-      }
-
-      // Also update any related scheduled shifts to allow documentation
-      await storage.reopenScheduledShiftsForShift(req.params.id);
-      
-      res.json({ 
-        message: "Shift reopened successfully", 
-        shift,
-        reopenedAt: new Date().toISOString(),
-        reason 
-      });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to reopen shift", error });
-    }
-  });
-
-  // Global signup settings
-  app.get("/api/shifts/signup-settings", async (req, res) => {
-    try {
-      // For now, we'll use a simple in-memory state. In production, this would be stored in database
-      const signupSettings = { signupsEnabled: true };
-      res.json(signupSettings);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to get signup settings", error });
-    }
-  });
-
-  app.put("/api/shifts/signup-settings", async (req, res) => {
-    try {
-      const { signupsEnabled } = req.body;
-      if (typeof signupsEnabled !== 'boolean') {
-        return res.status(400).json({ message: "signupsEnabled must be a boolean" });
-      }
-      
-      // For now, we'll just return success. In production, this would update database settings
-      const updatedSettings = { signupsEnabled };
-      res.json({ 
-        message: `Student signups ${signupsEnabled ? 'enabled' : 'disabled'} successfully`,
-        settings: updatedSettings 
-      });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to update signup settings", error });
-    }
-  });
-
   // Admin Shifts - Admin-specific shift management
   app.get("/api/admin/shifts", async (req, res) => {
     try {
@@ -1177,9 +1118,18 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         return res.status(404).json({ message: "Scheduled shift not found" });
       }
 
+      // Unlocking after the time limit has passed also reopens it, or it would still be closed
+      const lockedShift = await storage.getShift(existing.shiftId);
+      const pastDeadline = !!lockedShift && documentationStatus(await storage.getPcrSettings(), {
+        date: lockedShift.date,
+        startTime: existing.assignedStartTime ?? lockedShift.startTime,
+        endTime: existing.assignedEndTime ?? lockedShift.endTime,
+      }, {}).state === "closed";
+
       const scheduledShift = await storage.updateScheduledShift(req.params.id, {
         documentationLocked: locked,
         documentationLockedAt: locked ? new Date() : null,
+        documentationReopenedAt: locked || !pastDeadline ? null : new Date(),
       });
 
       // When locking, record field/clinical hours as a completion so progress updates
@@ -1317,10 +1267,31 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   });
 
+  // Why a student can't add or change documentation for a shift, or null if they can
+  const documentationProblem = async (shiftId: string, studentId: string): Promise<string | null> => {
+    const shift = await storage.getShift(shiftId);
+    const signup = (await storage.getScheduledShiftsByShift(shiftId)).find(s => s.studentId === studentId && s.status !== "cancelled");
+    if (!shift || !signup) return "You aren't signed up for this shift";
+    const { state, deadline } = documentationStatus(await storage.getPcrSettings(), {
+      date: shift.date,
+      startTime: signup.assignedStartTime ?? shift.startTime,
+      endTime: signup.assignedEndTime ?? shift.endTime,
+    }, signup);
+    switch (state) {
+      case "awaiting-approval": return "This shift signup hasn't been approved yet";
+      case "upcoming": return "Documentation opens when the shift starts";
+      case "locked": return "Documentation for this shift is locked. Ask an admin to unlock it.";
+      case "closed": return `Documentation for this shift closed ${formatMoment(deadline!)}. Ask an admin to reopen it.`;
+      default: return null;
+    }
+  };
+
   app.post("/api/patient-care-reports", async (req, res) => {
     try {
       // The cohort comes from the student's enrollment, so it is never taken from the form
       const { cohortId, ...report } = insertPatientCareReportSchema.parse(req.body);
+      const problem = await documentationProblem(report.shiftId, report.studentId);
+      if (problem) return res.status(403).json({ message: problem });
       res.status(201).json(await storage.createPatientCareReport(report));
     } catch (error) {
       console.error('Error creating PCR:', error);
@@ -1331,11 +1302,13 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   app.patch("/api/patient-care-reports/:id", async (req, res) => {
     try {
       const changes = insertPatientCareReportSchema.omit({ studentId: true, shiftId: true, cohortId: true }).partial().parse(req.body);
-      const report = await storage.updatePatientCareReport(req.params.id, changes);
-      if (!report) {
+      const existing = await storage.getPatientCareReport(req.params.id);
+      if (!existing) {
         return res.status(404).json({ message: "PCR report not found" });
       }
-      res.json(report);
+      const problem = await documentationProblem(existing.shiftId, existing.studentId);
+      if (problem) return res.status(403).json({ message: problem });
+      res.json(await storage.updatePatientCareReport(existing.id, changes));
     } catch (error) {
       console.error('Error updating PCR:', error);
       res.status(400).json({ message: "Failed to update PCR report", error });
@@ -1437,6 +1410,8 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         return res.status(403).json({ message: "Your program doesn't allow isolated skills to be documented on this type of shift" });
       }
       const { cohortId, ...report } = validatedData;
+      const problem = await documentationProblem(report.shiftId, report.studentId);
+      if (problem) return res.status(403).json({ message: problem });
       res.status(201).json(await storage.createIsolatedSkillsReport(report));
     } catch (error) {
       console.error('Error creating isolated skills report:', error);
@@ -1447,11 +1422,13 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   app.patch("/api/isolated-skills-reports/:id", async (req, res) => {
     try {
       const changes = insertIsolatedSkillsReportSchema.omit({ studentId: true, shiftId: true, cohortId: true }).partial().parse(req.body);
-      const report = await storage.updateIsolatedSkillsReport(req.params.id, changes);
-      if (!report) {
+      const existing = await storage.getIsolatedSkillsReportById(req.params.id);
+      if (!existing) {
         return res.status(404).json({ message: "Isolated skills report not found" });
       }
-      res.json(report);
+      const problem = await documentationProblem(existing.shiftId, existing.studentId);
+      if (problem) return res.status(403).json({ message: problem });
+      res.json(await storage.updateIsolatedSkillsReport(existing.id, changes));
     } catch (error) {
       console.error('Error updating isolated skills report:', error);
       res.status(400).json({ message: "Failed to update isolated skills report", error });
@@ -1589,8 +1566,12 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.post("/api/scheduled-shifts/:id/evaluation-link", async (req, res) => {
     try {
-      if (!(await storage.getScheduledShift(req.params.id))) {
+      const signup = await storage.getScheduledShift(req.params.id);
+      if (!signup) {
         return res.status(404).json({ message: "Shift not found" });
+      }
+      if (signup.status === "pending") {
+        return res.status(403).json({ message: "This shift signup hasn't been approved yet" });
       }
       res.json({ token: await storage.getPreceptorEvaluationToken(req.params.id) });
     } catch (error) {
@@ -1636,15 +1617,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // PCR Settings API routes
   app.get("/api/pcr-settings", async (req, res) => {
     try {
-      const settings = await storage.getPcrSettings();
-      if (!settings) {
-        // Return default settings if none exist
-        return res.json({
-          enabled: true,
-          timeLimit: "48"
-        });
-      }
-      res.json(settings);
+      res.json(await storage.getPcrSettings());
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch PCR settings", error });
     }
@@ -1652,7 +1625,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.post("/api/pcr-settings", async (req, res) => {
     try {
-      const validatedData = insertPcrSettingsSchema.parse(req.body);
+      const validatedData = insertPcrSettingsSchema.extend({ timeLimit: z.enum(PCR_TIME_LIMITS) }).parse(req.body);
       const settings = await storage.updatePcrSettings(validatedData);
       res.json(settings);
     } catch (error) {
@@ -1972,14 +1945,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // Lab Assessment Settings
   app.get("/api/lab-assessment-settings", async (req, res) => {
     try {
-      const settings = await storage.getLabAssessmentSettings();
-      if (!settings) {
-        // Return default settings if none exist
-        return res.json({
-          inputMethod: "instructor"
-        });
-      }
-      res.json(settings);
+      res.json(await storage.getLabAssessmentSettings());
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch lab assessment settings", error });
     }
@@ -1987,7 +1953,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.post("/api/lab-assessment-settings", async (req, res) => {
     try {
-      const validatedData = insertLabAssessmentSettingsSchema.parse(req.body);
+      const validatedData = insertLabAssessmentSettingsSchema.extend({ inputMethod: z.enum(LAB_INPUT_METHODS) }).parse(req.body);
       const settings = await storage.updateLabAssessmentSettings(validatedData);
       res.json(settings);
     } catch (error) {
@@ -2284,37 +2250,16 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         return res.status(404).json({ message: "Shift not found" });
       }
       
-      // Check if shift has already passed (compare actual start time, not just date)
-      let shiftDate: Date;
-      
-      // Parse date string to local time to avoid timezone issues
-      if (typeof shift.date === 'string' && shift.date.match(/^\d{4}-\d{2}-\d{2}$/)) {
-        const [year, month, day] = shift.date.split('-').map(Number);
-        shiftDate = new Date(year, month - 1, day); // month is 0-indexed
-      } else {
-        shiftDate = new Date(shift.date);
-      }
-      
-      // Parse start time and create full datetime
-      const [startHours, startMinutes] = (shift.startTime || "00:00").split(':').map(Number);
-      const shiftStartDateTime = new Date(shiftDate);
-      shiftStartDateTime.setHours(startHours, startMinutes, 0, 0);
-      
-      const now = new Date();
-      
-      // Shift is available for signup if it hasn't started yet
-      if (now >= shiftStartDateTime) {
+      if (new Date() >= shiftStart(shift)) {
         return res.status(400).json({ message: "Cannot sign up for shifts that have already started" });
       }
       
-      // Create scheduled shift entry if a slot is still open
-      const scheduledShift = await storage.signUpForShift(req.params.shiftId, studentId);
-      if (scheduledShift === "duplicate") {
-        return res.status(400).json({ message: "Student already signed up for this shift" });
+      // Checks the open slots and the admin's signup windows
+      const result = await storage.signUpForShift(req.params.shiftId, studentId);
+      if ("problem" in result) {
+        return res.status(400).json({ message: result.problem });
       }
-      if (scheduledShift === "full") {
-        return res.status(400).json({ message: "This shift is full" });
-      }
+      const scheduledShift = result.signup;
       
       // Create PCR completion record for clinical and field shifts
       const shiftDetails = await storage.getShift(req.params.shiftId);
@@ -2333,54 +2278,47 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       }
       
       console.log("Signup successful:", { shiftId: req.params.shiftId, studentId, scheduledShiftId: scheduledShift.id });
-      res.json({ message: "Successfully signed up for shift", scheduledShiftId: scheduledShift.id });
+      res.json({ message: "Successfully signed up for shift", scheduledShiftId: scheduledShift.id, needsApproval: scheduledShift.status === "pending" });
     } catch (error) {
       console.error("Signup error:", error);
       res.status(500).json({ message: "Error signing up for shift", error });
     }
   });
 
-  // Drop student from shift
+  // A student dropping a shift they signed up for
   app.delete("/api/shifts/:shiftId/students/:studentId", async (req, res) => {
     try {
-      const { shiftId, studentId } = req.params;
-      
-      // Check if shift exists
-      const shift = await storage.getShift(shiftId);
-      if (!shift) {
-        return res.status(404).json({ message: "Shift not found" });
+      const problem = await storage.dropShift(req.params.shiftId, req.params.studentId);
+      if (problem) {
+        return res.status(403).json({ message: problem });
       }
-      
-      // Find and delete the scheduled shift entry
-      const scheduledShifts = await storage.getScheduledShiftsByShift(shiftId);
-      const scheduledShift = scheduledShifts.find(ss => ss.studentId === studentId);
-      
-      if (!scheduledShift) {
-        return res.status(404).json({ message: "Student not found in this shift" });
-      }
-      
-      const success = await storage.deleteScheduledShift(scheduledShift.id);
-      if (!success) {
-        return res.status(500).json({ message: "Failed to drop student from shift" });
-      }
-      
-      // Delete PCR completion record for clinical and field shifts
-      if (PATIENT_CARE_SHIFT_TYPES.includes(shift.shiftType)) {
-        try {
-          const pcrCompletions = await storage.getPcrCompletionsByShift(shiftId);
-          const studentPcrCompletion = pcrCompletions.find(pcr => pcr.studentId === studentId);
-          if (studentPcrCompletion) {
-            await storage.deletePcrCompletion(studentPcrCompletion.id);
-          }
-        } catch (error) {
-          console.warn(`Failed to delete PCR completion record for shift ${shiftId}:`, error);
-        }
-      }
-      
       res.json({ message: "Student successfully dropped from shift" });
     } catch (error) {
       console.error("Drop student error:", error);
       res.status(500).json({ message: "Error dropping student from shift", error });
+    }
+  });
+
+  // Signups made through a window that requires approval
+  app.post("/api/admin/scheduled-shifts/:id/approve", async (req, res) => {
+    try {
+      if (!(await storage.approveSignup(req.params.id))) {
+        return res.status(409).json({ message: "This signup is no longer waiting for approval" });
+      }
+      res.json({ message: "Signup approved" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to approve the signup" });
+    }
+  });
+
+  app.post("/api/admin/scheduled-shifts/:id/decline", async (req, res) => {
+    try {
+      if (!(await storage.declineSignup(req.params.id))) {
+        return res.status(409).json({ message: "This signup is no longer waiting for approval" });
+      }
+      res.json({ message: "Signup declined" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to decline the signup" });
     }
   });
 
@@ -2562,8 +2500,9 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
           .filter(e => e.status === "active")
           .map(e => ({ id: e.studentId, name: nameOf(e.studentId) }))
           .sort((a, b) => a.name.localeCompare(b.name)),
-        evaluations: evaluations.map(e => ({
-          ...e, studentName: nameOf(e.studentId), instructorName: nameOf(e.instructorId),
+        // A student opening the lab only sees their own
+        evaluations: evaluations.filter(e => !req.query.studentId || e.studentId === req.query.studentId).map(e => ({
+          ...e, studentName: nameOf(e.studentId), instructorName: e.instructorId ? nameOf(e.instructorId) : null,
         })),
       });
     } catch (error) {
@@ -2573,60 +2512,81 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   });
 
   const labEvaluationSchema = z.object({
-    instructorId: z.string(),
     studentId: z.string().min(1, "Choose a student"),
     type: z.enum(["skill", "simulation"]),
     name: z.string().min(1, "Choose what is being evaluated"),
     result: z.enum(["successful", "unsuccessful"]),
     // Simulation criteria are scored as on the state form; the rest are only checked off
-    steps: z.array(z.object({ stepId: z.string(), completed: z.boolean(), score: z.enum(["0", "1", "NA"]).optional() })),
+    steps: z.array(z.object({ stepId: z.string(), completed: z.boolean(), score: z.enum(["0", "1"]).optional() })),
     groupSkills: z.record(z.array(z.string())),
     notes: z.string().trim(),
   });
 
+  const teaches = async (sessionId: string, instructorId: string) =>
+    (await storage.getLabSessionInstructors()).some(i => i.labSessionId === sessionId && i.id === instructorId);
+
+  /** The progress an evaluation earns, or what is wrong with it */
+  const getLabCredits = async (
+    cohort: Cohort,
+    { studentId, type, name, result, groupSkills }: Omit<z.infer<typeof labEvaluationSchema>, "steps" | "notes">,
+  ): Promise<LabCredit[] | { problem: string }> => {
+    const enrolled = (await storage.getCurrentEnrollmentsByCohort(cohort.id)).filter(e => e.status === "active");
+    if (![studentId, ...Object.keys(groupSkills)].every(id => enrolled.some(e => e.studentId === id))) {
+      return { problem: "That student is not in this lab's cohort" };
+    }
+    const requirements = getLabRequirements(getStateForm(cohort));
+    const choices: LabRequirement[] = requirements[type];
+    const requirement = choices.flatMap(item => item.types ?? [item]).find(item => item.name === name);
+    if (!requirement) {
+      return { problem: "That is not a lab requirement for this cohort" };
+    }
+    const credits: LabCredit[] = [];
+    if (result === "successful") {
+      credits.push(...requirement.progressKeys.map(progressKey => ({ studentId, type, progressKey })));
+    }
+    // The result is the evaluated student's; group members are credited for what they performed either way
+    for (const [memberId, skills] of type === "simulation" ? Object.entries(groupSkills) : []) {
+      for (const skillName of skills) {
+        const skill = requirements.groupSkills.find(item => item.name === skillName);
+        if (!skill) {
+          return { problem: `"${skillName}" is not a group skill for this cohort` };
+        }
+        credits.push(...skill.progressKeys.map(progressKey => ({ studentId: memberId, type: "skill" as const, progressKey })));
+      }
+    }
+    return credits;
+  };
+
+  // Saved by an instructor teaching the lab, or by a student when the Lab Assessment policy lets them.
+  // A student's entry earns nothing until an instructor approves it.
   app.post("/api/lab-sessions/:id/evaluations", async (req, res) => {
     try {
-      const parsed = labEvaluationSchema.safeParse(req.body);
+      const parsed = labEvaluationSchema.extend({ instructorId: z.string().optional() }).safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.issues[0].message });
       }
-      const { instructorId, studentId, type, name, result, steps, groupSkills, notes } = parsed.data;
+      const { instructorId, steps, notes, ...entry } = parsed.data;
+      const { studentId, type, name, result, groupSkills } = entry;
       const session = await storage.getLabSession(req.params.id);
       const cohort = session?.cohortId ? await storage.getCohort(session.cohortId) : undefined;
       if (!session || !cohort) {
         return res.status(404).json({ message: "Lab session not found" });
       }
-      const instructors = await storage.getLabSessionInstructors();
-      if (!instructors.some(i => i.labSessionId === session.id && i.id === instructorId)) {
+      const enteredBy = instructorId ? "instructor" : "student";
+      if (!canEnterLabAssessments(await storage.getLabAssessmentSettings(), enteredBy)) {
+        return res.status(403).json({ message: `Your program doesn't have ${enteredBy}s enter lab assessments` });
+      }
+      if (instructorId && !(await teaches(session.id, instructorId))) {
         return res.status(403).json({ message: "Sign up to teach this lab before evaluating students" });
       }
-      const enrolled = (await storage.getCurrentEnrollmentsByCohort(cohort.id)).filter(e => e.status === "active");
-      if (![studentId, ...Object.keys(groupSkills)].every(id => enrolled.some(e => e.studentId === id))) {
-        return res.status(400).json({ message: "That student is not in this lab's cohort" });
-      }
-      const requirements = getLabRequirements(getStateForm(cohort));
-      const choices: LabRequirement[] = requirements[type];
-      const requirement = choices.flatMap(item => item.types ?? [item]).find(item => item.name === name);
-      if (!requirement) {
-        return res.status(400).json({ message: "That is not a lab requirement for this cohort" });
-      }
-      const credits: LabCredit[] = [];
-      if (result === "successful") {
-        credits.push(...requirement.progressKeys.map(progressKey => ({ studentId, type, progressKey })));
-      }
-      // The result is the evaluated student's; group members are credited for what they performed either way
-      for (const [memberId, skills] of type === "simulation" ? Object.entries(groupSkills) : []) {
-        for (const skillName of skills) {
-          const skill = requirements.groupSkills.find(item => item.name === skillName);
-          if (!skill) {
-            return res.status(400).json({ message: `"${skillName}" is not a group skill for this cohort` });
-          }
-          credits.push(...skill.progressKeys.map(progressKey => ({ studentId: memberId, type: "skill" as const, progressKey })));
-        }
+      const credits = await getLabCredits(cohort, entry);
+      if ("problem" in credits) {
+        return res.status(400).json({ message: credits.problem });
       }
       const evaluation = await storage.createLabEvaluation({
         studentId,
-        instructorId,
+        instructorId: instructorId ?? null,
+        reviewStatus: instructorId ? "approved" : "pending",
         cohortId: cohort.id,
         labSessionId: session.id,
         certificationLevel: cohort.type,
@@ -2637,11 +2597,80 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         stepCompletions: steps,
         studentSkillAssignments: type === "simulation" ? groupSkills : null,
         notes: notes || null,
-      }, credits);
+      }, instructorId ? credits : []);
       res.status(201).json(evaluation);
     } catch (error) {
       console.error("Lab evaluation save error:", error);
       res.status(500).json({ message: "Failed to save the evaluation" });
+    }
+  });
+
+  // An instructor approving or declining what a student entered
+  app.post("/api/lab-sessions/:id/evaluations/:evaluationId/review", async (req, res) => {
+    try {
+      const parsed = z.object({ instructorId: z.string(), approved: z.boolean() }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "The review is missing information" });
+      }
+      const { instructorId, approved } = parsed.data;
+      if (!(await teaches(req.params.id, instructorId))) {
+        return res.status(403).json({ message: "Only instructors signed up for this lab can review its assessments" });
+      }
+      const evaluation = (await storage.getLabEvaluations(req.params.id)).find(e => e.id === req.params.evaluationId);
+      const cohort = evaluation && await storage.getCohort(evaluation.cohortId);
+      if (!evaluation || !cohort) {
+        return res.status(404).json({ message: "Assessment not found" });
+      }
+      const credits = approved ? await getLabCredits(cohort, {
+        studentId: evaluation.studentId,
+        type: evaluation.completionType as "skill" | "simulation",
+        name: evaluation.subcategory,
+        result: evaluation.competencyLevel as "successful" | "unsuccessful",
+        groupSkills: (evaluation.studentSkillAssignments ?? {}) as Record<string, string[]>,
+      }) : null;
+      if (credits && "problem" in credits) {
+        return res.status(400).json({ message: credits.problem });
+      }
+      const reviewed = await storage.reviewLabEvaluation(evaluation.id, instructorId, credits);
+      if (!reviewed) {
+        return res.status(409).json({ message: "This assessment has already been reviewed" });
+      }
+      res.json(reviewed);
+    } catch (error) {
+      console.error("Lab evaluation review error:", error);
+      res.status(500).json({ message: "Failed to review the assessment" });
+    }
+  });
+
+  // A student's lab assessments, and their cohort's labs so far
+  app.get("/api/students/:studentId/lab-assessments", async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      if (!(await storage.getLabAssessmentSettings()).enabled) {
+        return res.json({ labs: [], assessments: [] });
+      }
+      const cohortId = (await storage.getCurrentEnrollment(studentId))?.cohortId;
+      const [sessions, evaluations, allUsers] = await Promise.all([
+        storage.getAllLabSessions(), storage.getLabEvaluationsByStudent(studentId), storage.getAllUsers(),
+      ]);
+      res.json({
+        labs: sessions
+          .filter(s => cohortId && s.cohortId === cohortId
+            && shiftStart({ date: labSessionDay(s), startTime: s.startTime, endTime: s.endTime }) <= new Date())
+          .map(s => ({ id: s.id, title: s.title, date: labSessionDay(s), startTime: s.startTime, endTime: s.endTime }))
+          .sort((a, b) => b.date.localeCompare(a.date)),
+        assessments: evaluations.map(e => ({
+          id: e.id,
+          name: e.subcategory,
+          result: e.competencyLevel,
+          reviewStatus: e.reviewStatus,
+          notes: e.notes,
+          completedAt: e.completedAt,
+          instructorName: allUsers.find(u => u.id === e.instructorId)?.name ?? null,
+        })),
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch lab assessments" });
     }
   });
 
@@ -2859,100 +2888,87 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // Signup Windows API endpoints
   app.get("/api/signup-windows", async (req, res) => {
     try {
-      // For now, return mock data since we haven't implemented the storage interface yet
-      const mockWindows = [
-        {
-          id: "window-1",
-          name: "Fall 2024 Clinical Signup",
-          description: "Primary signup window for fall clinical rotations",
-          cohortIds: ["cohort-1", "cohort-2"],
-          cohortNames: ["Paramedic 2024-P1", "EMT 2024-E2"],
-          windowStart: new Date("2024-08-15T09:00:00"),
-          windowEnd: new Date("2024-08-22T17:00:00"),
-          shiftsAvailableFrom: new Date("2024-09-01"),
-          shiftsAvailableTo: new Date("2024-12-15"),
-          maxSignupsPerStudent: 3,
-          allowModifications: true,
-          requireApproval: false,
-          isActive: true,
-          totalSignups: 47,
-          restrictions: "Students must have completed Basic Life Support certification",
-          createdAt: new Date("2024-08-01T10:00:00"),
-          updatedAt: new Date("2024-08-01T10:00:00"),
-        },
-        {
-          id: "window-2", 
-          name: "Emergency Makeup Window",
-          description: "For students who missed the main signup period",
-          cohortIds: ["cohort-1"],
-          cohortNames: ["Paramedic 2024-P1"],
-          windowStart: new Date("2024-08-23T09:00:00"),
-          windowEnd: new Date("2024-08-25T17:00:00"),
-          shiftsAvailableFrom: new Date("2024-09-01"),
-          shiftsAvailableTo: new Date("2024-10-31"),
-          maxSignupsPerStudent: 2,
-          allowModifications: false,
-          requireApproval: true,
-          isActive: true,
-          totalSignups: 8,
-          restrictions: "Requires instructor approval and valid reason for missing main window",
-          createdAt: new Date("2024-08-20T10:00:00"),
-          updatedAt: new Date("2024-08-20T10:00:00"),
-        }
-      ];
-      res.json(mockWindows);
+      const [windows, allCohorts] = await Promise.all([storage.getSignupWindows(), storage.getAllCohorts()]);
+      res.json(windows.map(window => ({
+        ...window,
+        cohortNames: window.cohortIds.map(id => allCohorts.find(cohort => cohort.id === id)?.name ?? "Deleted cohort"),
+      })));
     } catch (error) {
       res.status(500).json({ message: "Error fetching signup windows", error });
     }
   });
 
+  // The windows for a student's cohort, with how many signups they have made through each
+  app.get("/api/students/:studentId/signup-windows", async (req, res) => {
+    try {
+      const cohortId = (await storage.getCurrentEnrollment(req.params.studentId))?.cohortId;
+      const [windows, signups] = await Promise.all([
+        storage.getSignupWindows(),
+        storage.getScheduledShiftsByStudent(req.params.studentId),
+      ]);
+      res.json({
+        cohortId,
+        windows: windows
+          .filter(window => cohortId && window.cohortIds.includes(cohortId))
+          .map(({ signupCount, ...window }) => ({
+            ...window,
+            mySignups: signups.filter(s => s.signupWindowId === window.id && s.status !== "cancelled").length,
+          })),
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Error fetching signup windows", error });
+    }
+  });
+
+  const plainDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date");
+  const signupWindowSchema = z.object({
+    name: z.string().trim().min(1, "Window name is required"),
+    description: z.string().trim().nullish().transform(value => value || null),
+    cohortIds: z.array(z.string()).min(1, "Choose at least one cohort"),
+    windowStart: z.coerce.date(),
+    windowEnd: z.coerce.date(),
+    shiftsAvailableFrom: plainDay,
+    shiftsAvailableTo: plainDay,
+    maxSignupsPerStudent: z.number().int().min(1),
+    allowModifications: z.boolean(),
+    requireApproval: z.boolean(),
+    isActive: z.boolean(),
+  })
+    .refine(w => w.windowEnd > w.windowStart, "The signup window must end after it starts")
+    .refine(w => w.shiftsAvailableTo >= w.shiftsAvailableFrom, "The last shift date must be on or after the first");
+
   app.post("/api/signup-windows", async (req, res) => {
     try {
-      const validatedData = insertSignupWindowSchema.parse(req.body);
-      // For now, return the data with a generated ID since we haven't implemented storage
-      const newWindow = {
-        id: randomUUID(),
-        ...validatedData,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-      res.status(201).json(newWindow);
+      const parsed = signupWindowSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
+      res.status(201).json(await storage.createSignupWindow(parsed.data));
     } catch (error) {
-      res.status(400).json({ message: "Invalid signup window data", error });
+      console.error("Signup window save error:", error);
+      res.status(500).json({ message: "Failed to save the signup window" });
     }
   });
 
   app.put("/api/signup-windows/:id", async (req, res) => {
     try {
-      const validatedData = insertSignupWindowSchema.parse(req.body);
-      // For now, return the updated data since we haven't implemented storage
-      const updatedWindow = {
-        id: req.params.id,
-        ...validatedData,
-        updatedAt: new Date(),
-      };
-      res.json(updatedWindow);
+      const parsed = signupWindowSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
+      const window = await storage.updateSignupWindow(req.params.id, parsed.data);
+      if (!window) return res.status(404).json({ message: "Signup window not found" });
+      res.json(window);
     } catch (error) {
-      res.status(400).json({ message: "Invalid signup window data", error });
-    }
-  });
-
-  app.patch("/api/signup-windows/:id/toggle", async (req, res) => {
-    try {
-      const { isActive } = req.body;
-      // For now, return success since we haven't implemented storage
-      res.json({ id: req.params.id, isActive, updatedAt: new Date() });
-    } catch (error) {
-      res.status(400).json({ message: "Error updating window status", error });
+      console.error("Signup window save error:", error);
+      res.status(500).json({ message: "Failed to save the signup window" });
     }
   });
 
   app.delete("/api/signup-windows/:id", async (req, res) => {
     try {
-      // For now, return success since we haven't implemented storage
+      if (!(await storage.deleteSignupWindow(req.params.id))) {
+        return res.status(404).json({ message: "Signup window not found" });
+      }
       res.json({ message: "Signup window deleted successfully" });
     } catch (error) {
-      res.status(400).json({ message: "Error deleting signup window", error });
+      res.status(500).json({ message: "Error deleting signup window", error });
     }
   });
 

@@ -1,6 +1,8 @@
-import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
+import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type SignupWindow, type InsertSignupWindow, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, signupWindows, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
 import { PATIENT_CARE_SHIFT_TYPES, preceptorEvaluationLinks } from "@shared/schema";
 import type { EvaluationRequest, PreceptorEvaluationFormData, SubmittedVia, UnevaluatedShift } from "@shared/preceptorEvaluation";
+import { DEFAULT_LAB_POLICY, DEFAULT_PCR_POLICY, documentationDeadline, dropProblem, findSignupWindow, type LabPolicy, type PcrPolicy } from "@shared/shiftPolicies";
+import { shiftEnd } from "@shared/shiftTimes";
 import { isolatedSkillCredits, pcrCredits, type ShiftCredit } from "./services/shiftCredits";
 import { randomBytes, randomUUID } from "crypto";
 import { db } from "./db";
@@ -23,6 +25,7 @@ export interface ShiftSignup extends ShiftAssignment {
   shiftId: string;
   studentId: string;
   name: string;
+  needsApproval: boolean;
 }
 
 /** One lab skill or simulation to add to a student's progress */
@@ -112,11 +115,17 @@ export interface IStorage {
   getScheduledShiftsByStudent(studentId: string): Promise<ScheduledShift[]>;
   getScheduledShiftsByShift(shiftId: string): Promise<ScheduledShift[]>;
   getShiftSignups(): Promise<ShiftSignup[]>;
-  signUpForShift(shiftId: string, studentId: string): Promise<ScheduledShift | "full" | "duplicate">;
+  signUpForShift(shiftId: string, studentId: string): Promise<{ signup: ScheduledShift } | { problem: string }>;
+  approveSignup(scheduledShiftId: string): Promise<boolean>;
+  declineSignup(scheduledShiftId: string): Promise<boolean>;
+  dropShift(shiftId: string, studentId: string): Promise<string | null>;
   assignShiftStudents(shiftId: string, assignments: ShiftAssignment[]): Promise<boolean>;
   createScheduledShift(scheduledShift: InsertScheduledShift): Promise<ScheduledShift>;
   updateScheduledShift(id: string, scheduledShift: Partial<ScheduledShift>): Promise<ScheduledShift | undefined>;
-  reopenScheduledShiftsForShift(shiftId: string): Promise<ScheduledShift[]>;
+  getSignupWindows(): Promise<(SignupWindow & { signupCount: number })[]>;
+  createSignupWindow(window: InsertSignupWindow): Promise<SignupWindow>;
+  updateSignupWindow(id: string, window: InsertSignupWindow): Promise<SignupWindow | undefined>;
+  deleteSignupWindow(id: string): Promise<boolean>;
   
   // Skill Steps
   getSkillSteps(skillName: string, certificationLevel: string, category: string): Promise<SkillSteps[]>;
@@ -132,6 +141,8 @@ export interface IStorage {
   deleteStudentLabCompletion(id: string): Promise<boolean>;
   getLabEvaluations(labSessionId: string): Promise<StudentLabCompletion[]>;
   createLabEvaluation(evaluation: InsertStudentLabCompletion, credits: LabCredit[]): Promise<StudentLabCompletion>;
+  getLabEvaluationsByStudent(studentId: string): Promise<StudentLabCompletion[]>;
+  reviewLabEvaluation(id: string, instructorId: string, credits: LabCredit[] | null): Promise<StudentLabCompletion | undefined>;
   deleteLabEvaluation(evaluation: StudentLabCompletion): Promise<void>;
 
   // Student Progress Tracking
@@ -189,7 +200,7 @@ export interface IStorage {
   createSiteEvaluation(evaluation: InsertSiteEvaluation): Promise<SiteEvaluation>;
 
   // PCR Settings
-  getPcrSettings(): Promise<PcrSettings | undefined>;
+  getPcrSettings(): Promise<PcrPolicy>;
   updatePcrSettings(settings: InsertPcrSettings): Promise<PcrSettings>;
   
   // PCR Completion Tracking
@@ -216,7 +227,7 @@ export interface IStorage {
   updateIsolatedSkillsSettings(settings: InsertIsolatedSkillsSettings): Promise<IsolatedSkillsSettings>;
 
   // Lab Assessment Settings
-  getLabAssessmentSettings(): Promise<LabAssessmentSettings | undefined>;
+  getLabAssessmentSettings(): Promise<LabPolicy>;
   updateLabAssessmentSettings(settings: InsertLabAssessmentSettings): Promise<LabAssessmentSettings>;
 
   // Leadership Call Evaluations
@@ -853,22 +864,101 @@ export class DatabaseStorage implements IStorage {
       .filter(row => row.status !== "cancelled")
       .map(({ status, firstName, lastName, name, username, ...signup }) => ({
         ...signup,
+        needsApproval: status === "pending",
         name: [firstName, lastName].filter(Boolean).join(" ") || name || username,
       }));
   }
 
-  // Locks the shift while checking, so two students cannot both take the last slot
-  async signUpForShift(shiftId: string, studentId: string): Promise<ScheduledShift | "full" | "duplicate"> {
+  async signUpForShift(shiftId: string, studentId: string): Promise<{ signup: ScheduledShift } | { problem: string }> {
+    const cohortId = (await this.getCurrentEnrollment(studentId))?.cohortId;
+    const windows = await db.select().from(signupWindows).orderBy(signupWindows.windowEnd);
     return await db.transaction(async (tx) => {
+      // Locked while checking, so two students can't both take the last slot and one can't slip past their limit
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, studentId)).for("update");
       const [shift] = await tx.select().from(shifts).where(eq(shifts.id, shiftId)).for("update");
       const signups = (await tx.select().from(scheduledShifts).where(eq(scheduledShifts.shiftId, shiftId)))
         .filter(signup => signup.status !== "cancelled");
-      if (signups.some(signup => signup.studentId === studentId)) return "duplicate";
+      if (signups.some(signup => signup.studentId === studentId)) return { problem: "Student already signed up for this shift" };
       const slots = (shift.shiftType === "lab" ? shift.maxStudents : shift.studentSlots) ?? 1;
-      if (signups.length >= slots) return "full";
-      const [signup] = await tx.insert(scheduledShifts).values({ shiftId, studentId, status: "scheduled" }).returning();
-      return signup;
+      if (signups.length >= slots) return { problem: "This shift is full" };
+
+      const mine = (await tx.select().from(scheduledShifts).where(eq(scheduledShifts.studentId, studentId)))
+        .filter(signup => signup.status !== "cancelled");
+      const found = findSignupWindow(windows, cohortId, shift.date, id => mine.filter(signup => signup.signupWindowId === id).length);
+      if ("problem" in found) return found;
+      const [signup] = await tx.insert(scheduledShifts).values({
+        shiftId,
+        studentId,
+        signupWindowId: found.window?.id,
+        status: found.window?.requireApproval ? "pending" : "scheduled",
+      }).returning();
+      return { signup };
     });
+  }
+
+  async approveSignup(scheduledShiftId: string): Promise<boolean> {
+    const approved = await db.update(scheduledShifts)
+      .set({ status: "scheduled", updatedAt: new Date() })
+      .where(and(eq(scheduledShifts.id, scheduledShiftId), eq(scheduledShifts.status, "pending")))
+      .returning({ id: scheduledShifts.id });
+    return approved.length > 0;
+  }
+
+  async declineSignup(scheduledShiftId: string): Promise<boolean> {
+    return await db.transaction(async (tx) => {
+      const [signup] = await tx.delete(scheduledShifts)
+        .where(and(eq(scheduledShifts.id, scheduledShiftId), eq(scheduledShifts.status, "pending")))
+        .returning();
+      if (signup) await this.removePcrTracking(tx, signup);
+      return !!signup;
+    });
+  }
+
+  // Returns why the student can't drop the shift, or null once they are off it
+  async dropShift(shiftId: string, studentId: string): Promise<string | null> {
+    return await db.transaction(async (tx) => {
+      const [signup] = await tx.select().from(scheduledShifts)
+        .where(and(eq(scheduledShifts.shiftId, shiftId), eq(scheduledShifts.studentId, studentId)))
+        .for("update");
+      if (!signup) return "You aren't signed up for this shift";
+      const [shift] = await tx.select().from(shifts).where(eq(shifts.id, shiftId));
+      const [window] = signup.signupWindowId
+        ? await tx.select().from(signupWindows).where(eq(signupWindows.id, signup.signupWindowId))
+        : [];
+      const problem = dropProblem(shift, signup, window);
+      if (problem) return problem;
+      await tx.delete(scheduledShifts).where(eq(scheduledShifts.id, signup.id));
+      await this.removePcrTracking(tx, signup);
+      return null;
+    });
+  }
+
+  private async removePcrTracking(tx: Pick<typeof db, "delete">, signup: ScheduledShift) {
+    await tx.delete(pcrCompletions)
+      .where(and(eq(pcrCompletions.shiftId, signup.shiftId), eq(pcrCompletions.studentId, signup.studentId)));
+  }
+
+  // Signup windows
+  async getSignupWindows(): Promise<(SignupWindow & { signupCount: number })[]> {
+    const [windows, signups] = await Promise.all([
+      db.select().from(signupWindows).orderBy(desc(signupWindows.windowStart)),
+      db.select({ windowId: scheduledShifts.signupWindowId }).from(scheduledShifts).where(notInArray(scheduledShifts.status, ["cancelled"])),
+    ]);
+    return windows.map(window => ({ ...window, signupCount: signups.filter(s => s.windowId === window.id).length }));
+  }
+
+  async createSignupWindow(insertWindow: InsertSignupWindow): Promise<SignupWindow> {
+    const [window] = await db.insert(signupWindows).values(insertWindow).returning();
+    return window;
+  }
+
+  async updateSignupWindow(id: string, changes: InsertSignupWindow): Promise<SignupWindow | undefined> {
+    const [window] = await db.update(signupWindows).set({ ...changes, updatedAt: new Date() }).where(eq(signupWindows.id, id)).returning();
+    return window;
+  }
+
+  async deleteSignupWindow(id: string): Promise<boolean> {
+    return (await db.delete(signupWindows).where(eq(signupWindows.id, id)).returning({ id: signupWindows.id })).length > 0;
   }
 
   // Saves every student's unit, times and preceptor together. Returns false if any of them is not on this shift.
@@ -913,19 +1003,6 @@ export class DatabaseStorage implements IStorage {
     return scheduledShift || undefined;
   }
 
-  async reopenScheduledShiftsForShift(shiftId: string): Promise<ScheduledShift[]> {
-    const updatedShifts = await db
-      .update(scheduledShifts)
-      .set({ 
-        shiftEvaluation: "in-progress",
-        updatedAt: new Date()
-      })
-      .where(eq(scheduledShifts.shiftId, shiftId))
-      .returning();
-    
-    return updatedShifts;
-  }
-
   // Student Lab Completions
   async getAllStudentLabCompletions(): Promise<StudentLabCompletion[]> {
     return await db.select().from(studentLabCompletions);
@@ -955,29 +1032,57 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(studentLabCompletions.completedAt));
   }
 
+  async getLabEvaluationsByStudent(studentId: string): Promise<StudentLabCompletion[]> {
+    return await db.select().from(studentLabCompletions)
+      .where(eq(studentLabCompletions.studentId, studentId))
+      .orderBy(desc(studentLabCompletions.completedAt));
+  }
+
   // Credits are the progress this evaluation earns, for the student and for group members in a simulation
   async createLabEvaluation(evaluation: InsertStudentLabCompletion, credits: LabCredit[]): Promise<StudentLabCompletion> {
     const created = await db.transaction(async (tx) => {
       const [row] = await tx.insert(studentLabCompletions).values(evaluation).returning();
-      if (credits.length > 0) {
-        await tx.insert(studentCompletions).values(credits.map(credit => ({
-          studentId: credit.studentId,
-          cohortId: row.cohortId,
-          requirementType: credit.type === "simulation" ? "simulation" : "lab",
-          category: credit.type === "simulation" ? "labSimulations" : "labIsolatedSkills",
-          subcategory: credit.progressKey,
-          quantity: 1,
-          labSessionId: row.labSessionId,
-          labEvaluationId: row.id,
-          instructorId: row.instructorId,
-        })));
-      }
+      await this.addLabCredits(tx, row, credits);
       return row;
     });
-    for (const studentId of Array.from(new Set(credits.map(credit => credit.studentId)))) {
-      await this.updateStudentProgressSummary(studentId, created.cohortId);
-    }
+    await this.refreshLabProgress(credits, created.cohortId);
     return created;
+  }
+
+  private async addLabCredits(tx: Pick<typeof db, "insert">, evaluation: StudentLabCompletion, credits: LabCredit[]) {
+    if (credits.length === 0) return;
+    await tx.insert(studentCompletions).values(credits.map(credit => ({
+      studentId: credit.studentId,
+      cohortId: evaluation.cohortId,
+      requirementType: credit.type === "simulation" ? "simulation" : "lab",
+      category: credit.type === "simulation" ? "labSimulations" : "labIsolatedSkills",
+      subcategory: credit.progressKey,
+      quantity: 1,
+      labSessionId: evaluation.labSessionId,
+      labEvaluationId: evaluation.id,
+      instructorId: evaluation.instructorId,
+    })));
+  }
+
+  private async refreshLabProgress(credits: { studentId: string }[], cohortId: string) {
+    for (const studentId of Array.from(new Set(credits.map(credit => credit.studentId)))) {
+      await this.updateStudentProgressSummary(studentId, cohortId);
+    }
+  }
+
+  // Approves what a student entered, giving the credits it earned, or declines it when credits is null.
+  // Only a pending entry can be reviewed, so two instructors can't both credit it.
+  async reviewLabEvaluation(id: string, instructorId: string, credits: LabCredit[] | null): Promise<StudentLabCompletion | undefined> {
+    const reviewed = await db.transaction(async (tx) => {
+      const [row] = await tx.update(studentLabCompletions)
+        .set({ reviewStatus: credits ? "approved" : "declined", instructorId, updatedAt: new Date() })
+        .where(and(eq(studentLabCompletions.id, id), eq(studentLabCompletions.reviewStatus, "pending")))
+        .returning();
+      if (row && credits) await this.addLabCredits(tx, row, credits);
+      return row;
+    });
+    if (reviewed && credits) await this.refreshLabProgress(credits, reviewed.cohortId);
+    return reviewed;
   }
 
   async deleteLabEvaluation(evaluation: StudentLabCompletion): Promise<void> {
@@ -988,9 +1093,7 @@ export class DatabaseStorage implements IStorage {
       await tx.delete(studentLabCompletions).where(eq(studentLabCompletions.id, evaluation.id));
       return removed;
     });
-    for (const studentId of Array.from(new Set(credits.map(credit => credit.studentId)))) {
-      await this.updateStudentProgressSummary(studentId, evaluation.cohortId);
-    }
+    await this.refreshLabProgress(credits, evaluation.cohortId);
   }
 
   async deleteStudentLabCompletion(id: string): Promise<boolean> {
@@ -1273,7 +1376,7 @@ export class DatabaseStorage implements IStorage {
       .where(and(
         isNull(preceptorEvaluations.id),
         inArray(shifts.shiftType, PATIENT_CARE_SHIFT_TYPES),
-        notInArray(scheduledShifts.status, ["absent", "cancelled"]),
+        notInArray(scheduledShifts.status, ["pending", "absent", "cancelled"]),
         lte(shifts.date, throughDate),
       ))
       .orderBy(desc(shifts.date));
@@ -1383,14 +1486,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   // PCR Settings
-  async getPcrSettings(): Promise<PcrSettings | undefined> {
+  async getPcrSettings(): Promise<PcrPolicy> {
     const [settings] = await db.select().from(pcrSettings).limit(1);
-    return settings || undefined;
+    return settings ?? DEFAULT_PCR_POLICY;
   }
 
   async updatePcrSettings(insertSettings: InsertPcrSettings): Promise<PcrSettings> {
     // Check if settings exist
-    const existing = await this.getPcrSettings();
+    const [existing] = await db.select().from(pcrSettings).limit(1);
     
     if (existing) {
       // Update existing settings
@@ -1429,43 +1532,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async calculatePcrDeadline(shiftId: string, assigned?: AssignedTimes): Promise<Date> {
-    // Get the shift and global policy
-    const [shift] = await db.select().from(shifts).where(eq(shifts.id, shiftId));
-    const [policy] = await db.select().from(pcrSettings).limit(1);
-    
+    const shift = await this.getShift(shiftId);
     if (!shift) {
       throw new Error('Shift not found');
     }
-
-    // Parse shift end time and add global time limit
-    const startTime = assigned?.startTime ?? shift.startTime;
-    const endTime = assigned?.endTime ?? shift.endTime;
-    const [year, month, day] = String(shift.date).slice(0, 10).split('-').map(Number);
-    const [hours, minutes] = endTime.split(':').map(Number);
-    // Overnight shifts end the next day
-    const shiftEndTime = new Date(year, month - 1, endTime <= startTime ? day + 1 : day, hours, minutes);
-
-    // Add time limit based on global policy
-    const timeLimit = policy?.timeLimit || '48';
-    let deadline: Date;
-    switch (timeLimit) {
-      case '24':
-        deadline = new Date(shiftEndTime.getTime() + 24 * 60 * 60 * 1000);
-        break;
-      case '48':
-        deadline = new Date(shiftEndTime.getTime() + 48 * 60 * 60 * 1000);
-        break;
-      case '72':
-        deadline = new Date(shiftEndTime.getTime() + 72 * 60 * 60 * 1000);
-        break;
-      case 'no_limit':
-        deadline = new Date(shiftEndTime.getTime() + 365 * 24 * 60 * 60 * 1000); // 1 year as "no limit"
-        break;
-      default:
-        deadline = new Date(shiftEndTime.getTime() + 48 * 60 * 60 * 1000); // Default to 48 hours
-    }
-
-    return deadline;
+    const times = {
+      date: shift.date,
+      startTime: assigned?.startTime ?? shift.startTime,
+      endTime: assigned?.endTime ?? shift.endTime,
+    };
+    // The record needs a date even when the program has no limit, so use one a year out
+    return documentationDeadline(await this.getPcrSettings(), times)
+      ?? new Date(shiftEnd(times).getTime() + 365 * 24 * 60 * 60 * 1000);
   }
 
   async updateShiftPcrStatus(shiftId: string, status: string): Promise<void> {
@@ -1682,14 +1760,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Lab Assessment Settings
-  async getLabAssessmentSettings(): Promise<LabAssessmentSettings | undefined> {
+  async getLabAssessmentSettings(): Promise<LabPolicy> {
     const [settings] = await db.select().from(labAssessmentSettings).limit(1);
-    return settings || undefined;
+    return settings ?? DEFAULT_LAB_POLICY;
   }
 
   async updateLabAssessmentSettings(insertSettings: InsertLabAssessmentSettings): Promise<LabAssessmentSettings> {
     // Check if settings exist
-    const existing = await this.getLabAssessmentSettings();
+    const [existing] = await db.select().from(labAssessmentSettings).limit(1);
     
     if (existing) {
       // Update existing settings

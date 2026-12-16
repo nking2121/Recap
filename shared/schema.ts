@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, decimal, jsonb, boolean, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, decimal, jsonb, boolean, date, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -157,7 +157,7 @@ export const enrollmentHistory = pgTable("enrollment_history", {
 export const studentLabCompletions = pgTable("student_lab_completions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   studentId: varchar("student_id").notNull().references(() => users.id),
-  instructorId: varchar("instructor_id").notNull().references(() => users.id),
+  instructorId: varchar("instructor_id").references(() => users.id), // null until an instructor reviews what a student entered
   cohortId: varchar("cohort_id").notNull().references(() => cohorts.id),
   certificationLevel: text("certification_level").notNull(), // "emr", "emt", "aemt", "paramedic"
   category: text("category").notNull(), // "labIsolatedSkills", "labSimulations", "labOptionalSkills", etc.
@@ -169,6 +169,7 @@ export const studentLabCompletions = pgTable("student_lab_completions", {
   studentSkillAssignments: jsonb("student_skill_assignments"), // object mapping studentId -> array of skills they performed
   stepCompletions: jsonb("step_completions"), // array of {stepId: string, completed: boolean, notes?: string}
   labSessionId: varchar("lab_session_id").references((): AnyPgColumn => labSessions.id), // the lab it was done in
+  reviewStatus: text("review_status").notNull().default("approved"), // "pending" and "declined" are for student entries
   notes: text("notes"),
   completedAt: timestamp("completed_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
@@ -375,7 +376,7 @@ export const scheduledShifts = pgTable("scheduled_shifts", {
   shiftId: varchar("shift_id").notNull().references(() => shifts.id),
   studentId: varchar("student_id").notNull().references(() => users.id),
   cohortId: varchar("cohort_id").references(() => cohorts.id),
-  status: text("status").notNull().default("scheduled"), // "scheduled", "completed", "absent", "cancelled"
+  status: text("status").notNull().default("scheduled"), // "pending" (needs approval), "scheduled", "completed", "absent", "cancelled"
   attendanceStatus: text("attendance_status").default("pending"), // "pending", "present", "absent"
   shiftEvaluation: text("shift_evaluation"), // "complete", "incomplete", "in-progress"
   hours: decimal("hours", { precision: 4, scale: 2 }).default("0.00"),
@@ -389,6 +390,8 @@ export const scheduledShifts = pgTable("scheduled_shifts", {
   assignedPreceptorEmail: text("assigned_preceptor_email"),
   documentationLocked: boolean("documentation_locked").notNull().default(false),
   documentationLockedAt: timestamp("documentation_locked_at"),
+  documentationReopenedAt: timestamp("documentation_reopened_at"), // set when an admin reopens it after the time limit
+  signupWindowId: varchar("signup_window_id").references((): AnyPgColumn => signupWindows.id, { onDelete: "set null" }),
   documentationAudited: boolean("documentation_audited").notNull().default(false),
   documentationAuditedAt: timestamp("documentation_audited_at"),
   documentationAuditedBy: varchar("documentation_audited_by").references(() => users.id),
@@ -881,8 +884,8 @@ export const signupWindows = pgTable("signup_windows", {
   cohortIds: text("cohort_ids").array().notNull(), // Array of cohort IDs that can use this window
   windowStart: timestamp("window_start").notNull(), // When students can start signing up
   windowEnd: timestamp("window_end").notNull(), // When signup window closes
-  shiftsAvailableFrom: timestamp("shifts_available_from").notNull(), // Earliest shift date available
-  shiftsAvailableTo: timestamp("shifts_available_to").notNull(), // Latest shift date available
+  shiftsAvailableFrom: date("shifts_available_from").notNull(), // Earliest shift date available
+  shiftsAvailableTo: date("shifts_available_to").notNull(), // Latest shift date available
   maxSignupsPerStudent: integer("max_signups_per_student").notNull().default(3),
   allowModifications: boolean("allow_modifications").notNull().default(true), // Can students modify their signups
   requireApproval: boolean("require_approval").notNull().default(false), // Do signups need admin approval

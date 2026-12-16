@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import PCRForm from "@/components/forms/pcr-form";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function PCRFormPage() {
@@ -68,10 +68,10 @@ export default function PCRFormPage() {
       // Navigate back to the shift detail modal to show the submitted PCR
       setLocation(`/student-my-shifts?shiftId=${shiftId}&openModal=true`);
     },
-    onError: (error) => {
+    onError: (error: Error) => {
       toast({
-        title: "Error",
-        description: "Failed to save PCR. Please try again.",
+        title: "PCR Not Saved",
+        description: errorMessage(error),
         variant: "destructive",
       });
     },

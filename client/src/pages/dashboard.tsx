@@ -303,7 +303,7 @@ export default function Dashboard() {
               </Button>
             </Link>
             
-            <Link href="/lab-requirement-assessment">
+            <Link href="/lab-session-scheduling">
               <Button variant="outline" className="w-full justify-between h-auto p-3">
                 <div className="flex items-center space-x-3">
                   <ClipboardCheck className="w-5 h-5 text-purple-600" />

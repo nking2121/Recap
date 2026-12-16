@@ -16,7 +16,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
+import { Checkbox } from "@/components/ui/checkbox";
+import type { SignupWindow } from "@shared/schema";
+import { formatShiftDate } from "@/lib/shift-dates";
 import { 
   Clock, 
   Users, 
@@ -43,14 +46,31 @@ const signupWindowSchema = z.object({
   windowEnd: z.string().min(1, "End date/time is required"),
   shiftsAvailableFrom: z.string().min(1, "Shifts available from date is required"),
   shiftsAvailableTo: z.string().min(1, "Shifts available to date is required"),
-  maxSignupsPerStudent: z.number().min(1, "Must allow at least 1 signup per student"),
+  maxSignupsPerStudent: z.number({ invalid_type_error: "Enter a number" }).int().min(1, "Must allow at least 1 signup per student"),
   allowModifications: z.boolean(),
   requireApproval: z.boolean(),
   isActive: z.boolean(),
-  restrictions: z.string().optional(),
-});
+})
+  .refine(w => w.windowEnd > w.windowStart, { message: "Must be after the start", path: ["windowEnd"] })
+  .refine(w => w.shiftsAvailableTo >= w.shiftsAvailableFrom, { message: "Must be on or after the first date", path: ["shiftsAvailableTo"] });
+
+type SavedWindow = SignupWindow & { cohortNames: string[]; signupCount: number };
 
 type SignupWindowFormData = z.infer<typeof signupWindowSchema>;
+
+const BLANK_WINDOW: SignupWindowFormData = {
+  name: "",
+  description: "",
+  cohortIds: [],
+  windowStart: "",
+  windowEnd: "",
+  shiftsAvailableFrom: "",
+  shiftsAvailableTo: "",
+  maxSignupsPerStudent: 3,
+  allowModifications: true,
+  requireApproval: false,
+  isActive: true,
+};
 
 export default function FieldClinicalShiftSettings() {
   const { toast } = useToast();
@@ -62,20 +82,7 @@ export default function FieldClinicalShiftSettings() {
 
   const signupForm = useForm<SignupWindowFormData>({
     resolver: zodResolver(signupWindowSchema),
-    defaultValues: {
-      name: "",
-      description: "",
-      cohortIds: [],
-      windowStart: "",
-      windowEnd: "",
-      shiftsAvailableFrom: "",
-      shiftsAvailableTo: "",
-      maxSignupsPerStudent: 3,
-      allowModifications: true,
-      requireApproval: false,
-      isActive: true,
-      restrictions: "",
-    },
+    defaultValues: BLANK_WINDOW,
   });
 
   // Fetch PCR settings from API
@@ -97,12 +104,13 @@ export default function FieldClinicalShiftSettings() {
   });
 
   // Fetch signup windows
-  const { data: signupWindows = [], isLoading: signupWindowsLoading } = useQuery({
+  const { data: signupWindows = [], isLoading: signupWindowsLoading } = useQuery<SavedWindow[]>({
     queryKey: ["/api/signup-windows"],
+    refetchOnMount: "always",
   });
 
   // Fetch cohorts for selection
-  const { data: cohorts = [] } = useQuery({
+  const { data: cohorts = [] } = useQuery<{ id: string; name: string }[]>({
     queryKey: ["/api/cohorts"],
   });
 
@@ -211,7 +219,12 @@ export default function FieldClinicalShiftSettings() {
 
   // Create/Update signup window mutation
   const saveWindowMutation = useMutation({
-          mutationFn: async (data: SignupWindowFormData) => {
+          mutationFn: async (values: SignupWindowFormData) => {
+        const data = {
+          ...values,
+          windowStart: new Date(values.windowStart).toISOString(),
+          windowEnd: new Date(values.windowEnd).toISOString(),
+        };
         if (editingWindow) {
           return apiRequest("PUT", `/api/signup-windows/${editingWindow.id}`, data);
         } else {
@@ -227,13 +240,13 @@ export default function FieldClinicalShiftSettings() {
       });
       setIsCreateDialogOpen(false);
       setEditingWindow(null);
-      signupForm.reset();
+      signupForm.reset(BLANK_WINDOW);
       queryClient.invalidateQueries({ queryKey: ["/api/signup-windows"] });
     },
     onError: (error: any) => {
       toast({
         title: "Error",
-        description: error.message || "Failed to save signup window",
+        description: errorMessage(error) || "Failed to save signup window",
         variant: "destructive",
       });
     },
@@ -254,7 +267,7 @@ export default function FieldClinicalShiftSettings() {
     onError: (error: any) => {
       toast({
         title: "Error",
-        description: error.message || "Failed to delete signup window",
+        description: errorMessage(error) || "Failed to delete signup window",
         variant: "destructive",
       });
     },
@@ -307,7 +320,7 @@ export default function FieldClinicalShiftSettings() {
   // Signup window helper functions
   const openCreateDialog = () => {
     setEditingWindow(null);
-    signupForm.reset();
+    signupForm.reset(BLANK_WINDOW);
     setIsCreateDialogOpen(true);
   };
 
@@ -317,15 +330,14 @@ export default function FieldClinicalShiftSettings() {
       name: window.name,
       description: window.description || "",
       cohortIds: window.cohortIds,
-      windowStart: window.windowStart,
-      windowEnd: window.windowEnd,
+      windowStart: format(new Date(window.windowStart), "yyyy-MM-dd'T'HH:mm"),
+      windowEnd: format(new Date(window.windowEnd), "yyyy-MM-dd'T'HH:mm"),
       shiftsAvailableFrom: window.shiftsAvailableFrom,
       shiftsAvailableTo: window.shiftsAvailableTo,
       maxSignupsPerStudent: window.maxSignupsPerStudent,
       allowModifications: window.allowModifications,
       requireApproval: window.requireApproval,
       isActive: window.isActive,
-      restrictions: window.restrictions || "",
     });
     setIsCreateDialogOpen(true);
   };
@@ -333,31 +345,12 @@ export default function FieldClinicalShiftSettings() {
   const closeDialog = () => {
     setIsCreateDialogOpen(false);
     setEditingWindow(null);
-    signupForm.reset();
+    signupForm.reset(BLANK_WINDOW);
   };
 
   const onSubmit = (data: SignupWindowFormData) => {
     saveWindowMutation.mutate(data);
   };
-
-  // Mock data for testing
-  const mockSignupWindows = signupWindows.length > 0 ? signupWindows : [
-    {
-      id: "window-1",
-      name: "Fall 2024 Clinical Rotations",
-      description: "General clinical rotation signup for all Fall 2024 cohorts",
-      cohortNames: ["Paramedic 2024-Fall", "EMT 2024-Fall"],
-      windowStart: new Date("2024-08-15T09:00:00"),
-      windowEnd: new Date("2024-08-22T17:00:00"),
-      shiftsAvailableFrom: new Date("2024-09-01"),
-      shiftsAvailableTo: new Date("2024-12-15"),
-      maxSignupsPerStudent: 3,
-      allowModifications: true,
-      requireApproval: false,
-      isActive: true,
-      signupCount: 47
-    }
-  ];
 
   const getWindowStatus = (window: any) => {
     const now = new Date();
@@ -365,7 +358,7 @@ export default function FieldClinicalShiftSettings() {
     const end = new Date(window.windowEnd);
     
     if (!window.isActive) {
-      return { status: "Inactive", color: "bg-gray-100 text-gray-800" };
+      return { status: "Off", color: "bg-gray-100 text-gray-800" };
     }
     
     if (isBefore(now, start)) {
@@ -389,7 +382,7 @@ export default function FieldClinicalShiftSettings() {
         <p className="text-gray-600 mt-1">Configure global policies and signup windows for field and clinical shifts</p>
       </div>
 
-      <Tabs defaultValue="policies" className="w-full">
+      <Tabs defaultValue={new URLSearchParams(window.location.search).get("tab") ?? "policies"} className="w-full">
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="policies">Global Policies</TabsTrigger>
           <TabsTrigger value="signup-windows">Signup Windows</TabsTrigger>
@@ -415,17 +408,6 @@ export default function FieldClinicalShiftSettings() {
               checked={pcrTimeLimitEnabled}
               onCheckedChange={(checked) => {
                 setPcrTimeLimitEnabled(checked);
-                if (checked) {
-                  toast({
-                    title: "PCR Time Limits Enabled",
-                    description: "Students must complete PCRs within the specified time frame.",
-                  });
-                } else {
-                  toast({
-                    title: "PCR Time Limits Disabled",
-                    description: "Students have unlimited time to complete PCRs.",
-                  });
-                }
               }}
             />
             <div>
@@ -448,10 +430,6 @@ export default function FieldClinicalShiftSettings() {
                   value={globalPcrTimeLimit} 
                   onValueChange={(value: any) => {
                     setGlobalPcrTimeLimit(value);
-                    toast({
-                      title: "Time Limit Updated",
-                      description: `PCR completion time limit set to ${getPcrTimeLimitText(value)}.`,
-                    });
                   }}
                 >
                   <SelectTrigger className="w-64 mt-1">
@@ -468,8 +446,8 @@ export default function FieldClinicalShiftSettings() {
               
               <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
                 <p className="text-sm text-blue-800 dark:text-blue-300">
-                  <strong>Policy Effect:</strong> After {getPcrTimeLimitText(globalPcrTimeLimit).toLowerCase()}, 
-                  shift documentation will automatically close and require admin approval to reopen for late submissions.
+                  <strong>Policy Effect:</strong> {globalPcrTimeLimit === "no_limit" ? "With no time limit, documentation stays open. With a limit," : `After ${getPcrTimeLimitText(globalPcrTimeLimit).toLowerCase()},`}{" "}
+                  shift documentation will automatically close. To accept a late submission, open the student from Manage Program and click Reopen on that shift.
                   This policy applies to all EMR, EMT, AEMT, and Paramedic certification levels.
                 </p>
               </div>
@@ -486,6 +464,9 @@ export default function FieldClinicalShiftSettings() {
           )}
 
           <div className="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
+            {pcrSettings && (pcrTimeLimitEnabled !== pcrSettings.enabled || globalPcrTimeLimit !== pcrSettings.timeLimit) && (
+              <span className="text-sm text-amber-700 mr-3 self-center">Not saved yet</span>
+            )}
             <Button 
               onClick={savePcrSettings}
               disabled={savePcrSettingsMutation.isPending || pcrSettingsLoading}
@@ -516,17 +497,6 @@ export default function FieldClinicalShiftSettings() {
               checked={isolatedSkillsEnabled}
               onCheckedChange={(checked) => {
                 setIsolatedSkillsEnabled(checked);
-                if (checked) {
-                  toast({
-                    title: "Isolated Skills Documentation Enabled",
-                    description: "Students can now document isolated skills for allowed shift types.",
-                  });
-                } else {
-                  toast({
-                    title: "Isolated Skills Documentation Disabled",
-                    description: "Isolated skills documentation has been disabled for all shift types.",
-                  });
-                }
               }}
             />
             <div>
@@ -598,6 +568,10 @@ export default function FieldClinicalShiftSettings() {
           )}
 
           <div className="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
+            {isolatedSkillsSettings && (isolatedSkillsEnabled !== isolatedSkillsSettings.enabled
+              || [...allowedShiftTypes].sort().join() !== [...isolatedSkillsSettings.allowedShiftTypes].sort().join()) && (
+              <span className="text-sm text-amber-700 mr-3 self-center">Not saved yet</span>
+            )}
             <Button 
               onClick={saveIsolatedSkillsSettings}
               disabled={saveIsolatedSkillsSettingsMutation.isPending || isolatedSkillsSettingsLoading}
@@ -633,7 +607,7 @@ export default function FieldClinicalShiftSettings() {
               {
                 value: "instructor",
                 label: "Instructor Input Only",
-                description: "Only instructors can input lab assessment data. Students view completed assessments.",
+                description: "Only instructors can input lab assessment data. Students can view their completed assessments.",
                 recommended: true
               },
               {
@@ -683,6 +657,9 @@ export default function FieldClinicalShiftSettings() {
           </div>
 
           <div className="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
+            {labAssessmentSettings && labAssessmentMode !== (labAssessmentSettings.enabled ? labAssessmentSettings.inputMethod : "disabled") && (
+              <span className="text-sm text-amber-700 mr-3 self-center">Not saved yet</span>
+            )}
             <Button 
               onClick={saveLabAssessmentSettings}
               disabled={saveLabAssessmentSettingsMutation.isPending || labAssessmentSettingsLoading}
@@ -701,7 +678,10 @@ export default function FieldClinicalShiftSettings() {
           <div className="flex justify-between items-center">
             <div>
               <h3 className="text-xl font-semibold text-gray-900">Shift Signup Windows</h3>
-              <p className="text-gray-600 mt-1">Manage when students can sign up for shifts</p>
+              <p className="text-gray-600 mt-1">
+                Once a cohort has a window, its students can only sign up during that window, for shifts in its dates.
+                Cohorts without one can sign up at any time.
+              </p>
             </div>
             <Button onClick={openCreateDialog} className="bg-blue-600 hover:bg-blue-700">
               <Plus className="h-4 w-4 mr-2" />
@@ -732,7 +712,14 @@ export default function FieldClinicalShiftSettings() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {mockSignupWindows.map((window) => {
+                    {signupWindows.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={7} className="text-center text-gray-500 py-8">
+                          {signupWindowsLoading ? "Loading..." : "No signup windows yet. Students can sign up for open shifts at any time."}
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    {signupWindows.map((window) => {
                       const statusInfo = getWindowStatus(window);
                       return (
                         <TableRow key={window.id}>
@@ -755,16 +742,14 @@ export default function FieldClinicalShiftSettings() {
                           </TableCell>
                           <TableCell>
                             <div className="text-sm">
-                              <div>{format(window.windowStart, "MMM dd, yyyy")}</div>
-                              <div className="text-gray-500">
-                                {format(window.windowStart, "h:mm a")} - {format(window.windowEnd, "h:mm a")}
-                              </div>
+                              <div>{format(new Date(window.windowStart), "MMM d, yyyy h:mm a")}</div>
+                              <div className="text-gray-500">to {format(new Date(window.windowEnd), "MMM d, yyyy h:mm a")}</div>
                             </div>
                           </TableCell>
                           <TableCell>
                             <div className="text-sm">
-                              <div>{format(window.shiftsAvailableFrom, "MMM dd")}</div>
-                              <div className="text-gray-500">to {format(window.shiftsAvailableTo, "MMM dd")}</div>
+                              <div>{formatShiftDate(window.shiftsAvailableFrom)}</div>
+                              <div className="text-gray-500">to {formatShiftDate(window.shiftsAvailableTo)}</div>
                             </div>
                           </TableCell>
                           <TableCell>
@@ -783,6 +768,7 @@ export default function FieldClinicalShiftSettings() {
                               <Button 
                                 variant="outline" 
                                 size="sm"
+                                aria-label={`Edit ${window.name}`}
                                 onClick={() => openEditDialog(window)}
                               >
                                 <Edit className="h-4 w-4" />
@@ -790,7 +776,12 @@ export default function FieldClinicalShiftSettings() {
                               <Button 
                                 variant="outline" 
                                 size="sm"
-                                onClick={() => deleteWindowMutation.mutate(window.id)}
+                                aria-label={`Delete ${window.name}`}
+                                onClick={() => {
+                                  if (confirm(`Delete "${window.name}"? Students already signed up stay signed up. A cohort left with no windows can sign up at any time.`)) {
+                                    deleteWindowMutation.mutate(window.id);
+                                  }
+                                }}
                                 disabled={deleteWindowMutation.isPending}
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -869,6 +860,30 @@ export default function FieldClinicalShiftSettings() {
                     )}
                   />
 
+                  <FormField
+                    control={signupForm.control}
+                    name="cohortIds"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Cohorts</FormLabel>
+                        <div className="space-y-2 rounded-md border p-3">
+                          {cohorts.map(cohort => (
+                            <label key={cohort.id} className="flex items-center gap-2 text-sm cursor-pointer">
+                              <Checkbox
+                                checked={field.value.includes(cohort.id)}
+                                onCheckedChange={checked =>
+                                  field.onChange(checked ? [...field.value, cohort.id] : field.value.filter(id => id !== cohort.id))
+                                }
+                              />
+                              {cohort.name}
+                            </label>
+                          ))}
+                        </div>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
                   {/* Time Windows */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <FormField
@@ -935,7 +950,7 @@ export default function FieldClinicalShiftSettings() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-0.5">
                         <FormLabel>Allow Modifications</FormLabel>
-                        <p className="text-sm text-gray-500">Students can modify their signups after submission</p>
+                        <p className="text-sm text-gray-500">Students can drop a shift while the window is open, until the site assigns them</p>
                       </div>
                       <FormField
                         control={signupForm.control}
@@ -953,7 +968,7 @@ export default function FieldClinicalShiftSettings() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-0.5">
                         <FormLabel>Require Approval</FormLabel>
-                        <p className="text-sm text-gray-500">Signups require administrator approval</p>
+                        <p className="text-sm text-gray-500">Each signup holds its slot until you approve or decline it on the Student Shift Calendar</p>
                       </div>
                       <FormField
                         control={signupForm.control}
@@ -971,7 +986,7 @@ export default function FieldClinicalShiftSettings() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-0.5">
                         <FormLabel>Active</FormLabel>
-                        <p className="text-sm text-gray-500">Window is currently available for signups</p>
+                        <p className="text-sm text-gray-500">When off, these cohorts can't sign up through this window</p>
                       </div>
                       <FormField
                         control={signupForm.control}

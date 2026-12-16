@@ -23,10 +23,12 @@ import {
   Lock,
 } from "lucide-react";
 import { Link } from "wouter";
-import { format, addHours, isAfter, differenceInHours, differenceInMinutes } from "date-fns";
+import { format, differenceInMinutes } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
+import { DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
+import { formatMoment, shiftEnd } from "@shared/shiftTimes";
 import PCRForm from "@/components/forms/pcr-form";
 import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 
@@ -120,9 +122,10 @@ export default function StudentDashboard() {
   });
 
   // Fetch PCR settings
-  const { data: pcrSettings } = useQuery({
+  const { data: pcrSettings } = useQuery<PcrPolicy>({
     queryKey: ["/api/pcr-settings"],
-    queryFn: () => fetch("/api/pcr-settings").then(res => res.json()),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
   // Calculate requirements progress
@@ -189,71 +192,24 @@ export default function StudentDashboard() {
   // Documentation countdown calculation
   const getDocumentationCountdown = (item: any) => {
     const shift = item?.shift || item;
-    if (!pcrSettings?.enabled) return null;
-    if (!shift?.date || !shift?.endTime) return null;
+    if (!shift?.date || !shift?.startTime || !shift?.endTime) return null;
+    const { state, deadline } = documentationStatus(pcrSettings ?? DEFAULT_PCR_POLICY, shift, item);
+    if (state === "awaiting-approval" || state === "upcoming" || state === "closed") return null;
 
-    // Show locked shifts
-    if (item.documentationLocked) {
-      return {
-        shift,
-        scheduledShiftId: item.id,
-        documentationLocked: true,
-        deadline: new Date(),
-        hoursRemaining: 0,
-        minutesRemaining: 0,
-        totalMinutes: 0,
-        urgency: "medium" as const,
-        isOverdue: false,
-      };
-    }
-
-    const shiftEndDateTime = parseShiftDate(shift.date);
-    const [hours, minutes] = shift.endTime.split(':');
-    shiftEndDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
-    // Overnight shifts end the next day
-    if (shift.startTime && shift.endTime <= shift.startTime) shiftEndDateTime.setDate(shiftEndDateTime.getDate() + 1);
-
-    let deadlineHours = 48;
-    let noLimit = false;
-    switch (pcrSettings.timeLimit) {
-      case "24": deadlineHours = 24; break;
-      case "48": deadlineHours = 48; break;
-      case "72": deadlineHours = 72; break;
-      case "no_limit": noLimit = true; break;
-    }
-
-    if (noLimit) {
-      return {
-        shift,
-        scheduledShiftId: item.id,
-        documentationLocked: false,
-        deadline: new Date(9999, 11, 31),
-        hoursRemaining: 0,
-        minutesRemaining: 0,
-        totalMinutes: 999999,
-        urgency: "medium" as const,
-        isOverdue: false,
-      };
-    }
-
-    const deadline = addHours(shiftEndDateTime, deadlineHours);
-
-    // Past deadline = shift was auto-locked by the system; skip (will show via documentationLocked path)
-    if (isAfter(now, deadline)) return null;
-
-    const hoursRemaining = differenceInHours(deadline, now);
-    const minutesRemaining = differenceInMinutes(deadline, now) % 60;
-
+    const isLocked = state === "locked";
+    const minutesLeft = deadline && !isLocked ? differenceInMinutes(deadline, now) : 0;
+    const hoursRemaining = Math.floor(minutesLeft / 60);
     return {
       shift,
       scheduledShiftId: item.id,
-      documentationLocked: item.documentationLocked ?? false,
+      documentationLocked: isLocked,
       deadline,
+      opened: shiftEnd(shift),
       hoursRemaining,
-      minutesRemaining,
-      totalMinutes: differenceInMinutes(deadline, now),
-      urgency: hoursRemaining < 6 ? "critical" : hoursRemaining < 24 ? "high" : "medium",
-      isOverdue: false,
+      minutesRemaining: minutesLeft % 60,
+      // Shifts with no time limit come after the ones that are closing
+      totalMinutes: deadline ? minutesLeft : Infinity,
+      urgency: !deadline ? "medium" : hoursRemaining < 6 ? "critical" : hoursRemaining < 24 ? "high" : "medium",
     };
   };
 
@@ -291,11 +247,8 @@ export default function StudentDashboard() {
       // Locked shifts go to the bottom
       if (a.documentationLocked && !b.documentationLocked) return 1;
       if (!a.documentationLocked && b.documentationLocked) return -1;
-      // Overdue unlocked shifts come before active countdowns
-      if (a.isOverdue && !b.isOverdue) return -1;
-      if (!a.isOverdue && b.isOverdue) return 1;
       // Active: sort by most urgent first (fewest minutes remaining)
-      return a.totalMinutes - b.totalMinutes;
+      return a.totalMinutes === b.totalMinutes ? 0 : a.totalMinutes - b.totalMinutes;
     });
 
   // Lock documentation mutation
@@ -318,12 +271,11 @@ export default function StudentDashboard() {
 
   // Documentation countdown card
   const DocumentationCountdownCard = ({ countdown }: { countdown: any }) => {
-    const { shift, scheduledShiftId, hoursRemaining, minutesRemaining, urgency, deadline, totalMinutes, documentationLocked, isOverdue } = countdown;
-    const totalDeadlineMinutes = pcrSettings?.timeLimit === "24" ? 1440 :
-                                 pcrSettings?.timeLimit === "48" ? 2880 :
-                                 pcrSettings?.timeLimit === "72" ? 4320 : 2880;
-    const timeElapsed = totalDeadlineMinutes - totalMinutes;
-    const progressPercentage = Math.max(0, Math.min(100, (timeElapsed / totalDeadlineMinutes) * 100));
+    const { shift, scheduledShiftId, hoursRemaining, minutesRemaining, urgency, deadline, opened, totalMinutes, documentationLocked } = countdown;
+    const totalDeadlineMinutes = deadline ? differenceInMinutes(deadline, opened) : 0;
+    const progressPercentage = deadline
+      ? Math.max(0, Math.min(100, ((totalDeadlineMinutes - totalMinutes) / totalDeadlineMinutes) * 100))
+      : 0;
     const isUrgent = urgency === "critical" || urgency === "high";
     const isLocked = documentationLocked;
 
@@ -361,12 +313,12 @@ export default function StudentDashboard() {
           <div className="flex justify-between items-start mb-3">
             <div>
               <p className="text-xl font-bold">
-                {hoursRemaining > 0 && `${hoursRemaining}h `}{minutesRemaining}m left
+                {deadline ? <>{hoursRemaining > 0 && `${hoursRemaining}h `}{minutesRemaining}m left</> : "No time limit"}
               </p>
-              <p className="text-xs text-muted-foreground">Until documentation closes</p>
+              <p className="text-xs text-muted-foreground">{deadline ? "Until documentation closes" : "Documentation stays open"}</p>
             </div>
             <div className="text-right text-xs text-muted-foreground max-w-[120px]">
-              <p>Due: {format(deadline, "MMM d, h:mm a")}</p>
+              {deadline && <p>Due: {formatMoment(deadline)}</p>}
               <p>{shift.location}</p>
             </div>
           </div>
@@ -424,8 +376,8 @@ export default function StudentDashboard() {
       toast({ title: "Success", description: "PCR submitted successfully" });
       setPcrModalShiftId(null);
     },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to save PCR. Please try again.", variant: "destructive" });
+    onError: (error: Error) => {
+      toast({ title: "PCR Not Saved", description: errorMessage(error), variant: "destructive" });
     },
   });
 
@@ -583,7 +535,9 @@ export default function StudentDashboard() {
                                 <> • {shift.startTime} - {shift.endTime}</>
                               )}
                             </p>
-                            {item.assignedUnit ? (
+                            {item.status === "pending" ? (
+                              <p className="text-sm text-amber-700 mt-0.5">Waiting for approval</p>
+                            ) : item.assignedUnit ? (
                               <p className="text-sm font-medium mt-0.5">Unit: {item.assignedUnit}</p>
                             ) : shift.shiftType !== "lab" && (
                               <p className="text-sm text-amber-700 mt-0.5">Unit not confirmed yet</p>

@@ -32,9 +32,11 @@ import { ObjectUploader } from "@/components/ObjectUploader";
 import { EvaluationDetails } from "@/components/evaluations/evaluation-details";
 import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 import { queryClient } from "@/lib/queryClient";
-import { format, addHours, isAfter, isBefore, startOfDay } from "date-fns";
+import { format, isAfter, isBefore, startOfDay } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { isolatedSkillsAllowed } from "@shared/schema";
+import { DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
+import { formatMoment } from "@shared/shiftTimes";
 import { findShiftSkill } from "@shared/shiftSkills";
 
 export default function StudentMyShifts() {
@@ -64,9 +66,10 @@ export default function StudentMyShifts() {
   });
 
   // Fetch PCR settings to determine shift documentation status
-  const { data: pcrSettings } = useQuery({
+  const { data: pcrSettings } = useQuery<PcrPolicy>({
     queryKey: ["/api/pcr-settings"],
-    queryFn: () => fetch("/api/pcr-settings").then(res => res.json())
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
   // The admin's policy on which shifts allow isolated skills
@@ -247,80 +250,24 @@ export default function StudentMyShifts() {
 
   // Utility function to calculate shift documentation status
   const getShiftDocumentationStatus = (shift: any) => {
-    // Documentation locked by student — supersedes time-based status
-    if (shift.documentationLocked) {
-      return { status: "locked", message: "Documentation locked", color: "purple" };
-    }
-
-    const now = new Date();
-    
-    // Parse shift date and times correctly to avoid timezone issues
-    const shiftDate = parseShiftDate(shift.date);
-    let shiftStartDateTime = new Date(shiftDate);
-    let shiftEndDateTime = new Date(shiftDate);
-    
-    const [startHours, startMinutes] = shift.startTime.split(':');
-    shiftStartDateTime.setHours(parseInt(startHours), parseInt(startMinutes), 0, 0);
-    
-    const [endHours, endMinutes] = shift.endTime.split(':');
-    shiftEndDateTime.setHours(parseInt(endHours), parseInt(endMinutes), 0, 0);
-    // Overnight shifts end the next day
-    if (shiftEndDateTime <= shiftStartDateTime) shiftEndDateTime.setDate(shiftEndDateTime.getDate() + 1);
-
-    // Check if shift has started
-    const hasStarted = isAfter(now, shiftStartDateTime) || shift.status === "in-progress" || shift.status === "completed";
-    
-    // Check if shift has ended
-    const hasEnded = isAfter(now, shiftEndDateTime) || shift.status === "completed";
-
-    if (!hasStarted) {
-      return { status: "upcoming", message: "Shift not started", color: "blue" };
-    }
-
-    if (hasStarted && !hasEnded) {
-      return { status: "in-progress", message: "Documentation available", color: "yellow" };
-    }
-
-    // Shift has completed - now check time limits
-    if (!pcrSettings?.enabled) {
-      return { status: "open", message: "Documentation open", color: "green" };
-    }
-
-    let deadlineHours = 0;
-    switch (pcrSettings.timeLimit) {
-      case "24":
-        deadlineHours = 24;
-        break;
-      case "48":
-        deadlineHours = 48;
-        break;
-      case "72":
-        deadlineHours = 72;
-        break;
-      case "no_limit":
-        return { status: "open", message: "Documentation open", color: "green" };
-      default:
-        deadlineHours = 48;
-    }
-
-    const deadline = addHours(shiftEndDateTime, deadlineHours);
-    const isExpired = isAfter(now, deadline);
-
-    if (isExpired) {
-      return { 
-        status: "closed", 
-        message: `Documentation closed (${pcrSettings.timeLimit}h limit expired)`, 
-        color: "red",
-        deadline: format(deadline, "MMM dd, yyyy 'at' h:mm a")
-      };
-    } else {
-      const timeRemaining = Math.ceil((deadline.getTime() - now.getTime()) / (1000 * 60 * 60));
-      return { 
-        status: "open", 
-        message: `Documentation open (${timeRemaining}h remaining)`, 
-        color: "green",
-        deadline: format(deadline, "MMM dd, yyyy 'at' h:mm a")
-      };
+    const { state, deadline } = documentationStatus(pcrSettings ?? DEFAULT_PCR_POLICY, shift, { ...shift, status: shift.signupStatus });
+    const closes = deadline ? formatMoment(deadline) : undefined;
+    switch (state) {
+      case "awaiting-approval":
+        return { status: state, message: "Waiting for your program to approve this signup", color: "yellow" };
+      case "locked":
+        return { status: state, message: "Documentation locked", color: "purple" };
+      case "upcoming":
+        return { status: state, message: "Shift not started", color: "blue" };
+      case "in-progress":
+        return { status: state, message: "Documentation available", color: "yellow" };
+      case "closed":
+        return { status: state, message: "Documentation closed. Ask an admin to reopen it.", color: "red", deadline: closes };
+      case "open": {
+        if (!deadline) return { status: state, message: "Documentation open", color: "green" };
+        const hoursLeft = Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60));
+        return { status: state, message: `Documentation open (${hoursLeft}h remaining)`, color: "green", deadline: closes };
+      }
     }
   };
 
@@ -385,6 +332,8 @@ export default function StudentMyShifts() {
         ...shift,
         enrollmentId: enrollment.id, // Keep enrollment ID separate
         documentationLocked: enrollment.documentationLocked ?? false, // from scheduled_shifts record
+        documentationReopenedAt: enrollment.documentationReopenedAt,
+        signupStatus: enrollment.status,
         assignedUnit: enrollment.assignedUnit,
         assignedStartTime: enrollment.assignedStartTime,
         status: status,
@@ -450,6 +399,9 @@ export default function StudentMyShifts() {
   // The student's unit, or a reminder that the site has not confirmed it yet
   const ShiftAssignmentNote = ({ shift }: { shift: any }) => {
     if (shift.type === "lab") return null;
+    if (shift.signupStatus === "pending") {
+      return <p className="text-sm mb-4 -mt-2 text-amber-700 dark:text-amber-400">Waiting for your program to approve this signup</p>;
+    }
     const notConfirmed = !shift.assignedUnit && !shift.assignedStartTime ? "Unit and start time"
       : !shift.assignedUnit ? "Unit"
       : !shift.assignedStartTime ? "Start time"
@@ -518,7 +470,8 @@ export default function StudentMyShifts() {
                     )}
                     {docStatus.status === "locked" ? "Documentation Locked" :
                      docStatus.status === "open" ? "Open" :
-                     docStatus.status === "in-progress" ? "Active" : "Closed"}
+                     docStatus.status === "in-progress" ? "Active" :
+                     docStatus.status === "awaiting-approval" ? "Not Approved" : "Closed"}
                   </Badge>
                 )}
                 
@@ -565,7 +518,7 @@ export default function StudentMyShifts() {
                   : "text-blue-600 dark:text-blue-400"
               }`}>
                 <Clock className="h-4 w-4" />
-                <span className="text-sm font-medium">Scheduled</span>
+                <span className="text-sm font-medium">{shift.signupStatus === "pending" ? "Not Approved" : "Scheduled"}</span>
               </div>
             )}
             {isInProgress && (
@@ -635,7 +588,8 @@ export default function StudentMyShifts() {
                   )}
                   {docStatus.status === "locked" ? "Documentation Locked" :
                    docStatus.status === "open" ? "Open for Documentation" :
-                   docStatus.status === "in-progress" ? "Documentation Available" : "Documentation Closed"}
+                   docStatus.status === "in-progress" ? "Documentation Available" :
+                   docStatus.status === "awaiting-approval" ? "Waiting for Approval" : "Documentation Closed"}
                 </Badge>
               )}
             </DialogTitle>
@@ -793,7 +747,7 @@ export default function StudentMyShifts() {
                 </h4>
                 <div className="flex gap-2">
                   {/* Never closes: a missed evaluation can still be collected later */}
-                  {!getShiftEvaluation(shift.id) && docStatus.status !== "upcoming" && (
+                  {!getShiftEvaluation(shift.id) && docStatus.status !== "upcoming" && docStatus.status !== "awaiting-approval" && (
                     <Button
                       size="sm"
                       className="bg-green-600 hover:bg-green-700 text-white border-green-700"

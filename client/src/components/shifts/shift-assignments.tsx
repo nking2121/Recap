@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,8 @@ export interface ShiftSignup {
   scheduledShiftId: string;
   studentId: string;
   name: string;
+  /** Signed up through a window that requires the program's approval */
+  needsApproval: boolean;
   unit: string | null;
   startTime: string | null;
   endTime: string | null;
@@ -75,6 +77,19 @@ export function ShiftAssignments({ shift, signups, slots }: { shift: any; signup
     },
   });
 
+  const approvalMutation = useMutation({
+    mutationFn: async ({ scheduledShiftId, decision }: { scheduledShiftId: string; decision: "approve" | "decline" }) => {
+      await apiRequest("POST", `/api/admin/scheduled-shifts/${scheduledShiftId}/${decision}`);
+    },
+    onSuccess: (_data, { decision }) =>
+      toast(decision === "approve"
+        ? { title: "Signup Approved", description: "The student can now see the shift is theirs." }
+        : { title: "Signup Declined", description: "The slot is open again." }),
+    onError: (error: Error) =>
+      toast({ title: "Not Saved", description: errorMessage(error), variant: "destructive" }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/shifts"] }),
+  });
+
   return (
     <div className="rounded-md border bg-muted/50 p-3 text-sm">
       <div className="font-medium">Students signed up ({signups.length} of {slots})</div>
@@ -88,6 +103,27 @@ export function ShiftAssignments({ shift, signups, slots }: { shift: any; signup
           <div className="mt-3 space-y-3">
             {signups.map(signup => {
               const value = valueOf(signup);
+              if (signup.needsApproval) {
+                return (
+                  <div key={signup.scheduledShiftId} className="flex items-center justify-between gap-3 rounded-md border bg-background p-3">
+                    <span><span className="font-medium">{signup.name}</span> needs approval</span>
+                    <div className="flex gap-2">
+                      <Button type="button" size="sm" disabled={approvalMutation.isPending}
+                        onClick={() => approvalMutation.mutate({ scheduledShiftId: signup.scheduledShiftId, decision: "approve" })}>
+                        Approve
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" disabled={approvalMutation.isPending}
+                        onClick={() => {
+                          if (window.confirm(`Decline ${signup.name}'s signup? The slot opens up again.`)) {
+                            approvalMutation.mutate({ scheduledShiftId: signup.scheduledShiftId, decision: "decline" });
+                          }
+                        }}>
+                        Decline
+                      </Button>
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <fieldset key={signup.scheduledShiftId} className="rounded-md border bg-background p-3">
                   <legend className="px-1 font-medium">{signup.name}</legend>

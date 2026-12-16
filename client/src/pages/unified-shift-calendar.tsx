@@ -14,11 +14,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Calendar, Plus, Clock, MapPin, Users, User, Filter, X, GraduationCap, UserCheck, Beaker, FlaskConical, Stethoscope, Building2, Settings } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMonths, subMonths, isToday, isSameMonth } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
+import type { SignupWindow } from "@shared/schema";
+import { findSignupWindow } from "@shared/shiftPolicies";
 import { useAuth } from "@/contexts/AuthContext";
 
 // Unified shift schema that handles both types
@@ -91,7 +92,7 @@ export default function UnifiedShiftCalendar() {
   const { user, isAuthenticated } = useAuth();
   
   // Determine if user is accessing from admin portal or student portal
-  const isAdminPortal = location.startsWith('/admin') || location.startsWith('/manage') || location.startsWith('/cohort-requirements') || location.startsWith('/reports') || location.startsWith('/clinical-forms') || location.startsWith('/patients') || location.startsWith('/lab-results') || location.startsWith('/equipment') || location.startsWith('/shift-scheduling') || location.startsWith('/student-shift-scheduling') || location.startsWith('/field-clinical-shift-settings') || location.startsWith('/signup-windows') || location.startsWith('/student-progress-report');
+  const isAdminPortal = location.startsWith('/admin') || location.startsWith('/manage') || location.startsWith('/cohort-requirements') || location.startsWith('/reports') || location.startsWith('/clinical-forms') || location.startsWith('/patients') || location.startsWith('/lab-results') || location.startsWith('/equipment') || location.startsWith('/shift-scheduling') || location.startsWith('/student-shift-scheduling') || location.startsWith('/field-clinical-shift-settings') || location.startsWith('/student-progress-report');
 
   // Student-specific state and data
   const isStudent = !isAdminPortal && user?.role === 'student';
@@ -112,9 +113,6 @@ export default function UnifiedShiftCalendar() {
   const [shiftTypeFilter, setShiftTypeFilter] = useState<string>("all");
   const [certLevelFilter, setCertLevelFilter] = useState<string>("all");
   const [showFilters, setShowFilters] = useState(false);
-  
-  // Signup management state
-  const [signupsEnabled, setSignupsEnabled] = useState(true);
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -165,11 +163,6 @@ export default function UnifiedShiftCalendar() {
   // Get unique locations from shifts for dynamic filter options
   const uniqueLocations = Array.from(new Set(unifiedShifts.map((shift: any) => shift.location))).sort();
 
-  // Fetch current signup settings
-  const { data: signupSettings } = useQuery({
-    queryKey: ["/api/shifts/signup-settings"],
-  });
-
   // Student-specific data fetching
   const { data: studentCohorts = [] } = useQuery({
     queryKey: ["/api/cohort-students/student", studentId],
@@ -185,6 +178,14 @@ export default function UnifiedShiftCalendar() {
   });
 
 
+
+  // When this student's cohort may sign up
+  const { data: signupWindows } = useQuery<{ cohortId?: string; windows: (SignupWindow & { mySignups: number })[] }>({
+    queryKey: ["/api/students", studentId, "signup-windows"],
+    enabled: !!studentId,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
 
   // Create unified shift mutation
   const createShiftMutation = useMutation({
@@ -226,42 +227,24 @@ export default function UnifiedShiftCalendar() {
     createShiftMutation.mutate(data);
   };
 
-  // Handle signup toggle
-  const handleSignupToggle = async (enabled: boolean) => {
-    try {
-      await apiRequest("PUT", "/api/shifts/signup-settings", { signupsEnabled: enabled });
-      setSignupsEnabled(enabled);
-      toast({
-        title: "Signup Settings Updated",
-        description: `Student signups ${enabled ? 'enabled' : 'disabled'} successfully.`,
-      });
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to update signup settings.",
-        variant: "destructive",
-      });
-    }
-  };
-
   // Student shift signup/signout mutations
   const signupMutation = useMutation({
     mutationFn: async ({ shiftId }: { shiftId: string }) => {
       if (!studentId) {
         throw new Error("Student ID not available. Please log in again.");
       }
-      return apiRequest("POST", `/api/shifts/${shiftId}/signup`, { studentId });
+      return (await apiRequest("POST", `/api/shifts/${shiftId}/signup`, { studentId })).json();
     },
-    onSuccess: (data, variables) => {
-      toast({
-        title: "Successfully Signed Up!",
-        description: "You have been registered for this shift.",
-      });
+    onSuccess: (data: { needsApproval: boolean }, variables) => {
+      const status = data.needsApproval ? "pending" : "scheduled";
+      toast(data.needsApproval
+        ? { title: "Signup Sent for Approval", description: "Your program will approve it before the shift is yours." }
+        : { title: "Successfully Signed Up!", description: "You have been registered for this shift." });
       
       // Immediately update the local state for instant UI feedback
       queryClient.setQueryData(["/api/shifts/student", studentId], (oldData: any) => {
         if (!oldData) return oldData;
-        return [...oldData, { shiftId: variables.shiftId, studentId, status: "scheduled" }];
+        return [...oldData, { shiftId: variables.shiftId, studentId, status }];
       });
       
       // Also update the unified shifts to show updated capacity
@@ -285,6 +268,7 @@ export default function UnifiedShiftCalendar() {
       
       // Then invalidate queries to ensure data consistency
       queryClient.invalidateQueries({ queryKey: ["/api/shifts/student", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/students", studentId, "signup-windows"] });
       queryClient.invalidateQueries({ queryKey: ["/api/unified-shifts"] });
       
       setSelectedShift(null);
@@ -292,7 +276,7 @@ export default function UnifiedShiftCalendar() {
     onError: (error: Error) => {
       toast({
         title: "Signup Failed",
-        description: error.message || "Failed to sign up for shift. Please try again.",
+        description: errorMessage(error) || "Failed to sign up for shift. Please try again.",
         variant: "destructive",
       });
     },
@@ -338,6 +322,7 @@ export default function UnifiedShiftCalendar() {
       
       // Then invalidate queries to ensure data consistency
       queryClient.invalidateQueries({ queryKey: ["/api/shifts/student", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/students", studentId, "signup-windows"] });
       queryClient.invalidateQueries({ queryKey: ["/api/unified-shifts"] });
       
       setSelectedShift(null);
@@ -345,7 +330,7 @@ export default function UnifiedShiftCalendar() {
     onError: (error: Error) => {
       toast({
         title: "Signout Failed",
-        description: error.message || "Failed to sign out from shift. Please try again.",
+        description: errorMessage(error) || "Failed to sign out from shift. Please try again.",
         variant: "destructive",
       });
     },
@@ -380,6 +365,14 @@ export default function UnifiedShiftCalendar() {
       // Try parsing as ISO string
       return new Date(dateString);
     }
+  };
+
+  // Why the signup windows keep this student from signing up for a shift, or null if they don't
+  const getSignupProblem = (shift: any): string | null => {
+    if (!signupWindows) return null;
+    const { windows, cohortId } = signupWindows;
+    const found = findSignupWindow(windows, cohortId, shift.date, id => windows.find(window => window.id === id)?.mySignups ?? 0);
+    return "problem" in found ? found.problem : null;
   };
 
   // Check if a shift has already passed (for display purposes - compares dates only)
@@ -598,21 +591,6 @@ export default function UnifiedShiftCalendar() {
            {/* Admin-only controls */}
            {isAdminPortal && (
              <>
-               {/* Student Signups Toggle */}
-               <div className="flex items-center space-x-3 px-4 py-2 bg-muted/50 rounded-lg border">
-                 <div className="flex flex-col">
-                   <span className="text-sm font-medium">Student Signups</span>
-                   <span className="text-xs text-muted-foreground">
-                     {signupsEnabled ? 'Students can sign up for shifts' : 'Signups disabled'}
-                   </span>
-                 </div>
-                 <Switch
-                   checked={signupsEnabled}
-                   onCheckedChange={handleSignupToggle}
-                   className="data-[state=checked]:bg-green-600"
-                 />
-               </div>
-               
                <div className="flex items-center space-x-2">
                  <Button 
                    onClick={() => setIsCreateDialogOpen(true)}
@@ -1111,11 +1089,15 @@ export default function UnifiedShiftCalendar() {
                     <p className="text-xs text-muted-foreground mt-1">
                       {(() => {
                         if (isStudentEnrolledInShift(selectedShift.id)) {
-                          return "You are enrolled in this shift";
+                          return getEnrollment(selectedShift.id)?.status === "pending"
+                            ? "Waiting for your program to approve this signup"
+                            : "You are enrolled in this shift";
                         } else if (isShiftInPast(selectedShift)) {
                           return "This shift has already passed and cannot be signed up for";
                         } else if (getShiftCapacity(selectedShift).available <= 0) {
                           return "This shift is full";
+                        } else if (getSignupProblem(selectedShift)) {
+                          return getSignupProblem(selectedShift);
                         } else {
                           return "You can sign up for this shift";
                         }
@@ -1184,6 +1166,12 @@ export default function UnifiedShiftCalendar() {
                       return (
                         <Button disabled variant="secondary">
                           Shift Full
+                        </Button>
+                      );
+                    } else if (getSignupProblem(selectedShift)) {
+                      return (
+                        <Button disabled variant="secondary">
+                          Signup Not Available
                         </Button>
                       );
                     } else {

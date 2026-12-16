@@ -3,11 +3,14 @@ import { format, parseISO } from "date-fns";
 import { Calendar, CheckCircle, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useLabPolicy } from "@/hooks/use-lab-policy";
+import { canEnterLabAssessments } from "@shared/shiftPolicies";
 import { isPastLab, useLabSessions, useLabSignup, type LabSession } from "@/hooks/use-lab-sessions";
 
 export default function InstructorMyLabShifts() {
   const { data: labSessions = [], isLoading } = useLabSessions();
   const { isMine, drop } = useLabSignup();
+  const policy = useLabPolicy();
 
   const mySessions = labSessions.filter(isMine);
   const upcoming = mySessions.filter(session => !isPastLab(session));
@@ -27,9 +30,11 @@ export default function InstructorMyLabShifts() {
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
-        {session.date <= format(new Date(), "yyyy-MM-dd") && (
+        {policy?.enabled && session.date <= format(new Date(), "yyyy-MM-dd") && (
           <Button asChild>
-            <Link href={`/instructor-lab-form?session=${session.id}`}>Evaluate Students</Link>
+            <Link href={`/instructor-lab-form?session=${session.id}`}>
+              {canEnterLabAssessments(policy, "instructor") ? "Evaluate Students" : "Review Assessments"}
+            </Link>
           </Button>
         )}
         {canDrop && (

@@ -20,7 +20,7 @@ import { ManageAemtRequirements, ManageEmtRequirements, ManageParamedicRequireme
 import ManageEmrRequirements from "@/pages/manage-emr-requirements";
 import Reports from "@/pages/reports";
 import AdminReports from "@/pages/admin-reports";
-import InstructorLabForm from "@/pages/instructor-lab-form";
+import LabEvaluationForm from "@/pages/lab-evaluation-form";
 import ManageInstructors from "@/pages/manage-instructors";
 import ManageProgram from "@/pages/manage-program";
 import AdminStudentView from "@/pages/admin-student-view";
@@ -31,8 +31,7 @@ import StudentProgress from "@/pages/student-progress";
 
 import IsolatedSkillsForm from "@/pages/isolated-skills-form";
 import PreceptorEvaluation from "@/pages/preceptor-evaluation";
-import LabRequirementAssessment from "@/pages/lab-requirement-assessment";
-import SignupWindows from "@/pages/signup-windows";
+import StudentLabAssessments from "@/pages/student-lab-assessments";
 
 import StudentRegistration from "@/pages/student-registration";
 import RegistrationSuccess from "@/pages/registration-success";
@@ -59,7 +58,6 @@ function Router() {
       {/* Form pages that should NOT have the sidebar */}
       <Route path="/evaluate/:token" component={PreceptorEvaluation} />
       <Route path="/isolated-skills-form" component={IsolatedSkillsForm} />
-      <Route path="/lab-requirement-assessment" component={LabRequirementAssessment} />
       <Route path="/pcr-form" component={PCRFormPage} />
       <Route path="/leadership-call-form" component={LeadershipCallFormPage} />
       <Route path="/site-evaluation" component={SiteEvaluation} />
@@ -82,6 +80,8 @@ function Router() {
             <Route path="/student-my-shifts" component={StudentMyShifts} />
             <Route path="/student-shift-signup" component={StudentShiftSignup} />
             <Route path="/student-progress" component={StudentProgress} />
+            <Route path="/lab-assessments" component={StudentLabAssessments} />
+            <Route path="/lab-assessment-form" component={LabEvaluationForm} />
             
             {/* Instructor Portal */}
             <Route path="/instructor" component={InstructorDashboard} />
@@ -103,13 +103,12 @@ function Router() {
             <Route path="/student-shift-scheduling" component={StudentShiftScheduling} />
             <Route path="/lab-session-scheduling" component={LabSessionScheduling} />
             <Route path="/shift-scheduling" component={ShiftScheduling} />
-            <Route path="/signup-windows" component={SignupWindows} />
             <Route path="/field-clinical-shift-settings" component={FieldClinicalShiftSettings} />
             <Route path="/manage-paramedic-requirements" component={ManageParamedicRequirements} />
             <Route path="/manage-aemt-requirements" component={ManageAemtRequirements} />
             <Route path="/manage-emt-requirements" component={ManageEmtRequirements} />
             <Route path="/manage-emr-requirements" component={ManageEmrRequirements} />
-            <Route path="/instructor-lab-form" component={InstructorLabForm} />
+            <Route path="/instructor-lab-form" component={LabEvaluationForm} />
             <Route path="/lab-results" component={LabResults} />
             <Route path="/reports" component={Reports} />
             <Route path="/admin-reports" component={AdminReports} />

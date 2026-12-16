@@ -12,8 +12,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Calendar, Plus, Clock, MapPin, Users, User, Filter, X, GraduationCap, UserCheck, Beaker, FlaskConical, Stethoscope, Building2, Settings, BarChart3, Eye } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
+import { Link } from "wouter";
+import { Calendar, CalendarClock, Plus, Clock, MapPin, Users, User, Filter, X, GraduationCap, UserCheck, Beaker, FlaskConical, Stethoscope, Building2, Settings, BarChart3, Eye } from "lucide-react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMonths, subMonths, isToday, isSameMonth } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShiftAssignments, type ShiftSignup } from "@/components/shifts/shift-assignments";
@@ -189,10 +189,6 @@ export default function AdminShiftCalendar() {
   const [rotationFilter, setRotationFilter] = useState<string>("all");
   const [showFilters, setShowFilters] = useState(false);
   
-  // Admin management state
-  const [signupsEnabled, setSignupsEnabled] = useState(true);
-
-  
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -217,11 +213,6 @@ export default function AdminShiftCalendar() {
   
   // Get unique locations from shifts for dynamic filter options
   const uniqueLocations = Array.from(new Set((adminShifts as any[]).map((shift: any) => shift.location))).sort();
-
-  // Fetch current signup settings
-  const { data: signupSettings } = useQuery({
-    queryKey: ["/api/shifts/signup-settings"],
-  });
 
   // Fetch rotations for management
   const { data: rotations = [] } = useQuery({
@@ -349,27 +340,6 @@ export default function AdminShiftCalendar() {
       });
     },
   });
-
-  // Toggle signup settings
-  const handleSignupToggle = async () => {
-    try {
-      await apiRequest("PUT", "/api/shifts/signup-settings", {
-        enabled: !signupsEnabled
-      });
-      setSignupsEnabled(!signupsEnabled);
-      queryClient.invalidateQueries({ queryKey: ["/api/shifts/signup-settings"] });
-      toast({
-        title: "Signup Settings Updated",
-        description: `Student signups are now ${!signupsEnabled ? 'enabled' : 'disabled'}.`,
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error Updating Settings",
-        description: error.message || "Failed to update signup settings.",
-        variant: "destructive",
-      });
-    }
-  };
 
   // Handle form submission
   const onSubmit = (data: AdminShiftFormData) => {
@@ -602,22 +572,13 @@ export default function AdminShiftCalendar() {
           </p>
         </div>
         <div className="flex items-center space-x-4">
-          {/* Admin Controls */}
-          <div className="flex items-center space-x-3 px-4 py-2 bg-muted/50 rounded-lg border">
-            <div className="flex flex-col">
-              <span className="text-sm font-medium">Student Signups</span>
-              <span className="text-xs text-muted-foreground">
-                {signupsEnabled ? 'Students can sign up for shifts' : 'Signups disabled'}
-              </span>
-            </div>
-            <Switch
-              checked={signupsEnabled}
-              onCheckedChange={handleSignupToggle}
-              className="data-[state=checked]:bg-green-600"
-            />
-          </div>
-          
           <div className="flex items-center space-x-2">
+            <Button asChild variant="outline">
+              <Link href="/field-clinical-shift-settings?tab=signup-windows">
+                <CalendarClock className="w-4 h-4 mr-2" />
+                Signup Windows
+              </Link>
+            </Button>
             <Button 
               onClick={() => {
                 // Create and Edit share this form, so clear whatever was last in it
@@ -831,7 +792,8 @@ export default function AdminShiftCalendar() {
                             : `border-dashed ${getOpenShiftColor(shift.shiftType)}`;
                           const isAssigned = (signup: ShiftSignup) => signup.unit && signup.startTime;
                           const names = signups.map(signup => signup.name);
-                          const waiting = shift.shiftType === "lab" ? 0 : signups.filter(signup => !isAssigned(signup)).length;
+                          const needApproval = signups.filter(signup => signup.needsApproval).length;
+                          const waiting = shift.shiftType === "lab" ? 0 : signups.filter(signup => !signup.needsApproval && !isAssigned(signup)).length;
                           return (
                             <div
                               key={shiftIndex}
@@ -856,6 +818,7 @@ export default function AdminShiftCalendar() {
                                   ? `${signups.length}/${slots} ${isFull ? "Full" : "signed up"}`
                                   : `Open: ${slots} slot${slots !== 1 ? "s" : ""}`}
                               </div>
+                              {needApproval > 0 && <div>{needApproval} need{needApproval === 1 ? "s" : ""} approval</div>}
                               {waiting > 0 && <div>{waiting} need{waiting === 1 ? "s" : ""} unit/time</div>}
                             </div>
                           );

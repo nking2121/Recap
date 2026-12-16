@@ -4,7 +4,6 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -86,7 +85,6 @@ export default function StudentShiftScheduling() {
   const [showFilters, setShowFilters] = useState(false);
   
   // Signup management state
-  const [signupsEnabled, setSignupsEnabled] = useState(true);
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -127,16 +125,6 @@ export default function StudentShiftScheduling() {
       return data.filter((shift: any) => 
         shift.type === "clinical" || shift.type === "field" || !shift.type
       );
-    }
-  });
-
-  // Fetch current signup settings
-  const { data: signupSettings } = useQuery({
-    queryKey: ["/api/shifts/signup-settings"],
-    onSuccess: (data) => {
-      if (data?.signupsEnabled !== undefined) {
-        setSignupsEnabled(data.signupsEnabled);
-      }
     }
   });
 
@@ -291,37 +279,6 @@ export default function StudentShiftScheduling() {
     }
   });
 
-  // Update signup settings mutation
-  const updateSignupsMutation = useMutation({
-    mutationFn: async (enabled: boolean) => {
-      return apiRequest("/api/shifts/signup-settings", {
-        method: "PUT",
-        body: { signupsEnabled: enabled },
-      });
-    },
-    onSuccess: () => {
-      toast({
-        title: "Success",
-        description: `Student signups ${signupsEnabled ? 'enabled' : 'disabled'} successfully`,
-      });
-    },
-    onError: (error) => {
-      toast({
-        title: "Error",
-        description: `Failed to update signup settings: ${error.message}`,
-        variant: "destructive"
-      });
-      // Revert the toggle on error
-      setSignupsEnabled(!signupsEnabled);
-    }
-  });
-
-  // Handle signup toggle change
-  const handleSignupToggle = (enabled: boolean) => {
-    setSignupsEnabled(enabled);
-    updateSignupsMutation.mutate(enabled);
-  };
-
   // Calendar navigation
   const prevMonth = () => setCurrentDate(subMonths(currentDate, 1));
   const nextMonth = () => setCurrentDate(addMonths(currentDate, 1));
@@ -355,21 +312,6 @@ export default function StudentShiftScheduling() {
           <p className="text-muted-foreground">Manage clinical and field experience shifts for students</p>
         </div>
         <div className="flex items-center space-x-4">
-          {/* Student Signups Toggle */}
-          <div className="flex items-center space-x-3 px-4 py-2 bg-muted/50 rounded-lg border">
-            <div className="flex flex-col">
-              <span className="text-sm font-medium">Student Signups</span>
-              <span className="text-xs text-muted-foreground">
-                {signupsEnabled ? 'Students can sign up for shifts' : 'Signups disabled'}
-              </span>
-            </div>
-            <Switch
-              checked={signupsEnabled}
-              onCheckedChange={handleSignupToggle}
-              className="data-[state=checked]:bg-green-600"
-            />
-          </div>
-          
           <div className="flex items-center space-x-2">
           <Button 
             onClick={() => setIsCreateDialogOpen(true)}

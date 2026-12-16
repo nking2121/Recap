@@ -5,7 +5,6 @@ import {
   ClipboardList,
   BarChart3,
   Calendar,
-  ClipboardCheck,
   BookOpen,
   Building2,
   Settings,
@@ -15,7 +14,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import recapLogoPath from "@assets/image_1754934777619.png";
 import { useAuth } from "@/contexts/AuthContext";
-import { useQuery } from "@tanstack/react-query";
+import { useLabPolicy } from "@/hooks/use-lab-policy";
 
 // Admin navigation (organized by logical groups)
 const adminNavigation = [
@@ -42,18 +41,14 @@ export default function Sidebar({ portalType, isCollapsed = false, onToggleSideb
   const [, setLocation] = useLocation();
   const { logout } = useAuth();
 
-  const { data: labAssessmentSettings } = useQuery({
-    queryKey: ["/api/lab-assessment-settings"],
-    queryFn: () => fetch("/api/lab-assessment-settings").then(r => r.json()),
-  });
-  const labAssessmentEnabled = labAssessmentSettings?.enabled ?? false;
+  const labAssessmentEnabled = useLabPolicy()?.enabled ?? false;
 
   // Determine navigation based on portal type, filtering out disabled items
   const baseStudentNav = [
     { name: "Dashboard", href: "/student-dashboard", icon: BookOpen },
     { name: "My Shifts", href: "/student-my-shifts", icon: Calendar },
     { name: "Shift Calendar", href: "/unified-shift-calendar", icon: Gauge },
-    ...(labAssessmentEnabled ? [{ name: "Lab Assessments", href: "/lab-requirement-assessment", icon: ClipboardList }] : []),
+    ...(labAssessmentEnabled ? [{ name: "Lab Assessments", href: "/lab-assessments", icon: ClipboardList }] : []),
     { name: "My Progress", href: "/student-progress", icon: BarChart3 },
     { name: "Site Evaluation", href: "/site-evaluation", icon: Building2 },
   ];
@@ -63,7 +58,6 @@ export default function Sidebar({ portalType, isCollapsed = false, onToggleSideb
     { name: "Lab Schedule", href: "/instructor-shift-signup", icon: Gauge },
     { name: "Lab Session Scheduling", href: "/lab-session-scheduling", icon: Beaker },
     { name: "Instructor Calendar", href: "/instructor-shift-calendar", icon: Calendar },
-    ...(labAssessmentEnabled ? [{ name: "Skills Assessment", href: "/lab-requirement-assessment", icon: ClipboardCheck }] : []),
   ];
 
   let navigation: typeof baseStudentNav = baseStudentNav;

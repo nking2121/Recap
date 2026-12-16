@@ -14,6 +14,7 @@ import { EvaluationReviewDialog } from "@/components/evaluations/evaluation-revi
 import { apiRequest } from "@/lib/queryClient";
 import { useStateForm } from "@/hooks/use-state-form";
 import { FormSectionCard } from "@/components/progress/form-section";
+import { DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
 import { findShiftSkill } from "@shared/shiftSkills";
 import {
   ArrowLeft, User, Calendar, Clock, Lock, Unlock, Edit, MapPin,
@@ -348,7 +349,9 @@ export default function AdminStudentView() {
     queryKey: ["/api/shifts/student", studentId],
     queryFn: () => fetch(`/api/shifts/student/${studentId}`).then(r => r.json()),
     enabled: !!studentId,
+    refetchOnMount: "always",
   });
+  const { data: pcrSettings } = useQuery<PcrPolicy>({ queryKey: ["/api/pcr-settings"], refetchOnMount: "always" });
 
   // Documentation for expanded shift
   const expandedEnrollment = enrolledShifts.find(
@@ -388,7 +391,7 @@ export default function AdminStudentView() {
     onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: ["/api/shifts/student", studentId] });
       queryClient.invalidateQueries({ queryKey: ["student-progress", studentId] });
-      toast({ title: vars.locked ? "Shift Locked" : "Shift Unlocked" });
+      toast({ title: vars.locked ? "Shift Locked" : "Documentation Reopened" });
     },
     onError: () => toast({ title: "Error", description: "Could not update lock status.", variant: "destructive" }),
   });
@@ -418,11 +421,17 @@ export default function AdminStudentView() {
     onError: () => toast({ title: "Error", description: "Could not update audit status.", variant: "destructive" }),
   });
 
-  const getDocStatus = (shift: any) => {
-    if (shift.documentationLocked) return { status: "locked", label: "Locked", color: "purple" };
-    if (shift.status === "upcoming") return { status: "upcoming", label: "Upcoming", color: "blue" };
-    if (shift.status === "completed" || shift.status === "closed") return { status: "closed", label: "Closed", color: "gray" };
-    return { status: "open", label: "Open", color: "green" };
+  const getDocStatus = (enrollment: any) => {
+    const { shift } = enrollment;
+    if (!shift) return { status: "open", label: "Open", color: "green" };
+    const { state } = documentationStatus(pcrSettings ?? DEFAULT_PCR_POLICY, shift, enrollment);
+    switch (state) {
+      case "awaiting-approval": return { status: state, label: "Needs Approval", color: "gray" };
+      case "locked": return { status: state, label: "Locked", color: "purple" };
+      case "upcoming": return { status: state, label: "Upcoming", color: "blue" };
+      case "closed": return { status: state, label: "Closed", color: "gray" };
+      default: return { status: state, label: enrollment.documentationReopenedAt ? "Reopened" : "Open", color: "green" };
+    }
   };
 
   if (!studentId) return null;
@@ -493,7 +502,7 @@ export default function AdminStudentView() {
                           docStatus.color === "green" ? "border-green-400 text-green-700 bg-green-50" :
                           docStatus.color === "blue" ? "border-blue-400 text-blue-700 bg-blue-50" : ""
                         }>
-                          {docStatus.color === "purple" ? <Lock className="h-3 w-3 mr-1" /> : <Unlock className="h-3 w-3 mr-1" />}
+                          {docStatus.status === "locked" || docStatus.status === "closed" ? <Lock className="h-3 w-3 mr-1" /> : <Unlock className="h-3 w-3 mr-1" />}
                           {docStatus.label}
                         </Badge>
                         {shift.shiftType && <Badge variant="secondary" className="text-xs capitalize">{shift.shiftType}</Badge>}
@@ -526,6 +535,12 @@ export default function AdminStudentView() {
                           <ClipboardCheck className="h-3 w-3 mr-1" /> Mark Audited
                         </Button>
                       )}
+                      {docStatus.status === "closed" && (
+                        <Button size="sm" variant="outline" className="text-orange-600 border-orange-300 hover:bg-orange-50" disabled={isLocking}
+                          onClick={() => lockMutation.mutate({ scheduledShiftId, locked: false })}>
+                          <Unlock className="h-3 w-3 mr-1" /> Reopen
+                        </Button>
+                      )}
                       {docStatus.status === "locked" ? (
                         <Button size="sm" variant="outline" className="text-orange-600 border-orange-300 hover:bg-orange-50" disabled={isLocking}
                           onClick={() => lockMutation.mutate({ scheduledShiftId, locked: false })}>
@@ -533,7 +548,7 @@ export default function AdminStudentView() {
                         </Button>
                       ) : (
                         <Button size="sm" variant="outline" className="text-purple-600 border-purple-300 hover:bg-purple-50"
-                          disabled={docStatus.status === "upcoming" || isLocking}
+                          disabled={docStatus.status === "upcoming" || docStatus.status === "awaiting-approval" || isLocking}
                           onClick={() => lockMutation.mutate({ scheduledShiftId, locked: true })}>
                           <Lock className="h-3 w-3 mr-1" /> Lock
                         </Button>

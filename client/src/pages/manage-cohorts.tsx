@@ -31,7 +31,6 @@ import {
   User,
   FileText,
   Download,
-  RotateCcw,
   MapPin,
   ArrowLeft,
   Award,
@@ -181,41 +180,6 @@ export default function ManageCohorts() {
   });
   
   const [, setLocation] = useLocation();
-
-  // Mutation to reopen a closed shift
-  const reopenShiftMutation = useMutation({
-    mutationFn: async ({ shiftId, reason }: { shiftId: string; reason: string }) => {
-      const response = await fetch(`/api/shifts/${shiftId}/reopen`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason })
-      });
-      if (!response.ok) throw new Error('Failed to reopen shift');
-      return response.json();
-    },
-    onSuccess: () => {
-      toast({
-        title: "Shift Reopened",
-        description: "The shift documentation has been reopened for the student.",
-      });
-      queryClient.invalidateQueries({ queryKey: ['/api/cohorts'] });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to reopen shift. Please try again.",
-        variant: "destructive"
-      });
-    }
-  });
-
-  const handleReopenShift = (shift: any) => {
-    const reason = `Admin reopened shift on ${new Date().toLocaleDateString()} - Allow student to complete documentation`;
-    reopenShiftMutation.mutate({ 
-      shiftId: shift.id, 
-      reason 
-    });
-  };
 
   // Fetch cohorts
   const { data: cohorts = [], isLoading: isLoadingCohorts } = useQuery({
@@ -733,18 +697,6 @@ export default function ManageCohorts() {
                                 <Eye className="w-4 h-4 mr-1" />
                                 View
                               </Button>
-                              {shift.documentationStatus === "closed" && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => handleReopenShift(shift)}
-                                  disabled={reopenShiftMutation.isPending}
-                                  title="Reopen shift documentation for student"
-                                >
-                                  <RotateCcw className="w-4 h-4 mr-1" />
-                                  Reopen
-                                </Button>
-                              )}
                             </div>
                           </TableCell>
                         </TableRow>
