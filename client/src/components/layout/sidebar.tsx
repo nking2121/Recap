@@ -14,6 +14,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import recapLogoPath from "@assets/image_1754934777619.png";
 import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
 import { useLabPolicy } from "@/hooks/use-lab-policy";
 
 // Admin navigation (organized by logical groups)
@@ -40,6 +41,7 @@ interface SidebarProps {
 export default function Sidebar({ portalType, isCollapsed = false, onToggleSidebar }: SidebarProps) {
   const [, setLocation] = useLocation();
   const { logout } = useAuth();
+  const { toast } = useToast();
 
   const labAssessmentEnabled = useLabPolicy()?.enabled ?? false;
 
@@ -72,9 +74,13 @@ export default function Sidebar({ portalType, isCollapsed = false, onToggleSideb
   }
 
   // Logout function
-  const handleLogout = () => {
-    // Clear user data using auth context
-    logout();
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch {
+      toast({ title: "You're still signed in", description: "Logging out didn't go through. Please try again.", variant: "destructive" });
+      return;
+    }
     localStorage.removeItem('sidebar-collapsed');
     
     // Redirect to login page

@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { LogIn, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function LoginPortal() {
@@ -20,39 +20,24 @@ export default function LoginPortal() {
     password: ''
   });
 
-  // TODO: Implement backend authentication API endpoint at /api/auth/login
-  // TODO: Backend should return user object with role field (student/instructor/admin)
   const loginMutation = useMutation({
     mutationFn: async (data: { username: string; password: string }) => {
       const res = await apiRequest('POST', '/api/auth/login', data);
       return res.json();
     },
     onSuccess: (data: any) => {
-      // Backend returns user data with role field
-      const userRole = data.user?.role || data.role; // Expected: 'student', 'instructor', or 'admin'
-      
       toast({
         title: "Login Successful",
         description: `Welcome back, ${data.user?.name || credentials.username}!`,
       });
       
-      // Store user authentication state using context
-      login(data.user, data.token);
-      
-      // Route based on user role from backend response
-      const roleRoutes: { [key: string]: string } = {
-        'student': '/student-dashboard',
-        'instructor': '/instructor-dashboard', 
-        'admin': '/admin-dashboard'
-      };
-      
-      const destination = roleRoutes[userRole] || '/dashboard';
-      setLocation(destination);
+      // RequireRole then moves them from the login page to their own dashboard
+      login(data.user);
     },
     onError: (error: any) => {
       toast({
         title: "Login Failed",
-        description: error.message,
+        description: errorMessage(error),
         variant: "destructive",
       });
     },
@@ -66,7 +51,6 @@ export default function LoginPortal() {
   };
 
   const handleForgotPassword = () => {
-    // TODO: Implement forgot password functionality
     toast({
       title: "Forgot Password",
       description: "Please contact your program administrator for password reset.",
@@ -100,12 +84,12 @@ export default function LoginPortal() {
             <form onSubmit={handleLogin} className="space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="username" className="text-slate-700 font-medium">
-                  Username or Email
+                  Username
                 </Label>
                 <Input
                   id="username"
                   type="text"
-                  placeholder="Enter your username or email"
+                  placeholder="Enter your username"
                   value={credentials.username}
                   onChange={(e) => setCredentials(prev => ({ ...prev, username: e.target.value }))}
                   required

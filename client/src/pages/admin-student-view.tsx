@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { EvaluationRequestDialog, type EvaluationRequestShift } from "@/components/evaluations/evaluation-request-dialog";
 import { EvaluationReviewDialog } from "@/components/evaluations/evaluation-review-dialog";
 import { apiRequest } from "@/lib/queryClient";
+import { ResetPasswordButton } from "@/components/reset-password-button";
 import { useStateForm } from "@/hooks/use-state-form";
 import { FormSectionCard } from "@/components/progress/form-section";
 import { DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
@@ -454,6 +455,9 @@ export default function AdminStudentView() {
             {student?.certificationLevel && <><span>•</span><Badge variant="outline">{student.certificationLevel}</Badge></>}
           </div>
         </div>
+        {student && (
+          <ResetPasswordButton name={student.name} username={student.username} url={`/api/users/${student.id}/password`} />
+        )}
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>

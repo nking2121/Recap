@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { randomUUID } from "crypto";
 import { storage, type LabCredit } from "./storage";
 import { db, pool } from "./db";
-import { users, cohorts, studentCompletions, type Cohort, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES, isolatedSkillsAllowed } from "@shared/schema";
+import { users, cohorts, studentCompletions, type Cohort, type Instructor, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES, isolatedSkillsAllowed } from "@shared/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import {
   ObjectStorageService,
@@ -13,6 +13,8 @@ import { getChatCompletion, type ChatMessage } from "./services/aiAssistant";
 import { generateStateFileReview, hasStateForm } from "./services/stateFileReview";
 import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
 import { z } from "zod";
+import { describeUser, hashPassword, loadUser, signIn, signOut } from "./auth";
+import { accessRules } from "./accessRules";
 import { canEnterLabAssessments, documentationStatus, LAB_INPUT_METHODS, PCR_TIME_LIMITS } from "@shared/shiftPolicies";
 import { formatMoment, shiftStart } from "@shared/shiftTimes";
 import { preceptorEvaluationFormSchema, SUBMITTED_VIA } from "@shared/preceptorEvaluation";
@@ -39,86 +41,95 @@ const createShiftSchema = insertShiftSchema.omit({ date: true }).extend({
 import { unifiedShiftSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Every /api request is checked against accessRules.ts before it reaches the routes below
+  app.use("/api", accessRules);
+
+  const newPassword = z.string({ required_error: "Enter a password" }).min(8, "The password must be at least 8 characters").max(200);
+
   // Authentication
   app.post("/api/auth/login", async (req, res) => {
     try {
-      const { username, password } = req.body || {};
-      if (!username || !password) {
-        return res.status(400).json({ error: "Username and password are required" });
+      const parsed = z.object({ username: z.string().min(1), password: z.string().min(1) }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Username and password are required" });
       }
-
-      const user = await storage.getUserByUsername(username);
-      if (!user) {
-        return res.status(401).json({ error: "Invalid credentials" });
+      const result = await signIn(req, res, parsed.data.username.trim(), parsed.data.password);
+      if ("problem" in result) {
+        return res.status(result.status).json({ message: result.problem });
       }
-
-      // For now, use plain-text comparison if a password exists on the user record.
-      // If the user record has no password (e.g., in-memory seed), allow any password in dev.
-      if ((user as any).password && (user as any).password !== password) {
-        return res.status(401).json({ error: "Invalid credentials" });
-      }
-
-      const safeUser = {
-        id: (user as any).id,
-        username: (user as any).username,
-        name: (user as any).name,
-        email: (user as any).email || null,
-        role: (user as any).role,
-        firstName: (user as any).firstName || null,
-        lastName: (user as any).lastName || null,
-        institution: (user as any).institution || null,
-        studentLevel: (user as any).studentLevel || null,
-      };
-
-      // Optionally issue a placeholder token for client-side storage
-      const token = "dev-token";
-
-      return res.json({ user: safeUser, role: safeUser.role, token });
+      res.json({ user: describeUser(result.user) });
     } catch (error) {
       console.error("Login error:", error);
-      const devDetails = process.env.NODE_ENV === 'development' && error instanceof Error ? { details: error.message } : {};
-      return res.status(500).json({ error: "Login failed", ...devDetails });
+      res.status(500).json({ message: "Sign in isn't working right now. Please try again." });
     }
+  });
+
+  app.post("/api/auth/logout", async (req, res) => {
+    try {
+      await signOut(req, res);
+      res.json({ message: "Signed out" });
+    } catch (error) {
+      console.error("Logout error:", error);
+      res.status(500).json({ message: "You could not be signed out. Please try again." });
+    }
+  });
+
+  // Who is signed in on this browser; null when nobody is
+  app.get("/api/auth/me", (req, res) => {
+    res.set("Cache-Control", "no-store").json({ user: req.user ? describeUser(req.user) : null });
   });
 
   // Users API routes
   app.get("/api/users", async (req, res) => {
     try {
       const allUsers = await storage.getAllUsers();
-      // Filter out passwords for security
-      const safeUsers = allUsers.map(user => {
-        const { password: _, ...safeUser } = user;
-        return safeUser;
-      });
-      res.json(safeUsers);
+      if (req.user!.role !== "admin") {
+        // Instructors only need to pick who teaches a lab
+        return res.json(allUsers.filter(user => user.role === "instructor" && user.loginEnabled)
+          .map(({ id, role, name, firstName, lastName }) => ({ id, role, name, firstName, lastName })));
+      }
+      res.json(allUsers.map(({ password, ...safeUser }) => safeUser));
     } catch (error) {
       console.error("Users fetch error:", error);
-      res.status(500).json({ message: "Failed to fetch users", error: error.message });
+      res.status(500).json({ message: "Failed to fetch users" });
     }
   });
 
   app.post("/api/users", async (req, res) => {
     try {
-      const validatedData = insertUserSchema.parse(req.body);
-      
-      // Check if username already exists
-      const existingUser = await storage.getUserByUsername(validatedData.username);
-      if (existingUser) {
+      const parsed = insertUserSchema.extend({
+        role: z.enum(["student", "instructor", "admin"]), password: newPassword,
+      }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      if (await storage.getUserByUsername(parsed.data.username)) {
         return res.status(400).json({ message: "Username already exists" });
       }
-
-      // Create the user
-      const newUser = await storage.createUser(validatedData);
-
-      // Return success response (don't include password)
-      const { password: _, ...userResponse } = newUser;
-      res.status(201).json({
-        message: "User created successfully",
-        user: userResponse
+      const { password, ...user } = await storage.createUser({
+        ...parsed.data, password: await hashPassword(parsed.data.password),
       });
+      res.status(201).json({ message: "User created successfully", user });
     } catch (error) {
       console.error("User creation error:", error);
-      res.status(500).json({ message: "User creation failed", error: error.message });
+      res.status(500).json({ message: "User creation failed" });
+    }
+  });
+
+  // Passwords can't be looked up, so an admin sets a new one when someone forgets theirs
+  app.put("/api/users/:id/password", async (req, res) => {
+    try {
+      const parsed = newPassword.safeParse(req.body?.password);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      if (!(await storage.setPassword(req.params.id, await hashPassword(parsed.data)))) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      res.json({ message: "Password changed" });
+    } catch (error) {
+      console.error("Password change error:", error);
+      res.status(500).json({ message: "The password could not be changed" });
     }
   });
 
@@ -564,13 +575,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // New enrollment system endpoints
   app.post("/api/enrollments", async (req, res) => {
     try {
-      const { studentId, cohortId, createdBy } = req.body;
+      const { studentId, cohortId } = req.body;
       
       if (!studentId || !cohortId) {
         return res.status(400).json({ message: "Student ID and Cohort ID are required" });
       }
       
-      const enrollment = await storage.enrollStudent(studentId, cohortId, createdBy);
+      const enrollment = await storage.enrollStudent(studentId, cohortId, req.user!.id);
       res.status(201).json(enrollment);
     } catch (error) {
       console.error("Error enrolling student:", error);
@@ -580,13 +591,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/enrollments/:studentId/status", async (req, res) => {
     try {
-      const { status, reason, createdBy } = req.body;
+      const { status, reason } = req.body;
       
       if (!status || !['graduated', 'withdrawn', 'transferred'].includes(status)) {
         return res.status(400).json({ message: "Valid status is required" });
       }
       
-      const enrollment = await storage.updateEnrollmentStatus(req.params.studentId, status, reason, createdBy);
+      const enrollment = await storage.updateEnrollmentStatus(req.params.studentId, status, reason, req.user!.id);
       if (!enrollment) {
         return res.status(404).json({ message: "Student enrollment not found" });
       }
@@ -1286,10 +1297,13 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   };
 
+  // Not the student's to fill in on their own report
+  const reviewFields = { reviewedBy: true, reviewNotes: true } as const;
+
   app.post("/api/patient-care-reports", async (req, res) => {
     try {
       // The cohort comes from the student's enrollment, so it is never taken from the form
-      const { cohortId, ...report } = insertPatientCareReportSchema.parse(req.body);
+      const { cohortId, ...report } = insertPatientCareReportSchema.omit(reviewFields).parse(req.body);
       const problem = await documentationProblem(report.shiftId, report.studentId);
       if (problem) return res.status(403).json({ message: problem });
       res.status(201).json(await storage.createPatientCareReport(report));
@@ -1301,7 +1315,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.patch("/api/patient-care-reports/:id", async (req, res) => {
     try {
-      const changes = insertPatientCareReportSchema.omit({ studentId: true, shiftId: true, cohortId: true }).partial().parse(req.body);
+      const changes = insertPatientCareReportSchema.omit({ studentId: true, shiftId: true, cohortId: true, ...reviewFields }).partial().parse(req.body);
       const existing = await storage.getPatientCareReport(req.params.id);
       if (!existing) {
         return res.status(404).json({ message: "PCR report not found" });
@@ -1320,7 +1334,6 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     try {
       const shiftId = req.params.shiftId;
       const studentId = req.query.studentId as string;
-      console.log('Fetching PCRs for shiftId:', shiftId, 'and studentId:', studentId);
       
       let reports;
       if (studentId) {
@@ -1331,7 +1344,6 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         reports = await storage.getPatientCareReportsByShift(shiftId);
       }
       
-      console.log('Retrieved PCRs for shift:', reports);
       res.json(reports);
     } catch (error) {
       console.error('Error fetching PCRs for shift:', error);
@@ -1374,7 +1386,6 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         reports = await storage.getIsolatedSkillsReportsByShift(shiftId);
       }
       
-      console.log('Retrieved Isolated Skills Reports for shift:', reports);
       res.json(reports);
     } catch (error) {
       console.error('Error fetching Isolated Skills Reports for shift:', error);
@@ -1391,7 +1402,6 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       if (!report) {
         return res.status(404).json({ message: "Isolated skills report not found" });
       }
-      console.log('Retrieved Isolated Skills Report:', report);
       res.json(report);
     } catch (error) {
       console.error('Error fetching Isolated Skills Report by ID:', error);
@@ -1401,7 +1411,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.post("/api/isolated-skills-reports", async (req, res) => {
     try {
-      const validatedData = insertIsolatedSkillsReportSchema.parse(req.body);
+      const validatedData = insertIsolatedSkillsReportSchema.omit(reviewFields).parse(req.body);
       const shift = await storage.getShift(validatedData.shiftId);
       if (!shift) {
         return res.status(404).json({ message: "Shift not found" });
@@ -1421,7 +1431,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.patch("/api/isolated-skills-reports/:id", async (req, res) => {
     try {
-      const changes = insertIsolatedSkillsReportSchema.omit({ studentId: true, shiftId: true, cohortId: true }).partial().parse(req.body);
+      const changes = insertIsolatedSkillsReportSchema.omit({ studentId: true, shiftId: true, cohortId: true, ...reviewFields }).partial().parse(req.body);
       const existing = await storage.getIsolatedSkillsReportById(req.params.id);
       if (!existing) {
         return res.status(404).json({ message: "Isolated skills report not found" });
@@ -1550,11 +1560,8 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.patch("/api/admin/preceptor-evaluations/:id/review", async (req, res) => {
     try {
-      const { reviewedBy } = z.object({ reviewedBy: z.string().nullable() }).parse(req.body);
-      if (reviewedBy && (await storage.getUser(reviewedBy))?.role !== "admin") {
-        return res.status(403).json({ message: "Only an admin can review an evaluation" });
-      }
-      const evaluation = await storage.setPreceptorEvaluationReviewed(req.params.id, reviewedBy);
+      const { reviewed } = z.object({ reviewed: z.boolean() }).parse(req.body);
+      const evaluation = await storage.setPreceptorEvaluationReviewed(req.params.id, reviewed ? req.user!.id : null);
       if (!evaluation) {
         return res.status(404).json({ message: "Evaluation not found" });
       }
@@ -2006,20 +2013,23 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         return res.status(400).json({ message: "An account with this email already exists" });
       }
 
-      // Verify invitation token
-      if (invitationToken && cohortId) {
-        const invitations = await storage.getCohortInvitations(cohortId);
-        const validInvitation = invitations.find(
-          (inv: any) => inv.token === invitationToken && inv.status === 'pending'
-        );
-        if (!validInvitation) {
-          return res.status(400).json({ message: "Invalid or expired invitation" });
-        }
+      const strongPassword = newPassword.safeParse(password);
+      if (!strongPassword.success) {
+        return res.status(400).json({ message: strongPassword.error.issues[0].message });
+      }
+
+      // Accounts are by invitation only, and the invitation decides the cohort
+      const invitation = invitationToken && cohortId
+        ? (await storage.getCohortInvitations(String(cohortId))).find(inv =>
+            inv.token === invitationToken && inv.status === "pending" && inv.expiresAt > new Date())
+        : undefined;
+      if (!invitation) {
+        return res.status(400).json({ message: "Invalid or expired invitation" });
       }
 
       const newUser = await storage.createUser({
         username: email,
-        password,
+        password: await hashPassword(strongPassword.data),
         email,
         role: "student",
         name: `${firstName} ${lastName}`,
@@ -2028,20 +2038,9 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         institution,
         studentLevel,
         graduationDate: new Date(graduationDate),
-        cohortId: cohortId || null,
       });
-
-      if (cohortId) {
-        await storage.enrollStudent(newUser.id, cohortId);
-
-        if (invitationToken) {
-          const invitations = await storage.getCohortInvitations(cohortId);
-          const invitation = invitations.find((inv: any) => inv.token === invitationToken);
-          if (invitation) {
-            await storage.updateCohortInvitationStatus(invitation.id, 'accepted');
-          }
-        }
-      }
+      await storage.enrollStudent(newUser.id, invitation.cohortId);
+      await storage.updateCohortInvitationStatus(invitation.id, "accepted");
 
       const { password: _, ...userResponse } = newUser;
       res.status(201).json({
@@ -2056,7 +2055,8 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   });
 
   // Object storage routes for EKG strip uploads
-  app.get("/objects/:objectPath(*)", async (req, res) => {
+  app.get("/objects/:objectPath(*)", loadUser, async (req, res) => {
+    if (!req.user) return res.sendStatus(401);
     const objectStorageService = new ObjectStorageService();
     try {
       const objectFile = await objectStorageService.getObjectEntityFile(
@@ -2070,12 +2070,6 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       }
       return res.sendStatus(500);
     }
-  });
-
-  app.post("/api/objects/upload", async (req, res) => {
-    const objectStorageService = new ObjectStorageService();
-    const uploadURL = await objectStorageService.getObjectEntityUploadURL();
-    res.json({ uploadURL });
   });
 
   app.put("/api/ekg-images", async (req, res) => {
@@ -2098,13 +2092,15 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   });
 
-  // Instructors API routes
+  // Instructors API routes. Passwords live with the login in users, so they are never saved or sent here.
+  const instructorDetailsSchema = insertInstructorSchema.omit({ password: true });
+  const withoutPassword = ({ password, ...instructor }: Instructor) => instructor;
+
   app.get("/api/instructors", async (req, res) => {
     try {
-      const instructors = await storage.getAllInstructors();
-      res.json(instructors);
+      res.json((await storage.getAllInstructors()).map(withoutPassword));
     } catch (error) {
-      res.status(500).json({ message: "Error fetching instructors", error });
+      res.status(500).json({ message: "Error fetching instructors" });
     }
   });
 
@@ -2114,32 +2110,33 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       if (!instructor) {
         return res.status(404).json({ message: "Instructor not found" });
       }
-      res.json(instructor);
+      res.json(withoutPassword(instructor));
     } catch (error) {
-      res.status(500).json({ message: "Error fetching instructor", error });
+      res.status(500).json({ message: "Error fetching instructor" });
     }
   });
 
   app.post("/api/instructors", async (req, res) => {
     try {
-      const validatedData = insertInstructorSchema.parse(req.body);
-      const instructor = await storage.createInstructor(validatedData);
-      res.status(201).json(instructor);
+      const details = instructorDetailsSchema.parse(req.body);
+      res.status(201).json(withoutPassword(await storage.createInstructor({ ...details, username: details.username || null })));
     } catch (error) {
-      res.status(400).json({ message: "Invalid instructor data", error });
+      console.error("Instructor create error:", error);
+      res.status(400).json({ message: "Invalid instructor data" });
     }
   });
 
+  // Their username and login access are changed through /login below, which keeps their account in step
   app.put("/api/instructors/:id", async (req, res) => {
     try {
-      const validatedData = insertInstructorSchema.parse(req.body);
-      const instructor = await storage.updateInstructor(req.params.id, validatedData);
+      const details = instructorDetailsSchema.omit({ username: true, hasLoginAccess: true, lastLoginAt: true }).parse(req.body);
+      const instructor = await storage.updateInstructor(req.params.id, details);
       if (!instructor) {
         return res.status(404).json({ message: "Instructor not found" });
       }
-      res.json(instructor);
+      res.json(withoutPassword(instructor));
     } catch (error) {
-      res.status(400).json({ message: "Invalid instructor data", error });
+      res.status(400).json({ message: "Invalid instructor data" });
     }
   });
 
@@ -2151,25 +2148,34 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       }
       res.status(204).send();
     } catch (error) {
-      res.status(500).json({ message: "Error deleting instructor", error });
+      res.status(500).json({ message: "Error deleting instructor" });
     }
   });
 
-  // Update instructor login credentials
   app.put("/api/instructors/:id/login", async (req, res) => {
     try {
-      const { username, password, hasLoginAccess } = req.body;
-      const instructor = await storage.updateInstructorLogin(req.params.id, {
-        username,
-        password,
-        hasLoginAccess,
+      const parsed = z.object({
+        username: z.string().trim().min(3, "The username must be at least 3 characters").optional(),
+        password: newPassword.optional(),
+        hasLoginAccess: z.enum(["true", "false"]).optional(),
+      }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      const { password, ...login } = parsed.data;
+      const result = await storage.updateInstructorLogin(req.params.id, {
+        ...login, ...(password && { passwordHash: await hashPassword(password) }),
       });
-      if (!instructor) {
+      if (!result) {
         return res.status(404).json({ message: "Instructor not found" });
       }
-      res.json(instructor);
+      if ("problem" in result) {
+        return res.status(400).json({ message: result.problem });
+      }
+      res.json(withoutPassword(result.instructor));
     } catch (error) {
-      res.status(400).json({ message: "Invalid login data", error });
+      console.error("Instructor login error:", error);
+      res.status(500).json({ message: "The login could not be changed" });
     }
   });
 
@@ -2237,7 +2243,6 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // Student sign up for a shift
   app.post("/api/shifts/:shiftId/signup", async (req, res) => {
     try {
-      console.log("Shift signup request:", { shiftId: req.params.shiftId, body: req.body });
       
       const { studentId } = req.body;
       if (!studentId) {
@@ -2480,6 +2485,10 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       if (!session || !cohort) {
         return res.status(404).json({ message: "Lab session not found" });
       }
+      const onlyStudent = req.user!.role === "student" ? req.user!.id : null;
+      if (onlyStudent && (await storage.getCurrentEnrollment(onlyStudent))?.cohortId !== cohort.id) {
+        return res.status(403).json({ message: "This lab is for another cohort" });
+      }
       const [enrollments, evaluations, allUsers, instructors] = await Promise.all([
         storage.getCurrentEnrollmentsByCohort(cohort.id),
         storage.getLabEvaluations(session.id),
@@ -2501,7 +2510,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
           .map(e => ({ id: e.studentId, name: nameOf(e.studentId) }))
           .sort((a, b) => a.name.localeCompare(b.name)),
         // A student opening the lab only sees their own
-        evaluations: evaluations.filter(e => !req.query.studentId || e.studentId === req.query.studentId).map(e => ({
+        evaluations: evaluations.filter(e => !onlyStudent || e.studentId === onlyStudent).map(e => ({
           ...e, studentName: nameOf(e.studentId), instructorName: e.instructorId ? nameOf(e.instructorId) : null,
         })),
       });
@@ -2561,11 +2570,12 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // A student's entry earns nothing until an instructor approves it.
   app.post("/api/lab-sessions/:id/evaluations", async (req, res) => {
     try {
-      const parsed = labEvaluationSchema.extend({ instructorId: z.string().optional() }).safeParse(req.body);
+      const parsed = labEvaluationSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.issues[0].message });
       }
-      const { instructorId, steps, notes, ...entry } = parsed.data;
+      const { steps, notes, ...entry } = parsed.data;
+      const instructorId = req.user!.role === "instructor" ? req.user!.id : null;
       const { studentId, type, name, result, groupSkills } = entry;
       const session = await storage.getLabSession(req.params.id);
       const cohort = session?.cohortId ? await storage.getCohort(session.cohortId) : undefined;
@@ -2585,7 +2595,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       }
       const evaluation = await storage.createLabEvaluation({
         studentId,
-        instructorId: instructorId ?? null,
+        instructorId,
         reviewStatus: instructorId ? "approved" : "pending",
         cohortId: cohort.id,
         labSessionId: session.id,
@@ -2608,11 +2618,12 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // An instructor approving or declining what a student entered
   app.post("/api/lab-sessions/:id/evaluations/:evaluationId/review", async (req, res) => {
     try {
-      const parsed = z.object({ instructorId: z.string(), approved: z.boolean() }).safeParse(req.body);
+      const parsed = z.object({ approved: z.boolean() }).safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: "The review is missing information" });
       }
-      const { instructorId, approved } = parsed.data;
+      const { approved } = parsed.data;
+      const instructorId = req.user!.id;
       if (!(await teaches(req.params.id, instructorId))) {
         return res.status(403).json({ message: "Only instructors signed up for this lab can review its assessments" });
       }
@@ -2680,6 +2691,9 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       if (!evaluation) {
         return res.status(404).json({ message: "Evaluation not found" });
       }
+      if (req.user!.role !== "admin" && !(await teaches(req.params.id, req.user!.id))) {
+        return res.status(403).json({ message: "Only instructors signed up for this lab can remove its evaluations" });
+      }
       await storage.deleteLabEvaluation(evaluation);
       res.status(204).send();
     } catch (error) {
@@ -2691,14 +2705,10 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // Instructors signing themselves up for a lab, or dropping it
   app.post("/api/lab-sessions/:sessionId/instructor-signup", async (req, res) => {
     try {
-      const instructor = await storage.getUser(String(req.body.instructorId));
-      if (instructor?.role !== "instructor") {
-        return res.status(403).json({ message: "Only instructors can sign up to teach a lab" });
-      }
       if (!(await storage.getLabSession(req.params.sessionId))) {
         return res.status(404).json({ message: "This lab is no longer scheduled" });
       }
-      await storage.addLabSessionInstructor(req.params.sessionId, instructor.id);
+      await storage.addLabSessionInstructor(req.params.sessionId, req.user!.id);
       res.json({ message: "Signed up for lab session" });
     } catch (error) {
       console.error("Lab signup error:", error);
@@ -2708,99 +2718,11 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.delete("/api/lab-sessions/:sessionId/instructor-signup", async (req, res) => {
     try {
-      await storage.removeLabSessionInstructor(req.params.sessionId, String(req.body.instructorId));
+      await storage.removeLabSessionInstructor(req.params.sessionId, req.user!.id);
       res.json({ message: "Dropped lab session" });
     } catch (error) {
       console.error("Lab drop error:", error);
       res.status(500).json({ message: "Failed to drop lab session" });
-    }
-  });
-
-  // Seed sample instructors (development only)
-  app.post("/api/instructors/seed", async (req, res) => {
-    try {
-      const sampleInstructors = [
-        {
-          firstName: "Sarah",
-          lastName: "Johnson",
-          email: "sarah.johnson@ems.edu",
-          phone: "555-0101",
-          certificationLevel: "Paramedic",
-          yearsExperience: 8,
-          specialties: "Cardiac, Advanced Airway",
-          status: "active",
-          notes: "Lead instructor for advanced cardiac protocols",
-          username: "sjohnson",
-          password: "instructor123",
-          hasLoginAccess: "true"
-        },
-        {
-          firstName: "Michael",
-          lastName: "Chen",
-          email: "michael.chen@ems.edu",
-          phone: "555-0102",
-          certificationLevel: "AEMT",
-          yearsExperience: 5,
-          specialties: "Trauma, IV Therapy",
-          status: "active",
-          notes: "Specializes in trauma scenarios and IV skills",
-          username: "mchen",
-          password: "instructor456",
-          hasLoginAccess: "true"
-        },
-        {
-          firstName: "Jessica",
-          lastName: "Martinez",
-          email: "jessica.martinez@ems.edu",
-          phone: "555-0103",
-          certificationLevel: "EMT",
-          yearsExperience: 3,
-          specialties: "Patient Assessment, BLS",
-          status: "active",
-          notes: "Excellent with basic life support training",
-          hasLoginAccess: "false"
-        },
-        {
-          firstName: "David",
-          lastName: "Thompson",
-          email: "david.thompson@ems.edu",
-          phone: "555-0104",
-          certificationLevel: "Paramedic",
-          yearsExperience: 12,
-          specialties: "Pediatric Emergency Care, Flight Medicine",
-          status: "active",
-          notes: "Former flight paramedic with extensive pediatric experience",
-          username: "dthompson",
-          password: "instructor789",
-          hasLoginAccess: "true"
-        },
-        {
-          firstName: "Amanda",
-          lastName: "Rodriguez",
-          email: "amanda.rodriguez@ems.edu",
-          phone: "555-0105",
-          certificationLevel: "EMR",
-          yearsExperience: 1,
-          specialties: "Basic Skills, CPR",
-          status: "active",
-          notes: "New instructor focusing on fundamental skills",
-          hasLoginAccess: "false"
-        }
-      ];
-
-      const createdInstructors = [];
-      for (const instructorData of sampleInstructors) {
-        const instructor = await storage.createInstructor(instructorData);
-        createdInstructors.push(instructor);
-      }
-
-      res.json({ 
-        message: "Sample instructors created successfully", 
-        count: createdInstructors.length,
-        instructors: createdInstructors 
-      });
-    } catch (error) {
-      res.status(500).json({ message: "Error creating sample instructors", error });
     }
   });
 
@@ -3316,7 +3238,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   app.get("/api/gemsis-reports/shift/:shiftId", async (req, res) => {
     try {
       const reports = await storage.getGemsisReportsByShift(req.params.shiftId);
-      res.json(reports);
+      res.json(reports.filter(report => req.user!.role === "admin" || report.studentId === req.user!.id));
     } catch (error) {
       res.status(500).json({ message: "Error fetching GEMSIS reports", error });
     }

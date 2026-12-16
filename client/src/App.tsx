@@ -50,6 +50,7 @@ import InstructorMyLabShifts from "@/pages/instructor-my-lab-shifts";
 import FieldClinicalShiftSettings from "@/pages/field-clinical-shift-settings";
 import SiteEvaluation from "@/pages/site-evaluation";
 import AppLayout from "@/components/layout/app-layout";
+import { RequireRole } from "@/components/require-role";
 
 
 function Router() {
@@ -155,7 +156,9 @@ function App() {
       <AuthProvider>
         <TooltipProvider>
           <Toaster />
-          <Router />
+          <RequireRole>
+            <Router />
+          </RequireRole>
         </TooltipProvider>
       </AuthProvider>
     </QueryClientProvider>

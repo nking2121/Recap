@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type SignupWindow, type InsertSignupWindow, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, signupWindows, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
+import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type SignupWindow, type InsertSignupWindow, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, loginSessions, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, signupWindows, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
 import { PATIENT_CARE_SHIFT_TYPES, preceptorEvaluationLinks } from "@shared/schema";
 import type { EvaluationRequest, PreceptorEvaluationFormData, SubmittedVia, UnevaluatedShift } from "@shared/preceptorEvaluation";
 import { DEFAULT_LAB_POLICY, DEFAULT_PCR_POLICY, documentationDeadline, dropProblem, findSignupWindow, type LabPolicy, type PcrPolicy } from "@shared/shiftPolicies";
@@ -164,7 +164,8 @@ export interface IStorage {
   getInstructor(id: string): Promise<Instructor | undefined>;
   createInstructor(instructor: InsertInstructor): Promise<Instructor>;
   updateInstructor(id: string, instructor: InsertInstructor): Promise<Instructor | undefined>;
-  updateInstructorLogin(id: string, loginData: { username?: string; password?: string; hasLoginAccess?: string }): Promise<Instructor | undefined>;
+  updateInstructorLogin(id: string, login: { username?: string; passwordHash?: string; hasLoginAccess?: string }): Promise<{ instructor: Instructor } | { problem: string } | undefined>;
+  setPassword(userId: string, passwordHash: string): Promise<boolean>;
   deleteInstructor(id: string): Promise<boolean>;
 
   // Patient Care Reports
@@ -240,6 +241,7 @@ export interface IStorage {
   // GEMSIS Reports
   getGemsisReportsByShift(shiftId: string): Promise<GemsisReport[]>;
   createGemsisReport(report: InsertGemsisReport): Promise<GemsisReport>;
+  getGemsisReport(id: string): Promise<GemsisReport | undefined>;
   deleteGemsisReport(id: string): Promise<boolean>;
 
   // Skill Success Rates
@@ -261,6 +263,16 @@ export class DatabaseStorage implements IStorage {
   async createUser(insertUser: InsertUser): Promise<User> {
     const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+
+  // Also signs them out everywhere, since the old password may be why it's being changed
+  async setPassword(userId: string, passwordHash: string): Promise<boolean> {
+    return await db.transaction(async (tx) => {
+      const changed = await tx.update(users).set({ password: passwordHash, updatedAt: new Date() })
+        .where(eq(users.id, userId)).returning({ id: users.id });
+      await tx.delete(loginSessions).where(eq(loginSessions.userId, userId));
+      return changed.length > 0;
+    });
   }
 
   async getAllUsers(): Promise<User[]> {
@@ -1153,29 +1165,60 @@ export class DatabaseStorage implements IStorage {
     return instructor || undefined;
   }
 
-  async updateInstructorLogin(id: string, loginData: { username?: string; password?: string; hasLoginAccess?: string }): Promise<Instructor | undefined> {
-    const updateData: any = {
-      updatedAt: new Date(),
-    };
+  // An instructor signs in with the users row that has their username, so both are kept in step
+  async updateInstructorLogin(id: string, login: { username?: string; passwordHash?: string; hasLoginAccess?: string }): Promise<{ instructor: Instructor } | { problem: string } | undefined> {
+    return await db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(instructors).where(eq(instructors.id, id)).for("update");
+      if (!existing) return undefined;
+      const username = login.username || existing.username;
+      const hasLoginAccess = login.hasLoginAccess ?? existing.hasLoginAccess;
+      const [account] = existing.username
+        ? await tx.select().from(users).where(and(eq(users.username, existing.username), eq(users.role, "instructor")))
+        : [];
 
-    if (loginData.username !== undefined) {
-      updateData.username = loginData.username;
-    }
-    if (loginData.password !== undefined) {
-      // In a real application, you would hash the password here
-      updateData.password = loginData.password;
-    }
-    if (loginData.hasLoginAccess !== undefined) {
-      updateData.hasLoginAccess = loginData.hasLoginAccess;
-    }
+      if (username && username !== account?.username) {
+        const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.username, username));
+        if (taken) return { problem: "That username is already taken" };
+      }
+      if (account) {
+        await tx.update(users).set({
+          username: username!,
+          loginEnabled: hasLoginAccess === "true",
+          ...(login.passwordHash && { password: login.passwordHash }),
+          updatedAt: new Date(),
+        }).where(eq(users.id, account.id));
+        await tx.delete(loginSessions).where(eq(loginSessions.userId, account.id));
+      } else if (hasLoginAccess === "true") {
+        if (!username || !login.passwordHash) return { problem: "Choose a username and password for this instructor" };
+        await tx.insert(users).values({
+          username,
+          password: login.passwordHash,
+          email: existing.email,
+          role: "instructor",
+          name: `${existing.firstName} ${existing.lastName}`,
+          firstName: existing.firstName,
+          lastName: existing.lastName,
+        });
+      }
 
-    const [instructor] = await db.update(instructors).set(updateData).where(eq(instructors.id, id)).returning();
-    return instructor || undefined;
+      const [instructor] = await tx.update(instructors).set({ username, hasLoginAccess, updatedAt: new Date() })
+        .where(eq(instructors.id, id)).returning();
+      return { instructor };
+    });
   }
 
+  // Their login stays, since past evaluations refer to it, but it can no longer be used
   async deleteInstructor(id: string): Promise<boolean> {
-    const result = await db.delete(instructors).where(eq(instructors.id, id));
-    return result.rowCount ? result.rowCount > 0 : false;
+    return await db.transaction(async (tx) => {
+      const [removed] = await tx.delete(instructors).where(eq(instructors.id, id)).returning();
+      if (!removed) return false;
+      if (removed.username) {
+        const accounts = await tx.update(users).set({ loginEnabled: false, updatedAt: new Date() })
+          .where(and(eq(users.username, removed.username), eq(users.role, "instructor"))).returning({ id: users.id });
+        for (const account of accounts) await tx.delete(loginSessions).where(eq(loginSessions.userId, account.id));
+      }
+      return true;
+    });
   }
 
   // Patient Care Reports
@@ -1818,6 +1861,11 @@ export class DatabaseStorage implements IStorage {
   async createGemsisReport(insertReport: InsertGemsisReport): Promise<GemsisReport> {
     const [report] = await db.insert(gemsisReports).values(insertReport).returning();
     return report;
+  }
+
+  async getGemsisReport(id: string): Promise<GemsisReport | undefined> {
+    const [report] = await db.select().from(gemsisReports).where(eq(gemsisReports.id, id));
+    return report || undefined;
   }
 
   async deleteGemsisReport(id: string): Promise<boolean> {

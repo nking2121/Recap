@@ -5,6 +5,7 @@ import helmet from "helmet";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { setupSwagger } from "./swagger";
+import { hashPlainTextPasswords } from "./auth";
 
 const app = express();
 
@@ -27,8 +28,8 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
-// Setup Swagger API documentation
-setupSwagger(app);
+// API documentation, for development only: it has no login of its own
+if (app.get("env") === "development") setupSwagger(app);
 
 // Debug route to show current portal state
 app.get('/debug', (req, res) => {
@@ -87,6 +88,8 @@ export { ProgressTrackingService } from './services/ProgressTrackingService';
 export { ProgressCalculationEngine } from './services/ProgressCalculationEngine';
 
 (async () => {
+  await hashPlainTextPasswords();
+
   // Register API routes FIRST (before Vite catch-all)
   const server = await registerRoutes(app);
 

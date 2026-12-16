@@ -41,7 +41,7 @@ export function useLabSignup(onDone?: () => void) {
   const useSignupMutation = (method: "POST" | "DELETE", title: string, failed: string) =>
     useMutation({
       mutationFn: (sessionId: string) =>
-        apiRequest(method, `/api/lab-sessions/${sessionId}/instructor-signup`, { instructorId }),
+        apiRequest(method, `/api/lab-sessions/${sessionId}/instructor-signup`),
       onSuccess: async () => {
         await queryClient.invalidateQueries({ queryKey: ["/api/lab-sessions"] });
         toast({ title });

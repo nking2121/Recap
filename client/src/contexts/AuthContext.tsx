@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import { apiRequest, onSignedOut, queryClient } from '@/lib/queryClient';
 
-interface User {
+export interface User {
   id: string;
   username: string;
   name: string;
@@ -14,8 +15,8 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
-  login: (userData: User, token: string) => void;
-  logout: () => void;
+  login: (userData: User) => void;
+  logout: () => Promise<void>;
   isAuthenticated: boolean;
   isLoading: boolean;
 }
@@ -34,44 +35,59 @@ interface AuthProviderProps {
   children: ReactNode;
 }
 
+/** Keeps track of who is signed in. The server decides that from a cookie; this only asks and remembers the answer. */
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const currentId = useRef<string | null>(null);
+  // Raised on every sign-in and sign-out, so a slower check that started before one can't undo it
+  const changes = useRef(0);
 
-  useEffect(() => {
-    // Check for existing user data in localStorage on app start
-    const storedUser = localStorage.getItem('user');
-    const storedToken = localStorage.getItem('token');
-    
-    if (storedUser && storedToken) {
-      try {
-        const userData = JSON.parse(storedUser);
-        setUser(userData);
-      } catch (error) {
-        console.error('Error parsing stored user data:', error);
-        localStorage.removeItem('user');
-        localStorage.removeItem('token');
-      }
-    }
-    
-    setIsLoading(false);
+  // Everything already loaded belongs to the last person, so it goes when the person changes
+  const change = useCallback((next: User | null) => {
+    changes.current += 1;
+    if ((next?.id ?? null) !== currentId.current) queryClient.clear();
+    currentId.current = next?.id ?? null;
+    setUser(next);
   }, []);
 
-  const login = (userData: User, token: string) => {
-    setUser(userData);
-    localStorage.setItem('user', JSON.stringify(userData));
-    localStorage.setItem('token', token);
-  };
+  const check = useCallback(async () => {
+    const startedAt = changes.current;
+    try {
+      const res = await fetch('/api/auth/me');
+      if (!res.ok) return; // the server is having trouble, which doesn't mean they are signed out
+      const { user: current } = await res.json();
+      if (startedAt === changes.current && (current?.id ?? null) !== currentId.current) change(current);
+    } catch {
+      // Offline: keep what is on screen
+    } finally {
+      setIsLoading(false);
+    }
+  }, [change]);
 
-  const logout = () => {
-    setUser(null);
+  useEffect(() => {
+    // Left over from before logins were kept in a cookie
     localStorage.removeItem('user');
     localStorage.removeItem('token');
+    check();
+    // Another tab may have signed out or signed in as someone else
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    const stopListening = onSignedOut(check);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      stopListening();
+    };
+  }, [check]);
+
+  const logout = async () => {
+    await apiRequest('POST', '/api/auth/logout');
+    change(null);
   };
 
   const value: AuthContextType = {
     user,
-    login,
+    login: change,
     logout,
     isAuthenticated: !!user,
     isLoading,
@@ -83,4 +99,3 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     </AuthContext.Provider>
   );
 };
-

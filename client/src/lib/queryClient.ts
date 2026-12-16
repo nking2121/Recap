@@ -1,4 +1,4 @@
-import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryFunction } from "@tanstack/react-query";
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL ?? "";
 
@@ -75,7 +75,21 @@ export const getQueryFn: <T>(options: {
     }
   };
 
+const signedOutListeners = new Set<() => void>();
+
+/** Calls back when the server says nobody is signed in, such as when a login has expired */
+export function onSignedOut(listener: () => void): () => void {
+  signedOutListeners.add(listener);
+  return () => { signedOutListeners.delete(listener); };
+}
+
 export const queryClient = new QueryClient({
+  // Only when loading a page: a form that can't be saved stays open, so nothing typed into it is lost
+  queryCache: new QueryCache({
+    onError: (error) => {
+      if (error instanceof Error && error.message.startsWith("401:")) signedOutListeners.forEach(listener => listener());
+    },
+  }),
   defaultOptions: {
     queries: {
       queryFn: getQueryFn({ on401: "throw" }),

@@ -15,8 +15,16 @@ export const users = pgTable("users", {
   institution: text("institution"),
   studentLevel: text("student_level"),
   graduationDate: timestamp("graduation_date"),
+  loginEnabled: boolean("login_enabled").notNull().default(true),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
+});
+
+// Who is signed in, by a hash of the token in their browser's cookie
+export const loginSessions = pgTable("login_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
 export const paramedicRequirements = pgTable("paramedic_requirements", {
@@ -801,9 +809,9 @@ export const instructors = pgTable("instructors", {
   certificationLevel: varchar("certification_level").notNull(), // EMR, EMT, AEMT, Paramedic
   status: varchar("status").default("active"), // active, inactive
   notes: text("notes"),
-  // Login credentials
+  // Their login is the row in users with this username, which holds the password
   username: varchar("username").unique(),
-  password: varchar("password"),
+  password: varchar("password"), // no longer used; always empty
   hasLoginAccess: varchar("has_login_access").default("false"), // "true" or "false"
   lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").defaultNow(),

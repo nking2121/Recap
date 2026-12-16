@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { EvaluationDetails } from "./evaluation-details";
@@ -21,13 +20,12 @@ export function EvaluationReviewDialog({ evaluation, studentName, onClose }: {
   studentName?: string;
   onClose: () => void;
 }) {
-  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
   const review = useMutation({
     mutationFn: (reviewed: boolean) =>
-      apiRequest("PATCH", `/api/admin/preceptor-evaluations/${evaluation.id}/review`, { reviewedBy: reviewed ? user!.id : null }),
+      apiRequest("PATCH", `/api/admin/preceptor-evaluations/${evaluation.id}/review`, { reviewed }),
     onSuccess: (_response, reviewed) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/preceptor-evaluations"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/students", evaluation.studentId, "preceptor-evaluations"] });

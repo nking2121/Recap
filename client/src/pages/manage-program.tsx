@@ -17,7 +17,8 @@ import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { isStateFormQuery, useStateForm } from "@/hooks/use-state-form";
 import { itemName } from "@shared/stateForms";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
+import { ResetPasswordButton } from "@/components/reset-password-button";
 import { 
   Users, 
   GraduationCap, 
@@ -173,14 +174,15 @@ const instructorSchema = z.object({
   password: z.string().optional(),
   hasLoginAccess: z.boolean().default(false),
 }).refine((data) => {
-  // If login access is enabled, username and password are required
-  if (data.hasLoginAccess) {
-    return data.username && data.username.length > 0 && data.password && data.password.length > 0;
-  }
-  return true;
+  return !data.hasLoginAccess || !!data.username;
 }, {
-  message: "Username and password are required when login access is enabled",
-  path: ["username", "password"],
+  message: "Enter a username",
+  path: ["username"],
+}).refine((data) => {
+  return !data.hasLoginAccess || (data.password ?? "").length >= 8;
+}, {
+  message: "Enter a password of at least 8 characters",
+  path: ["password"],
 });
 
 type InstructorFormData = z.infer<typeof instructorSchema>;
@@ -487,15 +489,12 @@ export default function ManageProgram() {
   // Create instructor mutation
   const createInstructorMutation = useMutation({
     mutationFn: async (data: InstructorFormData) => {
-      console.log('createInstructorMutation.mutationFn called with:', data);
-      
       // Process the data for the API
       const processedData = {
         ...data,
         hasLoginAccess: data.hasLoginAccess ? "true" : "false",
       };
       
-      console.log('Processed instructor data being sent to API:', processedData);
       
       // Create instructor first
       const instructorResponse = await apiRequest("POST", "/api/instructors", processedData);
@@ -513,7 +512,6 @@ export default function ManageProgram() {
             lastName: data.lastName,
           };
           
-          console.log('Creating user account for instructor:', userData);
           await apiRequest("POST", "/api/users", userData);
           
           toast({
@@ -525,7 +523,7 @@ export default function ManageProgram() {
           // Don't fail the entire operation, just log the error
           toast({
             title: "Warning",
-            description: "Instructor created but user account creation failed. Please contact support.",
+            description: `The instructor was added, but their login wasn't created. ${errorMessage(userError)}`,
             variant: "destructive",
           });
         }
@@ -553,7 +551,6 @@ export default function ManageProgram() {
   });
 
   const handleCreateInstructor = (data: InstructorFormData) => {
-    console.log('handleCreateInstructor called with data:', data);
     console.log('Form validation state:', instructorForm.formState);
     createInstructorMutation.mutate(data);
   };
@@ -591,16 +588,8 @@ export default function ManageProgram() {
       
       console.log('updateInstructorMutation.mutationFn called with:', data);
       
-      // Process the data for the API - preserve existing login access settings
-      const processedData = {
-        ...data,
-        // Keep existing login access settings unchanged
-        hasLoginAccess: editingInstructor.hasLoginAccess,
-        username: editingInstructor.username || "",
-        password: editingInstructor.password || "",
-      };
-      
-      console.log('Processed instructor data being sent to API:', processedData);
+      // Login access isn't changed here
+      const processedData = data;
       
       // Update instructor
       const instructorResponse = await apiRequest("PUT", `/api/instructors/${editingInstructor.id}`, processedData);
@@ -1519,6 +1508,13 @@ export default function ManageProgram() {
                               <Edit className="h-4 w-4 mr-2" />
                               Edit
                             </Button>
+                            {instructor.username && instructor.hasLoginAccess === "true" && (
+                              <ResetPasswordButton
+                                name={`${instructor.firstName} ${instructor.lastName}`}
+                                username={instructor.username}
+                                url={`/api/instructors/${instructor.id}/login`}
+                              />
+                            )}
                           </div>
                         </div>
                         {instructor.notes && (

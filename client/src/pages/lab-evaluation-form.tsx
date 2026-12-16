@@ -129,7 +129,7 @@ export default function LabEvaluationForm() {
   const [result, setResult] = useState("");
   const [notes, setNotes] = useState("");
 
-  const queryKey = [`/api/lab-sessions/${sessionId}/evaluations${isStudent ? `?studentId=${user.id}` : ""}`];
+  const queryKey = [`/api/lab-sessions/${sessionId}/evaluations`];
   const { data, isLoading } = useQuery<LabEvaluations>({
     queryKey,
     enabled: !!sessionId,
@@ -192,7 +192,6 @@ export default function LabEvaluationForm() {
         skillsByStudent[entry.studentId] = [...(skillsByStudent[entry.studentId] ?? []), entry.skill];
       }
       await apiRequest("POST", `/api/lab-sessions/${sessionId}/evaluations`, {
-        instructorId: isStudent ? undefined : user?.id,
         studentId,
         type,
         name: requirement?.name,
@@ -218,7 +217,7 @@ export default function LabEvaluationForm() {
 
   const reviewMutation = useMutation({
     mutationFn: async ({ evaluationId, approved }: { evaluationId: string; approved: boolean }) => {
-      await apiRequest("POST", `/api/lab-sessions/${sessionId}/evaluations/${evaluationId}/review`, { instructorId: user?.id, approved });
+      await apiRequest("POST", `/api/lab-sessions/${sessionId}/evaluations/${evaluationId}/review`, { approved });
     },
     onSuccess: (_data, { approved }) =>
       toast(approved
