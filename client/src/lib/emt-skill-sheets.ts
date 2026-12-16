@@ -1,7 +1,8 @@
 // Skill sheets for every EMT lab skill, copied from the state's 2023 EMT Lab Manual with typos corrected.
 // Medication Administration has no sheet of its own: instructors choose one of the medication sheets.
-// A { prompt } is read out by the evaluator or heads the steps below it, so it is not checked off.
-export type SheetLine = string | { prompt: string };
+// A { heading } starts a new part of the skill. A { prompt } is read out by the evaluator or introduces the
+// next few steps. Neither is checked off.
+export type SheetLine = string | { prompt: string } | { heading: string };
 
 export const EMT_SKILL_SHEETS: Record<string, SheetLine[]> = {
   "Lifting and Transferring a Patient to a Stretcher": [
@@ -472,36 +473,36 @@ export const EMT_SKILL_SHEETS: Record<string, SheetLine[]> = {
   ],
   "Donning & Doffing of PPE Gown, Gloves, Mask & Goggles/Face Shield": [
     "Select appropriate size and type of PPE gown, gloves, mask and goggles/face shield",
-    { prompt: "Donning of Gown" },
+    { heading: "Donning of Gown" },
     "Open and unfold gown",
     "Facing the back opening of the gown place arms through each sleeve",
     "Fasten the neck opening",
     "Secure gown at waist ensuring the back of clothing is covered",
-    { prompt: "Donning of Mask" },
+    { heading: "Donning of Mask" },
     "Secure ties or elastic bands at middle of head and neck",
     "Adjust flexible band to nose bridge",
     "Ensure snug fit to face and below chin",
-    { prompt: "Donning of Goggles/Face Shield" },
+    { heading: "Donning of Goggles/Face Shield" },
     "Apply to face and adjust to fit",
-    { prompt: "Donning of Gloves" },
+    { heading: "Donning of Gloves" },
     "Examine hands for jewelry or nails that may damage examination gloves",
     "Pull gloves on each hand one at a time ensuring they extend above the cuff of the gown",
     "Identify appropriate waste container",
-    { prompt: "Removal of Gloves" },
+    { heading: "Removal of Gloves" },
     "Grasp the palm of one gloved hand with the other gloved hand",
     "Remove first glove by peeling down into palm of other gloved hand",
     "Hold removed glove in palm of gloved hand",
     "Slide fingers under cuff of remaining glove at the wrist being careful not to touch the outside of the glove",
     "Peel the remaining glove off and over the first glove",
     "Properly disposes of gloves in appropriate waste container",
-    { prompt: "Removal of Goggles/Face Shield" },
+    { heading: "Removal of Goggles/Face Shield" },
     "Be cautious as not to touch the outside of goggles or face shield",
     "Properly dispose of goggles/face shield in appropriate waste container",
-    { prompt: "Removal of Gown" },
+    { heading: "Removal of Gown" },
     "Unfasten gown at neck and waist",
     "Remove gown by turning it inward while holding it away from self, keeping it from touching the floor, ensuring the outside of the gown is not touched",
     "Dispose of inside out gown in appropriate waste container",
-    { prompt: "Removal of Mask" },
+    { heading: "Removal of Mask" },
     "Ensure that student does not touch the front of the mask",
     "After removal of gloves, grasp only bottom then top ties/elastic bands and remove",
     "Properly dispose of mask in appropriate waste container",
@@ -593,14 +594,14 @@ export const EMT_SKILL_SHEETS: Record<string, SheetLine[]> = {
     "Demonstrate safe lifting technique (proper body mechanics)",
   ],
   "Basic Airway Maneuvers (Head-Tilt, Chin-Lift and Jaw-Thrust)": [
-    { prompt: "Head-Tilt, Chin-Lift Maneuver" },
+    { heading: "Head-Tilt, Chin-Lift Maneuver" },
     "Apply appropriate PPE",
     "Place one hand on patient’s forehead",
     "Properly place fingertips of other hand on patient’s lower jaw",
     "Appropriately tilt patient’s head and open airway",
     "Do not compress soft tissue under patient’s chin",
     "Do not close patient’s mouth",
-    { prompt: "Jaw-Thrust Maneuver" },
+    { heading: "Jaw-Thrust Maneuver" },
     "Apply appropriate PPE",
     "Kneel above the patient’s head",
     "Place hands appropriately on each side of the patient’s head",

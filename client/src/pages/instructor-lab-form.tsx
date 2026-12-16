@@ -36,28 +36,48 @@ interface LabEvaluations {
     subcategory: string;
     competencyLevel: string;
     notes: string | null;
+    stepCompletions: { stepId: string; completed: boolean; score?: Score }[] | null;
   }[];
 }
 
+type Score = "0" | "1" | "NA";
+const SCORES: { value: Score; meaning: string }[] = [
+  { value: "0", meaning: "Does not demonstrate competency" },
+  { value: "1", meaning: "Demonstrates competency" },
+  { value: "NA", meaning: "Not applicable" },
+];
+
+/** Points earned out of the applicable criteria, or null when none apply */
+function earnedScore(scores: (Score | undefined)[]) {
+  const earned = scores.filter(score => score === "1").length;
+  const applicable = scores.filter(score => score === "0" || score === "1").length;
+  return applicable > 0 ? `${earned} of ${applicable} points (${Math.round((earned / applicable) * 100)}%)` : null;
+}
+
+const SECTION_BAR = "rounded bg-blue-100 px-3 py-1.5 text-sm font-semibold text-blue-950 dark:bg-blue-900 dark:text-blue-50";
+
 interface ChecklistSection {
   title: string;
-  /** A prompt is shown between the steps without a checkbox */
-  items: { id: string; text: string; isPrompt?: boolean }[];
+  /** Prompts and headings are shown between the steps without a checkbox */
+  items: { id: string; text: string; isPrompt?: boolean; isHeading?: boolean; isScored?: boolean }[];
 }
 
 function skillItems(checklist: string): ChecklistSection["items"] {
-  return SKILL_STEPS[checklist]?.map(step => ({ id: step.id, text: step.description, isPrompt: step.isPrompt }))
+  return SKILL_STEPS[checklist]?.map(step => ({ id: step.id, text: step.description, isPrompt: step.isPrompt, isHeading: step.isHeading }))
     ?? (EMT_SKILL_SHEETS[checklist] ?? []).map((line, index) => ({
       id: `step-${index + 1}`,
-      text: typeof line === "string" ? line : line.prompt,
-      isPrompt: typeof line !== "string",
+      text: typeof line === "string" ? line : "heading" in line ? line.heading : line.prompt,
+      isPrompt: typeof line !== "string" && "prompt" in line,
+      isHeading: typeof line !== "string" && "heading" in line,
     }));
 }
 
 const simulationChecklist: ChecklistSection[] = [
   ...Array.from(new Set(SIMULATION_CRITERIA.map(item => item.category))).map(category => ({
     title: category,
-    items: SIMULATION_CRITERIA.filter(item => item.category === category),
+    items: SIMULATION_CRITERIA
+      .map((item, index) => ({ ...item, text: `${index + 1}. ${item.text}`, isScored: true }))
+      .filter(item => item.category === category),
   })),
   { title: "POST SIMULATION DEBRIEFING (Discussed)", items: DEBRIEFING_QUESTIONS },
 ];
@@ -93,6 +113,7 @@ export default function InstructorLabForm() {
   const [kind, setKind] = useState("");
   const [studentId, setStudentId] = useState("");
   const [checked, setChecked] = useState<string[]>([]);
+  const [scores, setScores] = useState<Record<string, Score>>({});
   const [groupSkills, setGroupSkills] = useState<{ studentId: string; skill: string }[]>([]);
   const [groupStudent, setGroupStudent] = useState("");
   const [groupSkill, setGroupSkill] = useState("");
@@ -110,6 +131,7 @@ export default function InstructorLabForm() {
   const startNextStudent = () => {
     setStudentId("");
     setChecked([]);
+    setScores({});
     setGroupSkills([]);
     setGroupStudent("");
     setGroupSkill("");
@@ -122,6 +144,7 @@ export default function InstructorLabForm() {
     setName(newName);
     setKind("");
     setChecked([]);
+    setScores({});
     setGroupSkills([]);
     setResult("");
   };
@@ -140,7 +163,11 @@ export default function InstructorLabForm() {
     : type === "simulation" ? simulationChecklist
     : skillSteps.length > 0 ? [{ title: "Georgia State Skill Manual Checklist", items: skillSteps }]
     : [];
-  const stepIds = checklist.flatMap(section => section.items.filter(item => !item.isPrompt).map(item => item.id));
+  const items = checklist.flatMap(section => section.items);
+  const stepIds = items.filter(item => !item.isPrompt && !item.isHeading && !item.isScored).map(item => item.id);
+  const scoredIds = items.filter(item => item.isScored).map(item => item.id);
+  const isAllChecked = checked.length === stepIds.length && scoredIds.every(id => scores[id] === "1");
+  const isFullyScored = scoredIds.every(id => scores[id]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -154,7 +181,10 @@ export default function InstructorLabForm() {
         type,
         name: requirement?.name,
         result,
-        steps: stepIds.map(stepId => ({ stepId, completed: checked.includes(stepId) })),
+        steps: [
+          ...scoredIds.map(stepId => ({ stepId, completed: scores[stepId] === "1", score: scores[stepId] })),
+          ...stepIds.map(stepId => ({ stepId, completed: checked.includes(stepId) })),
+        ],
         groupSkills: skillsByStudent,
         notes,
       });
@@ -250,19 +280,51 @@ export default function InstructorLabForm() {
                 <div className="flex items-center gap-3 rounded-md bg-blue-50 p-3 dark:bg-blue-950">
                   <Checkbox
                     id="check-all"
-                    checked={checked.length === stepIds.length ? true : checked.length > 0 ? "indeterminate" : false}
-                    onCheckedChange={isChecked => setChecked(isChecked ? stepIds : [])}
+                    checked={isAllChecked ? true : checked.length > 0 || Object.keys(scores).length > 0 ? "indeterminate" : false}
+                    onCheckedChange={isChecked => {
+                      setChecked(isChecked ? stepIds : []);
+                      setScores(isChecked ? Object.fromEntries(scoredIds.map(id => [id, "1" as const])) : {});
+                    }}
                   />
                   <label htmlFor="check-all" className="flex-1 cursor-pointer text-sm font-semibold">Check All</label>
                   <span className="text-sm text-muted-foreground">
-                    {checked.length} of {stepIds.length} checked
+                    {scoredIds.length > 0
+                      ? `Earned score: ${earnedScore(Object.values(scores)) ?? "none yet"}`
+                      : `${checked.length} of ${stepIds.length} checked`}
                   </span>
                 </div>
+                {scoredIds.length > 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    {SCORES.map(({ value, meaning }) => `${value} = ${meaning}`).join(" • ")}. Check All gives every criterion a 1.
+                  </p>
+                )}
                 {checklist.map(section => (
                   <div key={section.title} className="space-y-2">
-                    <h3 className="font-semibold border-b pb-1">{section.title}</h3>
-                    {section.items.map(item => item.isPrompt ? (
+                    <h3 className={SECTION_BAR}>{section.title}</h3>
+                    {section.items.map(item => item.isHeading ? (
+                      <h4 key={item.id} className={SECTION_BAR}>{item.text}</h4>
+                    ) : item.isPrompt ? (
                       <p key={item.id} className="rounded bg-muted px-3 py-1.5 text-sm font-medium">{item.text}</p>
+                    ) : item.isScored ? (
+                      <div key={item.id} className="flex items-center justify-between gap-4 text-sm">
+                        <span>{item.text}</span>
+                        <div className="flex shrink-0 gap-1">
+                          {SCORES.map(({ value }) => (
+                            <Button
+                              key={value}
+                              type="button"
+                              size="sm"
+                              className="h-7 w-10 px-0"
+                              variant={scores[item.id] === value ? "default" : "outline"}
+                              aria-label={`${item.text}: ${value}`}
+                              aria-pressed={scores[item.id] === value}
+                              onClick={() => setScores(current => ({ ...current, [item.id]: value }))}
+                            >
+                              {value}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
                     ) : (
                       <div key={item.id} className="flex items-start gap-3">
                         <Checkbox
@@ -285,7 +347,6 @@ export default function InstructorLabForm() {
               <div className="rounded-md border p-4 space-y-3">
                 <h3 className="font-semibold">Skills Performed by Group Members (optional)</h3>
                 <div className="grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
-                  <Picker label="Group Member" value={groupStudent} onChange={setGroupStudent} options={studentOptions} placeholder="Choose a student" />
                   <Picker
                     label="Skill Performed"
                     value={groupSkill}
@@ -293,6 +354,7 @@ export default function InstructorLabForm() {
                     options={requirements.groupSkills.map(toOption)}
                     placeholder="Choose a skill"
                   />
+                  <Picker label="Group Member" value={groupStudent} onChange={setGroupStudent} options={studentOptions} placeholder="Choose a student" />
                   <Button
                     type="button"
                     variant="outline"
@@ -307,7 +369,7 @@ export default function InstructorLabForm() {
                 </div>
                 {groupSkills.map((entry, index) => (
                   <div key={index} className="flex items-center justify-between rounded bg-muted px-3 py-1 text-sm">
-                    <span>{nameOf(entry.studentId)}: {entry.skill}</span>
+                    <span>{entry.skill}: {nameOf(entry.studentId)}</span>
                     <Button
                       type="button"
                       variant="ghost"
@@ -336,10 +398,15 @@ export default function InstructorLabForm() {
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-end gap-4">
+              {requirement && !isFullyScored && (
+                <p className="text-sm text-muted-foreground">
+                  {scoredIds.filter(id => !scores[id]).length} criteria left to score. Use NA for any that don't apply.
+                </p>
+              )}
               <Button
                 onClick={() => saveMutation.mutate()}
-                disabled={!requirement || !studentId || !result || saveMutation.isPending}
+                disabled={!requirement || !studentId || !result || !isFullyScored || saveMutation.isPending}
               >
                 {saveMutation.isPending ? "Saving..." : "Save Evaluation"}
               </Button>
@@ -352,11 +419,14 @@ export default function InstructorLabForm() {
         <CardHeader><CardTitle>Done in This Lab ({evaluations.length})</CardTitle></CardHeader>
         <CardContent className="space-y-2">
           {evaluations.length === 0 && <p className="text-muted-foreground">No evaluations yet.</p>}
-          {evaluations.map(evaluation => (
+          {evaluations.map(evaluation => {
+            const score = earnedScore((evaluation.stepCompletions ?? []).map(step => step.score));
+            return (
             <div key={evaluation.id} className="flex items-center justify-between gap-4 rounded-md border p-3">
               <div>
                 <p className="font-medium">{evaluation.studentName}</p>
                 <p className="text-sm text-muted-foreground">{evaluation.subcategory} • {evaluation.instructorName}</p>
+                {score && <p className="text-sm text-muted-foreground">Earned score: {score}</p>}
                 {evaluation.notes && <p className="text-sm mt-1">{evaluation.notes}</p>}
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -379,7 +449,8 @@ export default function InstructorLabForm() {
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </CardContent>
       </Card>
     </div>

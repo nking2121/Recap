@@ -1,6 +1,6 @@
 /** Georgia State Skill Manual steps for AEMT and paramedic lab skills; EMT skills are in emt-skill-sheets.ts.
- * They match the state's 2023 AEMT and Paramedic Lab Manuals, with typos corrected. A prompt is read out or heads the steps below it. */
-export const SKILL_STEPS: Record<string, { id: string; description: string; isPrompt?: boolean }[]> = {
+ * They match the state's 2023 AEMT and Paramedic Lab Manuals, with typos corrected. Prompts and headings are not checked off. */
+export const SKILL_STEPS: Record<string, { id: string; description: string; isPrompt?: boolean; isHeading?: boolean }[]> = {
   "Establishing Intravenous Access": [
     { id: "iv-1", description: "Apply appropriate PPE" },
     { id: "iv-2", description: "Check selected IV fluid for correct IV fluid, expiration date, and clarity" },
@@ -321,7 +321,7 @@ export const SKILL_STEPS: Record<string, { id: string; description: string; isPr
     { id: "preload-7", description: "Recheck medication and amount expelling any excess air" }
   ],
   "Draw from Ampule or Vial": [
-    { id: "ampule-heading", description: "AMPULE", isPrompt: true },
+    { id: "ampule-heading", description: "AMPULE", isHeading: true },
     { id: "ampule-1", description: "Apply appropriate PPE" },
     { id: "ampule-2", description: "Select filter needle and appropriately sized syringe for type of administration/medication" },
     { id: "ampule-3", description: "Select the correct medication ampule and Check for concentration, dose, discoloration, and expiration date" },
@@ -331,7 +331,7 @@ export const SKILL_STEPS: Record<string, { id: string; description: string; isPr
     { id: "ampule-7", description: "Recheck medication and amount expelling any excess air or medication" },
     { id: "ampule-8", description: "Remove filter needle and disposes into appropriate sharps container" },
     { id: "ampule-9", description: "Select appropriate needle for medication administration and secure to syringe, expel air" },
-    { id: "vial-heading", description: "VIAL", isPrompt: true },
+    { id: "vial-heading", description: "VIAL", isHeading: true },
     { id: "vial-1", description: "Apply appropriate PPE" },
     { id: "vial-2", description: "Select and prepares appropriate needle and syringe for type of administration/medication" },
     { id: "vial-3", description: "Select the correct medication vial and Check concentration, dose, discoloration, humidity damage, and expiration date" },
@@ -380,6 +380,7 @@ export const SKILL_STEPS: Record<string, { id: string; description: string; isPr
   ]
 };
 
+/** The OEMST Simulation Evaluation Form, in order. Each is scored 0, 1 or NA. */
 export const SIMULATION_CRITERIA = [
   { id: "env-hazards", category: "ASSESSMENT", text: "Assesses the environment and identifies hazards" },
   { id: "primary-assessment", category: "ASSESSMENT", text: "Performs complete primary assessment (LOC & ABCs)" },
@@ -404,7 +405,7 @@ export const SIMULATION_CRITERIA = [
 ];
 
 export const DEBRIEFING_QUESTIONS = [
-  { id: "supposed-to-happen", text: "What was suppose to happen? (desired outcomes, patient care goals)" },
+  { id: "supposed-to-happen", text: "What was supposed to happen? (desired outcomes, patient care goals)" },
   { id: "actually-happened", text: "What actually happened? (discussion and discovery, chronological description of events)" },
   { id: "differences", text: "Were there differences? (compare desired outcomes vs actual outcomes, successes and failures)" },
   { id: "lessons-learned", text: "What can be learned? (key takeaways)" }

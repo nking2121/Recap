@@ -2717,7 +2717,8 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     type: z.enum(["skill", "simulation"]),
     name: z.string().min(1, "Choose what is being evaluated"),
     result: z.enum(["successful", "unsuccessful"]),
-    steps: z.array(z.object({ stepId: z.string(), completed: z.boolean() })),
+    // Simulation criteria are scored as on the state form; the rest are only checked off
+    steps: z.array(z.object({ stepId: z.string(), completed: z.boolean(), score: z.enum(["0", "1", "NA"]).optional() })),
     groupSkills: z.record(z.array(z.string())),
     notes: z.string().trim(),
   });
