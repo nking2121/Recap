@@ -34,6 +34,8 @@ import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialo
 import { queryClient } from "@/lib/queryClient";
 import { format, addHours, isAfter, isBefore, startOfDay } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
+import { isolatedSkillsAllowed } from "@shared/schema";
+import { findShiftSkill } from "@shared/shiftSkills";
 
 export default function StudentMyShifts() {
   const { user } = useAuth();
@@ -65,6 +67,13 @@ export default function StudentMyShifts() {
   const { data: pcrSettings } = useQuery({
     queryKey: ["/api/pcr-settings"],
     queryFn: () => fetch("/api/pcr-settings").then(res => res.json())
+  });
+
+  // The admin's policy on which shifts allow isolated skills
+  const { data: isolatedSkillsSettings } = useQuery<{ enabled: boolean; allowedShiftTypes: string[] }>({
+    queryKey: ["/api/isolated-skills-settings"],
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
   // Fetch GEMSIS Reports for the selected shift
@@ -599,6 +608,7 @@ export default function StudentMyShifts() {
     const docOpen = docStatus.status === "open" || docStatus.status === "in-progress";
     const docLocked = docStatus.status === "locked";
     const docClosed = docStatus.status === "closed" || docLocked;
+    const skillsAllowed = !!isolatedSkillsSettings && isolatedSkillsAllowed(isolatedSkillsSettings, shift.shiftType);
 
     return (
       <Dialog open={!!shift} onOpenChange={() => setSelectedShift(null)}>
@@ -933,15 +943,15 @@ export default function StudentMyShifts() {
               )}
             </div>
 
-            {/* Isolated Skills Section - Not for Leadership Shifts */}
-            {shift.type !== 'leadership_shift' && (
+            {/* Isolated Skills Section - only where the policy allows it, or where skills were already documented */}
+            {(skillsAllowed || shiftIsolatedSkills.length > 0) && (
             <div>
               <div className="flex items-center justify-between mb-4">
                 <h4 className="font-medium flex items-center gap-2">
                   <ClipboardList className="h-4 w-4" />
                   Isolated Skills
                 </h4>
-                {(docOpen) && (
+                {docOpen && skillsAllowed && (
                   <Button 
                     size="sm" 
                     variant="outline"
@@ -976,7 +986,7 @@ export default function StudentMyShifts() {
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="font-medium text-sm">
-                              {skill.skillName}
+                              {findShiftSkill(skill.skillName)?.label ?? skill.skillName}
                             </div>
                             <Badge variant={skill.competencyLevel === "successful" ? "default" : "destructive"} className="text-xs">
                               {skill.competencyLevel === "successful" ? "SUCCESSFUL" : "UNSUCCESSFUL"}

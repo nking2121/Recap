@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { randomUUID } from "crypto";
 import { storage, type LabCredit } from "./storage";
 import { db, pool } from "./db";
-import { users, cohorts, studentCompletions, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES } from "@shared/schema";
+import { users, cohorts, studentCompletions, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES, isolatedSkillsAllowed } from "@shared/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import {
   ObjectStorageService,
@@ -1319,72 +1319,9 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.post("/api/patient-care-reports", async (req, res) => {
     try {
-      console.log('Creating PCR with data:', req.body);
-      const validatedData = insertPatientCareReportSchema.parse(req.body);
-      // Automatically set submittedAt since PCRs are no longer drafts
-      validatedData.submittedAt = new Date();
-      console.log('Validated PCR data:', validatedData);
-      const report = await storage.createPatientCareReport(validatedData);
-      console.log('Created PCR report:', report);
-      
-      // NEW: Integrate with progress tracking service
-      console.log('Starting progress tracking integration...');
-      try {
-        console.log('Attempting to import ProgressTrackingService...');
-        const { ProgressTrackingService } = await import('./services/ProgressTrackingService');
-        console.log('ProgressTrackingService imported successfully');
-        
-        const progressService = new ProgressTrackingService();
-        console.log('ProgressTrackingService instantiated');
-        
-        // Get the student's cohort ID for progress tracking
-        console.log('Getting student enrollment for studentId:', validatedData.studentId);
-        const studentEnrollment = await storage.getCurrentEnrollment(validatedData.studentId);
-        console.log('Student enrollment result:', studentEnrollment);
-        
-        if (studentEnrollment) {
-          console.log('Creating PCR object for progress tracking...');
-          // Create a PCR object for progress tracking
-          const pcrForTracking = {
-            id: report.id,
-            studentId: validatedData.studentId,
-            cohortId: studentEnrollment.cohortId,
-            shiftId: validatedData.shiftId,
-            chiefComplaint: validatedData.chiefComplaint || 'Not specified',
-            patientAge: validatedData.patientAge || null,
-            chiefComplaintArray: validatedData.chiefComplaintArray || [],
-            pathologyAssessment: validatedData.pathologyAssessment || [],
-            interventions: [
-              ...(Array.isArray(req.body.cardiacSkills) ? req.body.cardiacSkills : []),
-              ...(Array.isArray(req.body.airwaySkills) ? req.body.airwaySkills : []),
-              ...(Array.isArray(req.body.ivIoBloodDraw) ? req.body.ivIoBloodDraw : []),
-              ...(Array.isArray(req.body.medications) ? req.body.medications : [])
-            ],
-            procedures: validatedData.procedures || []
-          };
-          
-          console.log('PCR object created for tracking:', pcrForTracking);
-          console.log('Debug - Original data:');
-          console.log('  cardiacSkills:', req.body.cardiacSkills);
-          console.log('  airwaySkills:', req.body.airwaySkills);
-          console.log('  ivIoBloodDraw:', req.body.ivIoBloodDraw);
-          console.log('  medications:', req.body.medications);
-          console.log('  Final interventions array:', pcrForTracking.interventions);
-          
-          // Track PCR completion for progress
-          console.log('Calling trackPcrCompletion...');
-          await progressService.trackPcrCompletion(pcrForTracking);
-          console.log(`Progress tracking completed for PCR submission by student ${validatedData.studentId}`);
-        } else {
-          console.log('No student enrollment found for studentId:', validatedData.studentId);
-        }
-      } catch (progressError) {
-        console.error('Progress tracking error (non-blocking):', progressError);
-        console.error('Error stack:', progressError instanceof Error ? progressError.stack : 'No stack trace');
-        // Don't fail the PCR submission if progress tracking fails
-      }
-      
-      res.status(201).json(report);
+      // The cohort comes from the student's enrollment, so it is never taken from the form
+      const { cohortId, ...report } = insertPatientCareReportSchema.parse(req.body);
+      res.status(201).json(await storage.createPatientCareReport(report));
     } catch (error) {
       console.error('Error creating PCR:', error);
       res.status(400).json({ message: "Failed to create PCR report", error: error instanceof Error ? error.message : String(error) });
@@ -1393,19 +1330,17 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   app.patch("/api/patient-care-reports/:id", async (req, res) => {
     try {
-      // Automatically set submittedAt since PCRs are no longer drafts
-      const updateData = { ...req.body, submittedAt: new Date() };
-      const report = await storage.updatePatientCareReport(req.params.id, updateData);
+      const changes = insertPatientCareReportSchema.omit({ studentId: true, shiftId: true, cohortId: true }).partial().parse(req.body);
+      const report = await storage.updatePatientCareReport(req.params.id, changes);
       if (!report) {
         return res.status(404).json({ message: "PCR report not found" });
       }
       res.json(report);
     } catch (error) {
+      console.error('Error updating PCR:', error);
       res.status(400).json({ message: "Failed to update PCR report", error });
     }
   });
-
-
 
   // Get PCRs by shift ID for cohort management
   app.get("/api/pcrs/:shiftId", async (req, res) => {
@@ -1494,56 +1429,32 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   app.post("/api/isolated-skills-reports", async (req, res) => {
     try {
       const validatedData = insertIsolatedSkillsReportSchema.parse(req.body);
-      const report = await storage.createIsolatedSkillsReport(validatedData);
-      
-      // NEW: Integrate with progress tracking service
-      try {
-        const { ProgressTrackingService } = await import('./services/ProgressTrackingService');
-        const progressService = new ProgressTrackingService();
-        
-        // Get the student's cohort ID for progress tracking
-        const studentEnrollment = await storage.getCurrentEnrollment(validatedData.studentId);
-        if (studentEnrollment) {
-          // Track isolated skills completion for progress
-          await progressService.trackIsolatedSkillsCompletion(report);
-          console.log(`Progress tracking completed for isolated skills submission by student ${validatedData.studentId}`);
-        }
-      } catch (progressError) {
-        console.error('Progress tracking error (non-blocking):', progressError);
-        // Don't fail the skills submission if progress tracking fails
+      const shift = await storage.getShift(validatedData.shiftId);
+      if (!shift) {
+        return res.status(404).json({ message: "Shift not found" });
       }
-      
-      res.status(201).json(report);
+      if (!isolatedSkillsAllowed(await storage.getIsolatedSkillsSettings(), shift.shiftType)) {
+        return res.status(403).json({ message: "Your program doesn't allow isolated skills to be documented on this type of shift" });
+      }
+      const { cohortId, ...report } = validatedData;
+      res.status(201).json(await storage.createIsolatedSkillsReport(report));
     } catch (error) {
+      console.error('Error creating isolated skills report:', error);
       res.status(400).json({ message: "Failed to create isolated skills report", error });
     }
   });
 
   app.patch("/api/isolated-skills-reports/:id", async (req, res) => {
     try {
-      const report = await storage.updateIsolatedSkillsReport(req.params.id, req.body);
+      const changes = insertIsolatedSkillsReportSchema.omit({ studentId: true, shiftId: true, cohortId: true }).partial().parse(req.body);
+      const report = await storage.updateIsolatedSkillsReport(req.params.id, changes);
       if (!report) {
         return res.status(404).json({ message: "Isolated skills report not found" });
       }
       res.json(report);
     } catch (error) {
+      console.error('Error updating isolated skills report:', error);
       res.status(400).json({ message: "Failed to update isolated skills report", error });
-    }
-  });
-
-  // Mark isolated skills report as submitted with timestamp
-  app.patch("/api/isolated-skills-reports/:id/submit", async (req, res) => {
-    try {
-      const report = await storage.updateIsolatedSkillsReport(req.params.id, {
-        status: "submitted",
-        submittedAt: new Date()
-      });
-      if (!report) {
-        return res.status(404).json({ message: "Isolated skills report not found" });
-      }
-      res.json(report);
-    } catch (error) {
-      res.status(400).json({ message: "Failed to submit isolated skills report", error });
     }
   });
 
@@ -1820,84 +1731,6 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   });
 
-  // Submit PCR form data and process requirements
-  app.post("/api/shifts/:shiftId/pcr-submit", async (req, res) => {
-    try {
-      const { shiftId } = req.params;
-      const { studentId, pcrData } = req.body;
-      
-      if (!studentId || !pcrData) {
-        return res.status(400).json({ message: "Student ID and PCR data are required" });
-      }
-      
-      // First, mark the PCR as completed
-      await storage.markPcrCompleted(shiftId, studentId);
-      
-      // Then process the PCR data for requirement completions (legacy system)
-      await storage.processPcrForRequirements(pcrData, studentId, shiftId);
-      
-      // NEW: Integrate with progress tracking service
-      console.log('Starting progress tracking integration...');
-      try {
-        console.log('Attempting to import ProgressTrackingService...');
-        const { ProgressTrackingService } = await import('./services/ProgressTrackingService');
-        console.log('ProgressTrackingService imported successfully');
-        
-        const progressService = new ProgressTrackingService();
-        console.log('ProgressTrackingService instantiated');
-        
-        // Get the student's cohort ID for progress tracking
-        console.log('Getting student enrollment for studentId:', studentId);
-        const studentEnrollment = await storage.getCurrentEnrollment(studentId);
-        console.log('Student enrollment result:', studentEnrollment);
-        
-        if (studentEnrollment) {
-          console.log('Creating PCR object for progress tracking...');
-          // Create a PCR object for progress tracking
-          const pcrForTracking = {
-            id: `pcr-${shiftId}-${studentId}`,
-            studentId,
-            cohortId: studentEnrollment.cohortId,
-            shiftId,
-            chiefComplaint: pcrData.chiefComplaint || 'Not specified',
-            patientAge: pcrData.patientAge || null,
-            chiefComplaintArray: pcrData.chiefComplaintArray || [],
-            pathologyAssessment: pcrData.pathologyAssessment || [],
-            interventions: [
-              ...(pcrData.cardiacSkills || []),
-              ...(pcrData.airwaySkills || []),
-              ...(pcrData.ivIoBloodDraw || []),
-              ...(pcrData.medications || [])
-            ],
-            procedures: pcrData.procedures || []
-          };
-          
-          console.log('PCR object created:', pcrForTracking);
-          
-          // Track PCR completion for progress
-          console.log('Calling trackPcrCompletion...');
-          await progressService.trackPcrCompletion(pcrForTracking);
-          console.log(`Progress tracking completed for PCR submission by student ${studentId}`);
-        } else {
-          console.log('No student enrollment found for studentId:', studentId);
-        }
-      } catch (progressError) {
-        console.error('Progress tracking error (non-blocking):', progressError);
-        console.error('Error stack:', progressError instanceof Error ? progressError.stack : 'No stack trace');
-        // Don't fail the PCR submission if progress tracking fails
-      }
-      
-      res.json({ 
-        message: "PCR submitted successfully and requirements processed",
-        studentId,
-        shiftId
-      });
-    } catch (error) {
-      console.error("PCR submission error:", error);
-      res.status(500).json({ message: "Failed to submit PCR", error: error.message });
-    }
-  });
-
   // Test endpoints for PCR requirement integration
   app.get("/api/pcr-requirement-mappings", async (req, res) => {
     try {
@@ -2120,15 +1953,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // Isolated Skills Settings
   app.get("/api/isolated-skills-settings", async (req, res) => {
     try {
-      const settings = await storage.getIsolatedSkillsSettings();
-      if (!settings) {
-        // Return default settings if none exist
-        return res.json({
-          enabled: true,
-          allowedShiftTypes: ["hospital"]
-        });
-      }
-      res.json(settings);
+      res.json(await storage.getIsolatedSkillsSettings());
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch isolated skills settings", error });
     }

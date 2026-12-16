@@ -226,6 +226,8 @@ export const studentCompletions = pgTable("student_completions", {
   shiftId: varchar("shift_id").references(() => shifts.id), // optional link to clinical shift
   labSessionId: varchar("lab_session_id"), // optional link to lab session (string for flexibility)
   labEvaluationId: varchar("lab_evaluation_id").references(() => studentLabCompletions.id), // the lab evaluation that earned this
+  patientCareReportId: varchar("patient_care_report_id").references(() => patientCareReports.id), // the PCR that earned this
+  isolatedSkillsReportId: varchar("isolated_skills_report_id").references(() => isolatedSkillsReports.id), // the isolated skill that earned this
   instructorId: varchar("instructor_id").references(() => users.id), // who verified completion
   notes: text("notes"), // optional context about the completion
   status: text("status").notNull().default("completed"), // "completed", "pending", "rejected"
@@ -475,6 +477,7 @@ export const isolatedSkillsReports = pgTable("isolated_skills_reports", {
   category: text("category").notNull(),
   competencyLevel: text("competency_level").notNull(), // "successful", "unsuccessful"
   stepCompletions: jsonb("step_completions"), // array of {stepId: string, completed: boolean, notes?: string}
+  skillDetails: jsonb("skill_details"), // answers to the skill's fields in SHIFT_SKILLS, by key
   supervisorName: text("supervisor_name"),
   supervisorSignature: text("supervisor_signature"),
   studentNotes: text("student_notes"),
@@ -624,6 +627,14 @@ export const insertShiftSchema = createInsertSchema(shifts).omit({
 
 // Shift types where students treat patients and owe PCRs
 export const PATIENT_CARE_SHIFT_TYPES = ["clinical", "field", "capstone"];
+
+// How the Isolated Skills policy ("hospital", "ambulance") names each kind of shift
+const ISOLATED_SKILLS_SHIFT_GROUPS: Record<string, string> = { clinical: "hospital", field: "ambulance", capstone: "ambulance" };
+
+/** Whether the admin's Isolated Skills policy lets students document isolated skills on this type of shift */
+export function isolatedSkillsAllowed(settings: { enabled: boolean; allowedShiftTypes: string[] }, shiftType: string): boolean {
+  return settings.enabled && settings.allowedShiftTypes.includes(ISOLATED_SKILLS_SHIFT_GROUPS[shiftType]);
+}
 
 // Enhanced shift schema for unified shift creation
 export const unifiedShiftSchema = z.object({

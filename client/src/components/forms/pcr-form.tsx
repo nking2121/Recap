@@ -14,7 +14,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import type { UploadResult } from "@uppy/core";
+import { InterventionPicker, type InterventionDrafts } from "@/components/forms/intervention-picker";
 import { Upload } from "lucide-react";
+import { SHIFT_SKILLS } from "@shared/shiftSkills";
 
 // Schema that works with both complex tracking and server requirements
 const pcrSchema = z.object({
@@ -47,7 +49,8 @@ const pcrSchema = z.object({
     id: z.string(),
     category: z.string(),
     type: z.string(),
-    details: z.record(z.string(), z.string())
+    details: z.record(z.string(), z.string()),
+    successful: z.boolean().optional()
   })).optional(),
   
   medicationInstances: z.array(z.object({
@@ -66,11 +69,6 @@ const pcrSchema = z.object({
   // Legacy fields for backward compatibility
   chiefComplaintArray: z.array(z.string()).min(1, "Chief complaint is required").max(2, "Maximum 2 complaints allowed"),
   pathologyAssessment: z.array(z.string()).min(1, "Pathology assessment is required").max(2, "Maximum 2 pathologies allowed"),
-  cardiacSkills: z.array(z.string()).optional(),
-  airwaySkills: z.array(z.string()).optional(),
-  ivIoBloodDraw: z.array(z.string()).optional(),
-  medicationsArray: z.array(z.string()).optional(),
-  interventionDetails: z.record(z.string(), z.string()).optional(),
   
   // Server JSON fields (will be populated from complex tracking)
   vitalSigns: z.record(z.string(), z.any()).optional(),
@@ -85,15 +83,16 @@ interface PCRFormProps {
   onSubmit: (data: PCRFormData) => void;
   onCancel: () => void;
   initialData?: any; // Allow any type to handle database format
+  isSubmitting?: boolean;
 }
 
-export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProps) {
+export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting }: PCRFormProps) {
   const [activeTab, setActiveTab] = useState("patient");
   const [showInterventions, setShowInterventions] = useState(false);
   const [showVitalSigns, setShowVitalSigns] = useState(false);
-  const [selectedInterventions, setSelectedInterventions] = useState<Set<string>>(new Set());
+  const [interventionDrafts, setInterventionDrafts] = useState<InterventionDrafts>({});
+  const unaddedSkills = SHIFT_SKILLS.filter(skill => skill.value in interventionDrafts);
   const [medicationCounter, setMedicationCounter] = useState(0);
-  const [interventionCounter, setInterventionCounter] = useState(0);
   const [vitalSignsCounter, setVitalSignsCounter] = useState(0);
 
   // Process initialData to ensure proper format for form
@@ -126,7 +125,8 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
         id: id,
         category: intervention.category || "",
         type: intervention.type || "",
-        details: intervention.details || {}
+        details: intervention.details || {},
+        successful: intervention.successful
       }));
     };
 
@@ -147,34 +147,6 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
       }));
     };
 
-    // Extract skills from interventions to populate checkboxes
-    const extractSkillsFromInterventions = (interventions: any) => {
-      if (!interventions || typeof interventions !== 'object') return { cardiacSkills: [], airwaySkills: [], ivIoBloodDraw: [], medicationsArray: [] };
-      
-      const skills: { cardiacSkills: string[], airwaySkills: string[], ivIoBloodDraw: string[], medicationsArray: string[] } = { 
-        cardiacSkills: [], 
-        airwaySkills: [], 
-        ivIoBloodDraw: [], 
-        medicationsArray: [] 
-      };
-      
-      Object.values(interventions).forEach((intervention: any) => {
-        if (intervention.category === "Cardiac Skills") {
-          skills.cardiacSkills.push(intervention.type);
-        } else if (intervention.category === "Airway Skills") {
-          skills.airwaySkills.push(intervention.type);
-        } else if (intervention.category === "IV/IO/Blood Draw Skills") {
-          skills.ivIoBloodDraw.push(intervention.type);
-        } else if (intervention.category === "Medications") {
-          skills.medicationsArray.push(intervention.type);
-        }
-      });
-      
-      return skills;
-    };
-
-    const extractedSkills = extractSkillsFromInterventions(initialData.interventions);
-    
     return {
       // Basic fields - handle database underscore naming vs JavaScript camelCase
       patientAge: initialData.patientAge || initialData.patient_age || 0,
@@ -198,13 +170,6 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
       interventionInstances: convertInterventionsToInstances(initialData.interventions),
       medicationInstances: convertMedicationsToInstances(initialData.medications),
       
-      // Legacy fields - extract from interventions or use existing
-      cardiacSkills: initialData.cardiacSkills || extractedSkills.cardiacSkills || [],
-      airwaySkills: initialData.airwaySkills || extractedSkills.airwaySkills || [],
-      ivIoBloodDraw: initialData.ivIoBloodDraw || extractedSkills.ivIoBloodDraw || [],
-      medicationsArray: initialData.medicationsArray || extractedSkills.medicationsArray || [],
-      interventionDetails: initialData.interventionDetails || {},
-      
       // Server JSON fields
       vitalSigns: initialData.vitalSigns || initialData.vital_signs || {},
       interventions: initialData.interventions || {},
@@ -213,33 +178,14 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
     };
   }, [initialData]);
 
-  // Update counters and selected interventions based on existing data
+  // Update counters based on existing data
   useEffect(() => {
-    if (processedInitialData.interventionInstances?.length) {
-      setInterventionCounter(processedInitialData.interventionInstances.length);
-    }
     if (processedInitialData.vitalSignsInstances?.length) {
       setVitalSignsCounter(processedInitialData.vitalSignsInstances.length);
     }
     if (processedInitialData.medicationInstances?.length) {
       setMedicationCounter(processedInitialData.medicationInstances.length);
     }
-    
-    // Set selected interventions based on existing data
-    const existingInterventions = new Set<string>();
-    if (processedInitialData.cardiacSkills) {
-      processedInitialData.cardiacSkills.forEach((skill: string) => existingInterventions.add(skill));
-    }
-    if (processedInitialData.airwaySkills) {
-      processedInitialData.airwaySkills.forEach((skill: string) => existingInterventions.add(skill));
-    }
-    if (processedInitialData.ivIoBloodDraw) {
-      processedInitialData.ivIoBloodDraw.forEach((skill: string) => existingInterventions.add(skill));
-    }
-    if (processedInitialData.medicationsArray) {
-      processedInitialData.medicationsArray.forEach((skill: string) => existingInterventions.add(skill));
-    }
-    setSelectedInterventions(existingInterventions);
   }, [processedInitialData]);
 
   const form = useForm<PCRFormData>({
@@ -264,11 +210,6 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
       // Legacy fields
       chiefComplaintArray: [],
       pathologyAssessment: [],
-      cardiacSkills: [],
-      airwaySkills: [],
-      ivIoBloodDraw: [],
-      medicationsArray: [],
-      interventionDetails: {},
       
       ...processedInitialData,
     },
@@ -288,6 +229,12 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
     }
     
     if (!data.pathologyAssessment || data.pathologyAssessment.length === 0) {
+      return;
+    }
+
+    // A ticked skill that was never added would be left off the PCR, so it has to be finished or unticked first
+    if (unaddedSkills.length > 0) {
+      setShowInterventions(true);
       return;
     }
     
@@ -321,7 +268,8 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
         acc[intervention.id] = {
           category: intervention.category,
           type: intervention.type,
-          details: intervention.details
+          details: intervention.details,
+          successful: intervention.successful
         };
         return acc;
       }, {} as Record<string, any>) || {},
@@ -745,6 +693,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
                       <div className="flex-1">
                         <div className="text-sm font-medium text-blue-800 mb-2">
                           {intervention.category}: {intervention.type}
+                          {intervention.successful === false && <span className="ml-2 text-red-600">(Unsuccessful)</span>}
                         </div>
                         {Object.keys(intervention.details).length > 0 && (
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm text-blue-700">
@@ -778,737 +727,15 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
             </div>
           )}
 
-          {/* Interventions Section */}
           {showInterventions && (
-            <div className="space-y-6 mt-6 p-4 border rounded-lg bg-gray-50">
-              <h4 className="text-lg font-semibold text-gray-900">Add Interventions</h4>
-              
-                                    {/* Cardiac Skills */}
-                      <div className="space-y-3">
-                        <h5 className="text-md font-medium text-gray-800">Cardiac Skills</h5>
-                        
-                        <div className="space-y-4">
-                          {[
-                            { 
-                              value: "chest-compressions", 
-                              label: "Chest Compressions"
-                            },
-                            { 
-                              value: "defibrillation", 
-                              label: "Defibrillation",
-                              detailFields: [
-                                { key: "energy", label: "Energy (J)", placeholder: "120, 150, 200, etc." },
-                                { key: "shocks", label: "# of Shocks", placeholder: "1, 2, 3, etc." },
-                                { key: "outcome", label: "Outcome", placeholder: "ROSC, no change, etc." }
-                              ]
-                            },
-                            { 
-                              value: "synchronized-cardioversion", 
-                              label: "Synchronized Cardioversion",
-                              detailFields: [
-                                { key: "energy", label: "Energy (J)", placeholder: "50, 100, 200, etc." },
-                                { key: "rhythm", label: "Rhythm", placeholder: "A-fib, A-flutter, etc." }
-                              ]
-                            },
-                            { 
-                              value: "transcutaneous-pacing", 
-                              label: "Transcutaneous Pacing",
-                              detailFields: [
-                                { key: "rate", label: "Rate (bpm)", placeholder: "60, 80, 100, etc." },
-                                { key: "current", label: "Current (mA)", placeholder: "50, 100, 150, etc." }
-                              ]
-                            },
-                            { 
-                              value: "ekg", 
-                              label: "EKG",
-                              detailFields: [
-                                { key: "rhythm", label: "Rhythm", placeholder: "NSR, A-fib, V-tach, etc." },
-                                { key: "rate", label: "Rate", placeholder: "80, 120, etc." }
-                              ]
-                            },
-                            { 
-                              value: "12-lead-ekg", 
-                              label: "12-Lead EKG",
-                              detailFields: [
-                                { key: "rhythm", label: "Rhythm", placeholder: "NSR, A-fib, V-tach, etc." },
-                                { key: "rate", label: "Rate", placeholder: "80, 120, etc." },
-                                { key: "findings", label: "Findings", placeholder: "ST elevation, T wave inversion, etc." }
-                              ]
-                            }
-                          ].map((item) => (
-                            <div key={item.value} className="space-y-2">
-                              <FormField
-                                control={form.control}
-                                name="cardiacSkills"
-                                render={({ field }) => (
-                                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                                    <FormControl>
-                                      <Checkbox
-                                        checked={field.value?.includes(item.value)}
-                                        onCheckedChange={(checked) => {
-                                          const currentValue = field.value || [];
-                                          const newSelectedInterventions = new Set(selectedInterventions);
-                                          
-                                          if (checked) {
-                                            field.onChange([...currentValue, item.value]);
-                                            newSelectedInterventions.add(item.value);
-                                          } else {
-                                            field.onChange(currentValue.filter((value) => value !== item.value));
-                                            newSelectedInterventions.delete(item.value);
-                                          }
-                                          setSelectedInterventions(newSelectedInterventions);
-                                        }}
-                                      />
-                                    </FormControl>
-                                    <FormLabel className="text-sm font-normal cursor-pointer">
-                                      {item.label}
-                                    </FormLabel>
-                                  </FormItem>
-                                )}
-                              />
-                              
-                              {/* Add Intervention Button */}
-                              {selectedInterventions.has(item.value) && (
-                                <div className="ml-6 p-3 bg-white border rounded-lg space-y-3">
-                                  <div className="flex justify-between items-center">
-                                    <h6 className="text-sm font-medium text-gray-700">
-                                      {('detailFields' in item && item.detailFields && item.detailFields.length > 0) ? `${item.label} Details:` : `${item.label}:`}
-                                    </h6>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => {
-                                        
-                                        const detailData: any = {};
-                                        if ('detailFields' in item && item.detailFields && item.detailFields.length > 0) {
-                                          item.detailFields.forEach((field) => {
-                                            const key = `${item.value}-${field.key}`;
-                                            const value = form.getValues("interventionDetails")?.[key] || "";
-                                            detailData[field.key] = value;
-                                          });
-                                        }
-
-                                        const newIntervention = {
-                                          id: `${item.value}-${interventionCounter}`,
-                                          category: "Cardiac Skills",
-                                          type: item.label,
-                                          details: detailData
-                                        };
-
-                                        const currentInstances = form.getValues("interventionInstances") || [];
-                                        const updatedInstances = [...currentInstances, newIntervention];
-                                        
-                                        form.setValue("interventionInstances", updatedInstances, { 
-                                          shouldValidate: true,
-                                          shouldDirty: true,
-                                          shouldTouch: true
-                                        });
-                                        
-                                        setInterventionCounter(interventionCounter + 1);
-
-                                        // Clear the detail fields
-                                        if ('detailFields' in item && item.detailFields && item.detailFields.length > 0) {
-                                          const currentDetails = form.getValues("interventionDetails") || {};
-                                          const clearedDetails = { ...currentDetails };
-                                          item.detailFields.forEach((detailField) => {
-                                            const key = `${item.value}-${detailField.key}`;
-                                            clearedDetails[key] = "";
-                                          });
-                                          form.setValue("interventionDetails", clearedDetails, {
-                                            shouldValidate: true,
-                                            shouldDirty: true,
-                                            shouldTouch: true
-                                          });
-                                        }
-                                        setShowInterventions(false);
-
-                                      }}
-                                      className="text-xs"
-                                    >
-                                      Add Intervention
-                                    </Button>
-                                  </div>
-                                  {/* Only show detail fields if they exist */}
-                                  {'detailFields' in item && item.detailFields && item.detailFields.length > 0 && (
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                      {item.detailFields?.map((detailField) => (
-                                        <FormField
-                                          key={`${item.value}-${detailField.key}`}
-                                          control={form.control}
-                                          name="interventionDetails"
-                                          render={({ field }) => (
-                                            <FormItem>
-                                              <FormLabel className="text-xs">{detailField.label}</FormLabel>
-                                              <FormControl>
-                                                <Input
-                                                  placeholder={detailField.placeholder}
-                                                  value={field.value?.[`${item.value}-${detailField.key}`] || ""}
-                                                  onChange={(e) => {
-                                                    const currentDetails = field.value || {};
-                                                    field.onChange({
-                                                      ...currentDetails,
-                                                      [`${item.value}-${detailField.key}`]: e.target.value
-                                                    });
-                                                  }}
-                                                  className="text-xs"
-                                                />
-                                              </FormControl>
-                                            </FormItem>
-                                          )}
-                                        />
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Airway Skills */}
-                      <div className="space-y-3">
-                        <h5 className="text-md font-medium text-gray-800">Airway Skills</h5>
-                        
-                        <div className="space-y-4">
-                          {[
-                            { 
-                              value: "endotracheal-intubation", 
-                              label: "Endotracheal Intubation",
-                              detailFields: [
-                                { key: "size", label: "Tube Size", placeholder: "6.0, 7.0, 8.0, etc." },
-                                { key: "depth", label: "Depth (cm)", placeholder: "21, 23, 25, etc." },
-                                { key: "attempts", label: "# of Attempts", placeholder: "1, 2, 3, etc." }
-                              ]
-                            },
-                            { 
-                              value: "supraglottic-airway", 
-                              label: "Supraglottic Airway",
-                              detailFields: [
-                                { key: "type", label: "Type", placeholder: "King LT, i-gel, etc." },
-                                { key: "size", label: "Size", placeholder: "3, 4, 5, etc." }
-                              ]
-                            },
-                            { 
-                              value: "needle-decompression", 
-                              label: "Needle Decompression",
-                              detailFields: [
-                                { key: "location", label: "Location", placeholder: "2nd ICS, 3rd ICS, etc." },
-                                { key: "needle-size", label: "Needle Size", placeholder: "14g, 16g, etc." }
-                              ]
-                            },
-                            { 
-                              value: "cricothyrotomy", 
-                              label: "Cricothyrotomy"
-                            },
-                            { 
-                              value: "endotracheal-suction", 
-                              label: "Endotracheal Suction"
-                            },
-                            { 
-                              value: "fbao-removal", 
-                              label: "FBAO Removal with McGill Forceps"
-                            },
-                            { 
-                              value: "waveform-capnography", 
-                              label: "Waveform Capnography",
-                              detailFields: [
-                                { key: "etco2", label: "EtCO2 (mmHg)", placeholder: "35, 40, 45, etc." }
-                              ]
-                            },
-                            { 
-                              value: "ppv-bvm", 
-                              label: "PPV with BVM"
-                            }
-                          ].map((item) => (
-                            <div key={item.value} className="space-y-2">
-                              <FormField
-                                control={form.control}
-                                name="airwaySkills"
-                                render={({ field }) => (
-                                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                                    <FormControl>
-                                      <Checkbox
-                                        checked={field.value?.includes(item.value)}
-                                        onCheckedChange={(checked) => {
-                                          const currentValue = field.value || [];
-                                          const newSelectedInterventions = new Set(selectedInterventions);
-                                          
-                                          if (checked) {
-                                            field.onChange([...currentValue, item.value]);
-                                            newSelectedInterventions.add(item.value);
-                                          } else {
-                                            field.onChange(currentValue.filter((value) => value !== item.value));
-                                            newSelectedInterventions.delete(item.value);
-                                          }
-                                          setSelectedInterventions(newSelectedInterventions);
-                                        }}
-                                      />
-                                    </FormControl>
-                                    <FormLabel className="text-sm font-normal cursor-pointer">
-                                      {item.label}
-                                    </FormLabel>
-                                  </FormItem>
-                                )}
-                              />
-                              
-                              {/* Add Intervention Button */}
-                              {selectedInterventions.has(item.value) && (
-                                <div className="ml-6 p-3 bg-white border rounded-lg space-y-3">
-                                  <div className="flex justify-between items-center">
-                                    <h6 className="text-sm font-medium text-gray-700">
-                                      {('detailFields' in item && item.detailFields && item.detailFields.length > 0) ? `${item.label} Details:` : `${item.label}:`}
-                                    </h6>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => {
-                                        
-                                        const detailData: any = {};
-                                        if ('detailFields' in item && item.detailFields && item.detailFields.length > 0) {
-                                          item.detailFields.forEach((field) => {
-                                            const key = `${item.value}-${field.key}`;
-                                            const value = form.getValues("interventionDetails")?.[key] || "";
-                                            detailData[field.key] = value;
-                                          });
-                                        }
-
-                                        const newIntervention = {
-                                          id: `${item.value}-${interventionCounter}`,
-                                          category: "Airway Skills",
-                                          type: item.label,
-                                          details: detailData
-                                        };
-
-                                        const currentInstances = form.getValues("interventionInstances") || [];
-                                        const updatedInstances = [...currentInstances, newIntervention];
-                                        
-                                        form.setValue("interventionInstances", updatedInstances, { 
-                                          shouldValidate: true,
-                                          shouldDirty: true,
-                                          shouldTouch: true
-                                        });
-                                        
-                                        setInterventionCounter(interventionCounter + 1);
-
-                                        // Clear the detail fields
-                                        if ('detailFields' in item && item.detailFields && item.detailFields.length > 0) {
-                                          const currentDetails = form.getValues("interventionDetails") || {};
-                                          const clearedDetails = { ...currentDetails };
-                                          item.detailFields.forEach((detailField) => {
-                                            const key = `${item.value}-${detailField.key}`;
-                                            clearedDetails[key] = "";
-                                          });
-                                          form.setValue("interventionDetails", clearedDetails, {
-                                            shouldValidate: true,
-                                            shouldDirty: true,
-                                            shouldTouch: true
-                                          });
-                                        }
-                                        setShowInterventions(false);
-
-                                      }}
-                                      className="text-xs"
-                                    >
-                                      Add Intervention
-                                    </Button>
-                                  </div>
-                                  {/* Only show detail fields if they exist */}
-                                  {'detailFields' in item && item.detailFields && item.detailFields.length > 0 && (
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                      {item.detailFields?.map((detailField) => (
-                                        <FormField
-                                          key={`${item.value}-${detailField.key}`}
-                                          control={form.control}
-                                          name="interventionDetails"
-                                          render={({ field }) => (
-                                            <FormItem>
-                                              <FormLabel className="text-xs">{detailField.label}</FormLabel>
-                                              <FormControl>
-                                                <Input
-                                                  placeholder={detailField.placeholder}
-                                                  value={field.value?.[`${item.value}-${detailField.key}`] || ""}
-                                                  onChange={(e) => {
-                                                    const currentDetails = field.value || {};
-                                                    field.onChange({
-                                                      ...currentDetails,
-                                                      [`${item.value}-${detailField.key}`]: e.target.value
-                                                    });
-                                                  }}
-                                                  className="text-xs"
-                                                />
-                                              </FormControl>
-                                            </FormItem>
-                                          )}
-                                        />
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* IV/IO/Blood Draw Skills */}
-                      <div className="space-y-3">
-                        <h5 className="text-md font-medium text-gray-800">IV/IO/Blood Draw Skills</h5>
-                        
-                        <div className="space-y-4">
-                          {[
-                            { 
-                              value: "iv-access", 
-                              label: "IV Access",
-                              detailFields: [
-                                { key: "gauge", label: "Gauge", placeholder: "18, 20, 22, etc." },
-                                { key: "location", label: "Location", placeholder: "AC, hand, etc." },
-                                { key: "attempts", label: "# of Attempts", placeholder: "1, 2, 3, etc." }
-                              ]
-                            },
-                            { 
-                              value: "io-access", 
-                              label: "IO Access",
-                              detailFields: [
-                                { key: "location", label: "Location", placeholder: "Tibia, humerus, etc." },
-                                { key: "needle-size", label: "Needle Size", placeholder: "15mm, 25mm, etc." }
-                              ]
-                            },
-                            { 
-                              value: "venous-blood-sampling", 
-                              label: "Venous Blood Sampling",
-                              detailFields: [
-                                { key: "tubes", label: "Tubes", placeholder: "Red, purple, etc." },
-                                { key: "amount", label: "Amount (mL)", placeholder: "5, 10, etc." }
-                              ]
-                            }
-                          ].map((item) => (
-                            <div key={item.value} className="space-y-2">
-                              <FormField
-                                control={form.control}
-                                name="ivIoBloodDraw"
-                                render={({ field }) => (
-                                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                                    <FormControl>
-                                      <Checkbox
-                                        checked={field.value?.includes(item.value)}
-                                        onCheckedChange={(checked) => {
-                                          const currentValue = field.value || [];
-                                          const newSelectedInterventions = new Set(selectedInterventions);
-                                          
-                                          if (checked) {
-                                            field.onChange([...currentValue, item.value]);
-                                            newSelectedInterventions.add(item.value);
-                                          } else {
-                                            field.onChange(currentValue.filter((value) => value !== item.value));
-                                            newSelectedInterventions.delete(item.value);
-                                          }
-                                          setSelectedInterventions(newSelectedInterventions);
-                                        }}
-                                      />
-                                    </FormControl>
-                                    <FormLabel className="text-sm font-normal cursor-pointer">
-                                      {item.label}
-                                    </FormLabel>
-                                  </FormItem>
-                                )}
-                              />
-                              
-                              {/* Add Intervention Button */}
-                              {selectedInterventions.has(item.value) && (
-                                <div className="ml-6 p-3 bg-white border rounded-lg space-y-3">
-                                  <div className="flex justify-between items-center">
-                                    <h6 className="text-sm font-medium text-gray-700">
-                                      {('detailFields' in item && item.detailFields && item.detailFields.length > 0) ? `${item.label} Details:` : `${item.label}:`}
-                                    </h6>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => {
-                                        const detailData: any = {};
-                                        if ('detailFields' in item && item.detailFields && item.detailFields.length > 0) {
-                                          item.detailFields.forEach((field) => {
-                                            const key = `${item.value}-${field.key}`;
-                                            const value = form.getValues("interventionDetails")?.[key] || "";
-                                            detailData[field.key] = value;
-                                          });
-                                        }
-
-                                        const newIntervention = {
-                                          id: `${item.value}-${interventionCounter}`,
-                                          category: "IV/IO/Blood Draw Skills",
-                                          type: item.label,
-                                          details: detailData
-                                        };
-
-                                        const currentInstances = form.getValues("interventionInstances") || [];
-                                        form.setValue("interventionInstances", [...currentInstances, newIntervention]);
-                                        setInterventionCounter(interventionCounter + 1);
-
-                                        // Clear the detail fields
-                                        if ('detailFields' in item && item.detailFields && item.detailFields.length > 0) {
-                                          const currentDetails = form.getValues("interventionDetails") || {};
-                                          const clearedDetails = { ...currentDetails };
-                                          item.detailFields.forEach((detailField) => {
-                                            const key = `${item.value}-${detailField.key}`;
-                                            clearedDetails[key] = "";
-                                          });
-                                          form.setValue("interventionDetails", clearedDetails);
-                                        }
-                                        setShowInterventions(false);
-                                      }}
-                                      className="text-xs"
-                                    >
-                                      Add Intervention
-                                    </Button>
-                                  </div>
-                                  {/* Only show detail fields if they exist */}
-                                  {'detailFields' in item && item.detailFields && item.detailFields.length > 0 && (
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                      {item.detailFields?.map((detailField) => (
-                                        <FormField
-                                          key={`${item.value}-${detailField.key}`}
-                                          control={form.control}
-                                          name="interventionDetails"
-                                          render={({ field }) => (
-                                            <FormItem>
-                                              <FormLabel className="text-xs">{detailField.label}</FormLabel>
-                                              <FormControl>
-                                                <Input
-                                                  placeholder={detailField.placeholder}
-                                                  value={field.value?.[`${item.value}-${detailField.key}`] || ""}
-                                                  onChange={(e) => {
-                                                    const currentDetails = field.value || {};
-                                                    field.onChange({
-                                                      ...currentDetails,
-                                                      [`${item.value}-${detailField.key}`]: e.target.value
-                                                    });
-                                                  }}
-                                                  className="text-xs"
-                                                />
-                                              </FormControl>
-                                            </FormItem>
-                                          )}
-                                        />
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Medications */}
-                      <div className="space-y-3">
-                        <h5 className="text-md font-medium text-gray-800">Medications</h5>
-                        
-                        <div className="space-y-4">
-                          {[
-                            { 
-                              value: "iv-bolus-medication", 
-                              label: "IV Bolus Medication",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "Aspirin, Nitro, etc." },
-                                { key: "dose", label: "Dose", placeholder: "325mg, 0.4mg, etc." }
-                              ]
-                            },
-                            { 
-                              value: "iv-infusion-medication", 
-                              label: "IV Infusion Medication",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "Dopamine, Dobutamine, etc." },
-                                { key: "dose", label: "Dose", placeholder: "5mcg/kg/min, 10mcg/kg/min, etc." }
-                              ]
-                            },
-                            { 
-                              value: "im-injection", 
-                              label: "IM Injection",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "EpiPen, Glucagon, etc." },
-                                { key: "dose", label: "Dose", placeholder: "0.3mg, 1mg, etc." },
-                                { key: "location", label: "Location", placeholder: "Deltoid, vastus lateralis, etc." }
-                              ]
-                            },
-                            { 
-                              value: "intranasal-medication", 
-                              label: "Intranasal Medication",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "Naloxone, Midazolam, etc." },
-                                { key: "dose", label: "Dose", placeholder: "2mg, 5mg, etc." }
-                              ]
-                            },
-                            { 
-                              value: "intraosseous-medication", 
-                              label: "Intraosseous Medication",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "Epi, Atropine, etc." },
-                                { key: "dose", label: "Dose", placeholder: "1mg, 0.5mg, etc." }
-                              ]
-                            },
-                            { 
-                              value: "subcutaneous", 
-                              label: "Sub-Cutaneous",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "Insulin, etc." },
-                                { key: "dose", label: "Dose", placeholder: "10 units, etc." }
-                              ]
-                            },
-                            { 
-                              value: "oral", 
-                              label: "Oral",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "Aspirin, Nitro, etc." },
-                                { key: "dose", label: "Dose", placeholder: "325mg, 0.4mg, etc." }
-                              ]
-                            },
-                            { 
-                              value: "rectal", 
-                              label: "Rectal",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "Diazepam, etc." },
-                                { key: "dose", label: "Dose", placeholder: "5mg, 10mg, etc." }
-                              ]
-                            },
-                            { 
-                              value: "sub-lingual", 
-                              label: "Sub-Lingual",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "Nitroglycerin, etc." },
-                                { key: "dose", label: "Dose", placeholder: "0.4mg, etc." }
-                              ]
-                            },
-                            { 
-                              value: "transdermal", 
-                              label: "Transdermal",
-                              detailFields: [
-                                { key: "medication", label: "Medication", placeholder: "Nitroglycerin patch, etc." },
-                                { key: "dose", label: "Dose", placeholder: "0.2mg/hr, etc." }
-                              ]
-                            }
-                          ].map((item) => (
-                            <div key={item.value} className="space-y-2">
-                              <FormField
-                                control={form.control}
-                                name="medicationsArray"
-                                render={({ field }) => (
-                                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                                    <FormControl>
-                                      <Checkbox
-                                        checked={field.value?.includes(item.value)}
-                                        onCheckedChange={(checked) => {
-                                          const currentValue = field.value || [];
-                                          const newSelectedInterventions = new Set(selectedInterventions);
-                                          
-                                          if (checked) {
-                                            field.onChange([...currentValue, item.value]);
-                                            newSelectedInterventions.add(item.value);
-                                          } else {
-                                            field.onChange(currentValue.filter((value) => value !== item.value));
-                                            newSelectedInterventions.delete(item.value);
-                                          }
-                                          setSelectedInterventions(newSelectedInterventions);
-                                        }}
-                                      />
-                                    </FormControl>
-                                    <FormLabel className="text-sm font-normal cursor-pointer">
-                                      {item.label}
-                                    </FormLabel>
-                                  </FormItem>
-                                )}
-                              />
-                              
-                              {/* Add Intervention Button */}
-                              {selectedInterventions.has(item.value) && (
-                                <div className="ml-6 p-3 bg-white border rounded-lg space-y-3">
-                                  <div className="flex justify-between items-center">
-                                    <h6 className="text-sm font-medium text-gray-700">
-                                      {('detailFields' in item && item.detailFields && item.detailFields.length > 0) ? `${item.label} Details:` : `${item.label}:`}
-                                    </h6>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => {
-                                        const detailData: any = {};
-                                        if ('detailFields' in item && item.detailFields && item.detailFields.length > 0) {
-                                          item.detailFields.forEach((field) => {
-                                            const key = `${item.value}-${field.key}`;
-                                            const value = form.getValues("interventionDetails")?.[key] || "";
-                                            detailData[field.key] = value;
-                                          });
-                                        }
-
-                                        const newIntervention = {
-                                          id: `${item.value}-${interventionCounter}`,
-                                          category: "Medications",
-                                          type: item.label,
-                                          details: detailData
-                                        };
-
-                                        const currentInstances = form.getValues("interventionInstances") || [];
-                                        form.setValue("interventionInstances", [...currentInstances, newIntervention]);
-                                        setInterventionCounter(interventionCounter + 1);
-
-                                        // Clear the detail fields
-                                        if ('detailFields' in item && item.detailFields && item.detailFields.length > 0) {
-                                          const currentDetails = form.getValues("interventionDetails") || {};
-                                          const clearedDetails = { ...currentDetails };
-                                          item.detailFields.forEach((detailField) => {
-                                            const key = `${item.value}-${detailField.key}`;
-                                            clearedDetails[key] = "";
-                                          });
-                                          form.setValue("interventionDetails", clearedDetails);
-                                        }
-                                        setShowInterventions(false);
-                                      }}
-                                      className="text-xs"
-                                    >
-                                      Add Intervention
-                                    </Button>
-                                  </div>
-                                  {/* Only show detail fields if they exist */}
-                                  {'detailFields' in item && item.detailFields && item.detailFields.length > 0 && (
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                      {item.detailFields?.map((detailField) => (
-                                        <FormField
-                                          key={`${item.value}-${detailField.key}`}
-                                          control={form.control}
-                                          name="interventionDetails"
-                                          render={({ field }) => (
-                                            <FormItem>
-                                              <FormLabel className="text-xs">{detailField.label}</FormLabel>
-                                              <FormControl>
-                                                <Input
-                                                  placeholder={detailField.placeholder}
-                                                  value={field.value?.[`${item.value}-${detailField.key}`] || ""}
-                                                  onChange={(e) => {
-                                                    const currentDetails = field.value || {};
-                                                    field.onChange({
-                                                      ...currentDetails,
-                                                      [`${item.value}-${detailField.key}`]: e.target.value
-                                                    });
-                                                  }}
-                                                  className="text-xs"
-                                                />
-                                              </FormControl>
-                                            </FormItem>
-                                          )}
-                                        />
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
+            <InterventionPicker
+              drafts={interventionDrafts}
+              onDraftsChange={setInterventionDrafts}
+              onAdd={(skill, intervention) => {
+                const added = form.getValues("interventionInstances") ?? [];
+                form.setValue("interventionInstances", [...added, { id: `${skill.value}-${Date.now()}`, ...intervention }], { shouldDirty: true });
+              }}
+            />
           )}
 
           {/* Patient Disposition */}
@@ -1593,11 +820,16 @@ export default function PCRForm({ onSubmit, onCancel, initialData }: PCRFormProp
           </Card>
 
           {/* Action Buttons */}
+          {unaddedSkills.length > 0 && (
+            <p role="alert" className="text-sm font-medium text-destructive text-right">
+              Not added yet: {unaddedSkills.map(skill => skill.label).join(", ")}. Select Add Intervention for each, or untick it, before submitting.
+            </p>
+          )}
           <div className="flex justify-end space-x-4 pt-4">
             <Button type="button" variant="outline" onClick={onCancel}>
               Cancel
             </Button>
-            <Button type="submit">
+            <Button type="submit" disabled={isSubmitting}>
               Submit PCR
             </Button>
           </div>

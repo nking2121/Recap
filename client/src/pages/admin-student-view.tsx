@@ -14,6 +14,7 @@ import { EvaluationReviewDialog } from "@/components/evaluations/evaluation-revi
 import { apiRequest } from "@/lib/queryClient";
 import { useStateForm } from "@/hooks/use-state-form";
 import { FormSectionCard } from "@/components/progress/form-section";
+import { findShiftSkill } from "@shared/shiftSkills";
 import {
   ArrowLeft, User, Calendar, Clock, Lock, Unlock, Edit, MapPin,
   Activity, GraduationCap, ChevronDown, ChevronRight,
@@ -144,7 +145,10 @@ function PCRDialog({ pcr, onClose }: { pcr: any; onClose: () => void }) {
                 <div className="space-y-2">
                   {interventionList.map((item: any, i: number) => (
                     <div key={i} className="bg-gray-50 rounded p-2 text-sm">
-                      <div className="font-medium">{item.type || item.name || "—"}</div>
+                      <div className="font-medium">
+                        {item.type || item.name || "—"}
+                        {item.successful === false && <span className="ml-2 text-red-600">(Unsuccessful)</span>}
+                      </div>
                       {item.category && <div className="text-xs text-muted-foreground">{item.category}</div>}
                       {item.details && Object.keys(item.details).length > 0 && (
                         <div className="mt-1 space-y-0.5">
@@ -208,6 +212,7 @@ function PCRDialog({ pcr, onClose }: { pcr: any; onClose: () => void }) {
 
 function SkillDialog({ skill, onClose }: { skill: any; onClose: () => void }) {
   const steps: any[] = skill.stepCompletions ?? skill.step_completions ?? [];
+  const shiftSkill = findShiftSkill(skill.skillName);
   return (
     <Dialog open onOpenChange={() => onClose()}>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
@@ -225,8 +230,8 @@ function SkillDialog({ skill, onClose }: { skill: any; onClose: () => void }) {
 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-            <div><span className="text-muted-foreground">Skill:</span> <span className="font-medium">{skill.skillName ?? skill.skill_name}</span></div>
-            <div><span className="text-muted-foreground">Category:</span> {skill.category ?? "—"}</div>
+            <div><span className="text-muted-foreground">Skill:</span> <span className="font-medium">{shiftSkill?.label ?? skill.skillName}</span></div>
+            <div><span className="text-muted-foreground">Category:</span> {shiftSkill?.group ?? "—"}</div>
             <div><span className="text-muted-foreground">Cert Level:</span> {skill.certificationLevel ?? skill.certification_level ?? "—"}</div>
             <div>
               <span className="text-muted-foreground">Result:</span>{" "}
@@ -238,6 +243,9 @@ function SkillDialog({ skill, onClose }: { skill: any; onClose: () => void }) {
               <div className="col-span-2"><span className="text-muted-foreground">Supervisor:</span> {skill.supervisorName}</div>
             )}
             <div><span className="text-muted-foreground">Status:</span> <Badge variant="outline" className="capitalize">{skill.status}</Badge></div>
+            {shiftSkill?.fields.filter(field => skill.skillDetails?.[field.key]).map(field => (
+              <div key={field.key}><span className="text-muted-foreground">{field.label}:</span> {skill.skillDetails[field.key]}</div>
+            ))}
           </div>
 
           {/* Step Completions */}
@@ -627,7 +635,7 @@ export default function AdminStudentView() {
                             ) : shiftSkills.map((skill: any, i: number) => (
                               <button key={i} onClick={() => setViewingSkill(skill)}
                                 className="w-full text-left p-2 bg-gray-50 hover:bg-blue-50 rounded border hover:border-blue-300 transition-colors">
-                                <div className="text-xs font-medium">{skill.skillName ?? skill.skill_name}</div>
+                                <div className="text-xs font-medium">{findShiftSkill(skill.skillName)?.label ?? skill.skillName}</div>
                                 <Badge variant={skill.competencyLevel === "successful" ? "default" : "destructive"}
                                   className="text-xs mt-0.5 capitalize">{skill.competencyLevel ?? "—"}</Badge>
                                 <div className="text-xs text-muted-foreground mt-0.5">

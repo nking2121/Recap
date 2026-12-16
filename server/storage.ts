@@ -1,6 +1,7 @@
 import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
 import { PATIENT_CARE_SHIFT_TYPES, preceptorEvaluationLinks } from "@shared/schema";
 import type { EvaluationRequest, PreceptorEvaluationFormData, SubmittedVia, UnevaluatedShift } from "@shared/preceptorEvaluation";
+import { isolatedSkillCredits, pcrCredits, type ShiftCredit } from "./services/shiftCredits";
 import { randomBytes, randomUUID } from "crypto";
 import { db } from "./db";
 import { eq, and, desc, inArray, isNull, lte, notInArray } from "drizzle-orm";
@@ -162,7 +163,7 @@ export interface IStorage {
   getPatientCareReportsByShift(shiftId: string): Promise<PatientCareReport[]>;
   getPatientCareReportsByShiftAndStudent(shiftId: string, studentId: string): Promise<PatientCareReport[]>;
   createPatientCareReport(report: InsertPatientCareReport): Promise<PatientCareReport>;
-  updatePatientCareReport(id: string, report: Partial<PatientCareReport>): Promise<PatientCareReport | undefined>;
+  updatePatientCareReport(id: string, report: Partial<InsertPatientCareReport>): Promise<PatientCareReport | undefined>;
 
   // Isolated Skills Reports
   getAllIsolatedSkillsReports(): Promise<IsolatedSkillsReport[]>;
@@ -171,7 +172,7 @@ export interface IStorage {
   getIsolatedSkillsReportsByShiftAndStudent(shiftId: string, studentId: string): Promise<IsolatedSkillsReport[]>;
   getIsolatedSkillsReportById(id: string): Promise<IsolatedSkillsReport | null>;
   createIsolatedSkillsReport(report: InsertIsolatedSkillsReport): Promise<IsolatedSkillsReport>;
-  updateIsolatedSkillsReport(id: string, report: Partial<IsolatedSkillsReport>): Promise<IsolatedSkillsReport | undefined>;
+  updateIsolatedSkillsReport(id: string, report: Partial<InsertIsolatedSkillsReport>): Promise<IsolatedSkillsReport | undefined>;
 
   // Preceptor Evaluations
   getPreceptorEvaluationsByStudent(studentId: string): Promise<PreceptorEvaluation[]>;
@@ -211,7 +212,7 @@ export interface IStorage {
   getShiftEnrollments(shiftId: string): Promise<any[]>;
 
   // Isolated Skills Settings
-  getIsolatedSkillsSettings(): Promise<IsolatedSkillsSettings | undefined>;
+  getIsolatedSkillsSettings(): Promise<Pick<IsolatedSkillsSettings, "enabled" | "allowedShiftTypes">>;
   updateIsolatedSkillsSettings(settings: InsertIsolatedSkillsSettings): Promise<IsolatedSkillsSettings>;
 
   // Lab Assessment Settings
@@ -1100,16 +1101,97 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createPatientCareReport(insertReport: InsertPatientCareReport): Promise<PatientCareReport> {
-    const [report] = await db.insert(patientCareReports).values(insertReport).returning();
+    const cohortId = await this.creditedCohort(insertReport);
+    const report = await db.transaction(async (tx) => {
+      const [row] = await tx.insert(patientCareReports).values({ ...insertReport, cohortId, submittedAt: new Date() }).returning();
+      await this.replaceShiftCredits(tx, { patientCareReportId: row.id }, row, pcrCredits(row));
+      return row;
+    });
+    await this.refreshProgress(report);
     return report;
   }
 
-  async updatePatientCareReport(id: string, reportUpdate: Partial<PatientCareReport>): Promise<PatientCareReport | undefined> {
-    const [report] = await db.update(patientCareReports).set({
-      ...reportUpdate,
-      updatedAt: new Date()
-    }).where(eq(patientCareReports.id, id)).returning();
-    return report || undefined;
+  async updatePatientCareReport(id: string, reportUpdate: Partial<InsertPatientCareReport>): Promise<PatientCareReport | undefined> {
+    const existing = await this.getPatientCareReport(id);
+    if (!existing) return undefined;
+    const cohortId = await this.creditedCohort(existing);
+    const now = new Date();
+    const report = await db.transaction(async (tx) => {
+      const [row] = await tx.update(patientCareReports).set({ ...reportUpdate, cohortId, submittedAt: now, updatedAt: now })
+        .where(eq(patientCareReports.id, id)).returning();
+      await this.replaceShiftCredits(tx, { patientCareReportId: id }, row, pcrCredits(row));
+      return row;
+    });
+    await this.refreshProgress(report);
+    return report;
+  }
+
+  // Once a report has earned credit in a cohort it stays there, even if the student later changes cohorts
+  private async creditedCohort(report: { studentId: string; cohortId?: string | null }): Promise<string | null> {
+    return report.cohortId ?? (await this.getCurrentEnrollment(report.studentId))?.cohortId ?? null;
+  }
+
+  // Swaps whatever this PCR or isolated skill earned before for what it earns now
+  private async replaceShiftCredits(
+    tx: Pick<typeof db, "delete" | "insert">,
+    source: { patientCareReportId: string } | { isolatedSkillsReportId: string },
+    report: { studentId: string; cohortId: string | null; shiftId: string; submittedAt: Date | null; createdAt: Date },
+    credits: ShiftCredit[],
+  ): Promise<void> {
+    await tx.delete(studentCompletions).where("patientCareReportId" in source
+      ? eq(studentCompletions.patientCareReportId, source.patientCareReportId)
+      : eq(studentCompletions.isolatedSkillsReportId, source.isolatedSkillsReportId));
+    const { studentId, cohortId, shiftId } = report;
+    if (!cohortId || credits.length === 0) return;
+    await tx.insert(studentCompletions).values(credits.map(credit => ({
+      ...credit,
+      ...source,
+      studentId,
+      cohortId,
+      shiftId,
+      requirementType: "clinical",
+      quantity: 1,
+      completedAt: report.submittedAt ?? report.createdAt,
+    })));
+  }
+
+  private async refreshProgress({ studentId, cohortId }: { studentId: string; cohortId: string | null }): Promise<void> {
+    if (cohortId) await this.updateStudentProgressSummary(studentId, cohortId);
+  }
+
+  /** Recalculates what every saved PCR and isolated skill earned. For scripts/credit-shift-documentation.ts */
+  async recreditShiftDocumentation(): Promise<void> {
+    const pcrs = await db.select().from(patientCareReports);
+    const skills = await db.select().from(isolatedSkillsReports);
+    const cohortOf = new Map<string, string | null>();
+    for (const report of [...pcrs, ...skills]) cohortOf.set(report.id, await this.creditedCohort(report));
+
+    await db.transaction(async (tx) => {
+      for (const report of [...pcrs, ...skills]) {
+        // Credits from before they were linked to what earned them
+        await tx.delete(studentCompletions).where(and(
+          eq(studentCompletions.studentId, report.studentId),
+          eq(studentCompletions.shiftId, report.shiftId),
+          inArray(studentCompletions.category, ["skills", "patient_assessment_pathology", "patient_assessment_age", "labIsolatedSkills"]),
+          isNull(studentCompletions.patientCareReportId),
+          isNull(studentCompletions.isolatedSkillsReportId),
+          isNull(studentCompletions.labEvaluationId),
+        ));
+      }
+      for (const pcr of pcrs) {
+        const cohortId = cohortOf.get(pcr.id)!;
+        await tx.update(patientCareReports).set({ cohortId }).where(eq(patientCareReports.id, pcr.id));
+        await this.replaceShiftCredits(tx, { patientCareReportId: pcr.id }, { ...pcr, cohortId }, pcrCredits(pcr));
+      }
+      for (const skill of skills) {
+        const cohortId = cohortOf.get(skill.id)!;
+        await tx.update(isolatedSkillsReports).set({ cohortId }).where(eq(isolatedSkillsReports.id, skill.id));
+        await this.replaceShiftCredits(tx, { isolatedSkillsReportId: skill.id }, { ...skill, cohortId }, isolatedSkillCredits(skill));
+      }
+    });
+    for (const report of [...pcrs, ...skills]) {
+      await this.refreshProgress({ studentId: report.studentId, cohortId: cohortOf.get(report.id)! });
+    }
   }
 
   // Isolated Skills Reports
@@ -1138,16 +1220,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createIsolatedSkillsReport(insertReport: InsertIsolatedSkillsReport): Promise<IsolatedSkillsReport> {
-    const [report] = await db.insert(isolatedSkillsReports).values(insertReport).returning();
+    const cohortId = await this.creditedCohort(insertReport);
+    const report = await db.transaction(async (tx) => {
+      const [row] = await tx.insert(isolatedSkillsReports).values({ ...insertReport, cohortId, submittedAt: new Date() }).returning();
+      await this.replaceShiftCredits(tx, { isolatedSkillsReportId: row.id }, row, isolatedSkillCredits(row));
+      return row;
+    });
+    await this.refreshProgress(report);
     return report;
   }
 
-  async updateIsolatedSkillsReport(id: string, reportUpdate: Partial<IsolatedSkillsReport>): Promise<IsolatedSkillsReport | undefined> {
-    const [report] = await db.update(isolatedSkillsReports).set({
-      ...reportUpdate,
-      updatedAt: new Date()
-    }).where(eq(isolatedSkillsReports.id, id)).returning();
-    return report || undefined;
+  async updateIsolatedSkillsReport(id: string, reportUpdate: Partial<InsertIsolatedSkillsReport>): Promise<IsolatedSkillsReport | undefined> {
+    const existing = await this.getIsolatedSkillsReportById(id);
+    if (!existing) return undefined;
+    const cohortId = await this.creditedCohort(existing);
+    const report = await db.transaction(async (tx) => {
+      const [row] = await tx.update(isolatedSkillsReports).set({ ...reportUpdate, cohortId, updatedAt: new Date() })
+        .where(eq(isolatedSkillsReports.id, id)).returning();
+      await this.replaceShiftCredits(tx, { isolatedSkillsReportId: id }, row, isolatedSkillCredits(row));
+      return row;
+    });
+    await this.refreshProgress(report);
+    return report;
   }
 
   // Preceptor Evaluations
@@ -1563,14 +1657,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Isolated Skills Settings
-  async getIsolatedSkillsSettings(): Promise<IsolatedSkillsSettings | undefined> {
+  async getIsolatedSkillsSettings(): Promise<Pick<IsolatedSkillsSettings, "enabled" | "allowedShiftTypes">> {
     const [settings] = await db.select().from(isolatedSkillsSettings).limit(1);
-    return settings || undefined;
+    // Until an admin saves a policy, only hospital shifts allow isolated skills
+    return settings ?? { enabled: true, allowedShiftTypes: ["hospital"] };
   }
 
   async updateIsolatedSkillsSettings(insertSettings: InsertIsolatedSkillsSettings): Promise<IsolatedSkillsSettings> {
     // Check if settings exist
-    const existing = await this.getIsolatedSkillsSettings();
+    const [existing] = await db.select().from(isolatedSkillsSettings).limit(1);
     
     if (existing) {
       // Update existing settings

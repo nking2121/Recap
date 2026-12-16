@@ -1,72 +1,9 @@
 import { db } from '../db';
 import { storage } from '../storage';
 import { studentCompletions } from '@shared/schema';
-import { PatientCareReport, IsolatedSkillsReport, Shift, LabSession } from '@shared/schema';
-import { getPcrRequirementMappings } from '../config/pcrRequirementMappings';
+import { Shift, LabSession } from '@shared/schema';
 
 export class ProgressTrackingService {
-  
-  /**
-   * Track PCR completion and create corresponding student completion records
-   */
-  async trackPcrCompletion(pcr: PatientCareReport): Promise<void> {
-    try {
-      console.log('Tracking PCR completion for student:', pcr.studentId);
-      
-      // Create completion records based on PCR content
-      const completions = await this.createPcrCompletions(pcr);
-      
-      // Insert all completion records
-      if (completions.length > 0) {
-        await db.insert(studentCompletions).values(completions);
-        console.log(`Created ${completions.length} completion records for PCR`);
-      }
-      
-      // Update progress summary
-      await this.updateProgressSummary(pcr.studentId, pcr.cohortId!);
-      
-    } catch (error) {
-      console.error('Error tracking PCR completion:', error);
-      throw new Error(`Failed to track PCR completion: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-  
-  /**
-   * Track isolated skills completion
-   */
-  async trackIsolatedSkillsCompletion(skill: IsolatedSkillsReport): Promise<void> {
-    try {
-      console.log('Tracking isolated skills completion for student:', skill.studentId);
-      
-      // Create completion record for the skill
-      const completion = {
-        id: crypto.randomUUID(),
-        studentId: skill.studentId,
-        cohortId: skill.cohortId!,
-        requirementType: 'lab' as const,
-        category: skill.category,
-        subcategory: skill.skillName,
-        quantity: 1, // Each skill completion counts as 1
-        completedAt: new Date(),
-        shiftId: skill.shiftId,
-        instructorId: skill.reviewedBy || undefined,
-        notes: skill.studentNotes || undefined,
-        status: skill.competencyLevel === 'successful' ? 'completed' : 'pending' as const,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      };
-      
-      await db.insert(studentCompletions).values(completion);
-      console.log('Created completion record for isolated skill');
-      
-      // Update progress summary
-      await this.updateProgressSummary(skill.studentId, skill.cohortId!);
-      
-    } catch (error) {
-      console.error('Error tracking isolated skills completion:', error);
-      throw new Error(`Failed to track isolated skills completion: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
   
   /**
    * Track shift completion and calculate clinical hours
@@ -153,60 +90,6 @@ export class ProgressTrackingService {
   }
   
   // Helper methods
-  private async createPcrCompletions(pcr: PatientCareReport): Promise<any[]> {
-    const completions: any[] = [];
-    
-    // Get requirement mappings for this PCR
-    const mappings = getPcrRequirementMappings(pcr);
-    
-    // Create completion records for each requirement met
-    mappings.forEach(mapping => {
-      const completion = {
-        id: crypto.randomUUID(),
-        studentId: pcr.studentId,
-        cohortId: pcr.cohortId!,
-        requirementType: mapping.requirementType,
-        category: mapping.category,
-        subcategory: mapping.subcategory,
-        quantity: mapping.quantity,
-        completedAt: new Date(),
-        shiftId: pcr.shiftId,
-        notes: `PCR completion: ${pcr.chiefComplaint}`,
-        status: 'completed' as const,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      };
-      
-      completions.push(completion);
-    });
-    
-    // Add patient age contact if available
-    if (pcr.patientAge !== null && pcr.patientAge !== undefined) {
-      const ageCategory = this.getPatientAgeCategory(pcr.patientAge);
-      if (ageCategory) {
-        const ageCompletion = {
-          id: crypto.randomUUID(),
-          studentId: pcr.studentId,
-          cohortId: pcr.cohortId!,
-          requirementType: 'clinical' as const,
-          category: 'patient_assessment_age',
-          subcategory: ageCategory,
-          quantity: 1,
-          completedAt: new Date(),
-          shiftId: pcr.shiftId,
-          notes: `Patient contact: ${pcr.patientAge} years old`,
-          status: 'completed' as const,
-          createdAt: new Date(),
-          updatedAt: new Date()
-        };
-        
-        completions.push(ageCompletion);
-      }
-    }
-    
-    return completions;
-  }
-  
   private calculateShiftHours(startTime: string, endTime: string): number {
     try {
       const [startHour, startMinute] = startTime.split(':').map(Number);
@@ -258,16 +141,4 @@ export class ProgressTrackingService {
     }
   }
   
-  private getPatientAgeCategory(age: number): string | null {
-    // OEMS Standard Age Categories
-    if (age <= 0.25) return 'neonate_0_30_days';           // 0-30 days (0.25 years)
-    if (age <= 1) return 'infant_1month_1year';            // 1 month - 1 year
-    if (age <= 2) return 'toddler_1_2_years';              // 1-2 years
-    if (age <= 5) return 'preschool_3_5_years';            // 3-5 years
-    if (age <= 12) return 'school_aged_6_12_years';        // 6-12 years
-    if (age <= 18) return 'adolescent_13_18_years';        // 13-18 years
-    if (age <= 64) return 'adult_19_64_years';             // 19-64 years
-    if (age >= 65) return 'geriatric_65_plus';             // 65+ years
-    return null;
-  }
 }

@@ -6,171 +6,19 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { OutcomeChoice } from "@/components/forms/outcome-choice";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { ClipboardList, CheckCircle, XCircle, Send, ArrowLeft } from "lucide-react";
-import { apiRequest } from "@/lib/queryClient";
-
-type SkillDef = { label: string; category: string; fields: { key: string; label: string; placeholder: string }[] };
-
-// Matches the PCR form's intervention options exactly
-const SKILLS: Record<string, SkillDef> = {
-  // Cardiac Skills
-  "chest-compressions": { label: "Chest Compressions", category: "Cardiac Skills", fields: [] },
-  "defibrillation": {
-    label: "Defibrillation", category: "Cardiac Skills",
-    fields: [
-      { key: "energy", label: "Energy (J)", placeholder: "120, 150, 200, etc." },
-      { key: "shocks", label: "# of Shocks", placeholder: "1, 2, 3, etc." },
-      { key: "outcome", label: "Outcome", placeholder: "ROSC, no change, etc." },
-    ],
-  },
-  "synchronized-cardioversion": {
-    label: "Synchronized Cardioversion", category: "Cardiac Skills",
-    fields: [
-      { key: "energy", label: "Energy (J)", placeholder: "50, 100, 200, etc." },
-      { key: "rhythm", label: "Rhythm", placeholder: "A-fib, A-flutter, etc." },
-    ],
-  },
-  "transcutaneous-pacing": {
-    label: "Transcutaneous Pacing", category: "Cardiac Skills",
-    fields: [
-      { key: "rate", label: "Rate (bpm)", placeholder: "60, 80, 100, etc." },
-      { key: "current", label: "Current (mA)", placeholder: "50, 100, 150, etc." },
-    ],
-  },
-  "ekg": {
-    label: "EKG", category: "Cardiac Skills",
-    fields: [
-      { key: "rhythm", label: "Rhythm", placeholder: "NSR, A-fib, V-tach, etc." },
-      { key: "rate", label: "Rate", placeholder: "80, 120, etc." },
-    ],
-  },
-  "12-lead-ekg": {
-    label: "12-Lead EKG", category: "Cardiac Skills",
-    fields: [
-      { key: "rhythm", label: "Rhythm", placeholder: "NSR, A-fib, V-tach, etc." },
-      { key: "rate", label: "Rate", placeholder: "80, 120, etc." },
-      { key: "findings", label: "Findings", placeholder: "ST elevation, T wave inversion, etc." },
-    ],
-  },
-  // Airway Skills
-  "endotracheal-intubation": {
-    label: "Endotracheal Intubation", category: "Airway Skills",
-    fields: [
-      { key: "size", label: "Tube Size", placeholder: "6.0, 7.0, 8.0, etc." },
-      { key: "depth", label: "Depth (cm)", placeholder: "21, 23, 25, etc." },
-      { key: "attempts", label: "# of Attempts", placeholder: "1, 2, 3, etc." },
-    ],
-  },
-  "supraglottic-airway": {
-    label: "Supraglottic Airway", category: "Airway Skills",
-    fields: [
-      { key: "type", label: "Type", placeholder: "King LT, i-gel, etc." },
-      { key: "size", label: "Size", placeholder: "3, 4, 5, etc." },
-    ],
-  },
-  "needle-decompression": {
-    label: "Needle Decompression", category: "Airway Skills",
-    fields: [
-      { key: "location", label: "Location", placeholder: "2nd ICS, 3rd ICS, etc." },
-      { key: "needle-size", label: "Needle Size", placeholder: "14g, 16g, etc." },
-    ],
-  },
-  "cricothyrotomy": { label: "Cricothyrotomy", category: "Airway Skills", fields: [] },
-  "endotracheal-suction": { label: "Endotracheal Suction", category: "Airway Skills", fields: [] },
-  "fbao-removal": { label: "FBAO Removal with McGill Forceps", category: "Airway Skills", fields: [] },
-  "waveform-capnography": {
-    label: "Waveform Capnography", category: "Airway Skills",
-    fields: [{ key: "etco2", label: "EtCO2 (mmHg)", placeholder: "35, 40, 45, etc." }],
-  },
-  "ppv-bvm": { label: "PPV with BVM", category: "Airway Skills", fields: [] },
-  // IV/IO/Blood Draw Skills
-  "iv-access": {
-    label: "IV Access", category: "IV/IO/Blood Draw Skills",
-    fields: [
-      { key: "gauge", label: "Gauge", placeholder: "18, 20, 22, etc." },
-      { key: "location", label: "Location", placeholder: "AC, hand, etc." },
-      { key: "attempts", label: "# of Attempts", placeholder: "1, 2, 3, etc." },
-    ],
-  },
-  "io-access": {
-    label: "IO Access", category: "IV/IO/Blood Draw Skills",
-    fields: [
-      { key: "location", label: "Location", placeholder: "Tibia, humerus, etc." },
-      { key: "needle-size", label: "Needle Size", placeholder: "15mm, 25mm, etc." },
-    ],
-  },
-  "venous-blood-sampling": {
-    label: "Venous Blood Sampling", category: "IV/IO/Blood Draw Skills",
-    fields: [
-      { key: "tubes", label: "Tubes", placeholder: "Red, purple, etc." },
-      { key: "amount", label: "Amount (mL)", placeholder: "5, 10, etc." },
-    ],
-  },
-  // Medications
-  "iv-bolus-medication": {
-    label: "IV Bolus Medication", category: "Medications",
-    fields: [
-      { key: "medication", label: "Medication", placeholder: "Aspirin, Nitro, etc." },
-      { key: "dose", label: "Dose", placeholder: "324mg, 0.4mg, etc." },
-    ],
-  },
-  "iv-infusion-medication": {
-    label: "IV Infusion Medication", category: "Medications",
-    fields: [
-      { key: "medication", label: "Medication", placeholder: "Dopamine, Dobutamine, etc." },
-      { key: "dose", label: "Dose/Rate", placeholder: "5mcg/kg/min, etc." },
-    ],
-  },
-  "im-injection": {
-    label: "IM Injection", category: "Medications",
-    fields: [
-      { key: "medication", label: "Medication", placeholder: "EpiPen, Glucagon, etc." },
-      { key: "dose", label: "Dose", placeholder: "0.3mg, 1mg, etc." },
-    ],
-  },
-  "intranasal-medication": {
-    label: "Intranasal Medication", category: "Medications",
-    fields: [
-      { key: "medication", label: "Medication", placeholder: "Naloxone, Midazolam, etc." },
-      { key: "dose", label: "Dose", placeholder: "2mg, 5mg, etc." },
-    ],
-  },
-  "intraosseous-medication": {
-    label: "Intraosseous Medication", category: "Medications",
-    fields: [
-      { key: "medication", label: "Medication", placeholder: "Epi, Atropine, etc." },
-      { key: "dose", label: "Dose", placeholder: "1mg, 0.5mg, etc." },
-    ],
-  },
-  "sq-injection": {
-    label: "SQ Injection", category: "Medications",
-    fields: [
-      { key: "medication", label: "Medication", placeholder: "Insulin, etc." },
-      { key: "dose", label: "Dose", placeholder: "10 units, etc." },
-    ],
-  },
-  "oral-medication": {
-    label: "Oral Medication", category: "Medications",
-    fields: [
-      { key: "medication", label: "Medication", placeholder: "Aspirin, Nitro, etc." },
-      { key: "dose", label: "Dose", placeholder: "324mg, 0.4mg, etc." },
-    ],
-  },
-};
-
-const SKILL_CATEGORIES = ["Cardiac Skills", "Airway Skills", "IV/IO/Blood Draw Skills", "Medications"] as const;
+import { ClipboardList, Send, ArrowLeft } from "lucide-react";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
+import { findShiftSkill, SHIFT_SKILL_GROUPS, SHIFT_SKILLS } from "@shared/shiftSkills";
 
 const schema = z.object({
   skillName: z.string().min(1, "Skill name is required"),
-  category: z.string().default("labIsolatedSkills"),
-  competencyLevel: z.enum(["successful", "unsuccessful"]),
-  skillDetails: z.record(z.string()).optional(),
+  competencyLevel: z.enum(["successful", "unsuccessful"], { required_error: "Please choose whether the skill was successful" }),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -207,21 +55,17 @@ export default function IsolatedSkillsForm() {
     resolver: zodResolver(schema),
     defaultValues: {
       skillName: "",
-      category: "labIsolatedSkills",
-      competencyLevel: "successful",
-      skillDetails: {},
     },
   });
 
   const selectedSkillKey = form.watch("skillName");
-  const selectedSkillDef = SKILLS[selectedSkillKey];
+  const selectedSkillDef = findShiftSkill(selectedSkillKey);
 
   // Prefill when editing
   useEffect(() => {
     if (existingReport && reportId) {
       form.setValue("skillName", existingReport.skillName || "");
-      form.setValue("category", existingReport.category || "labIsolatedSkills");
-      form.setValue("competencyLevel", existingReport.competencyLevel || "successful");
+      form.setValue("competencyLevel", existingReport.competencyLevel);
       if (existingReport.skillDetails) {
         setSkillDetails(existingReport.skillDetails);
       }
@@ -235,22 +79,23 @@ export default function IsolatedSkillsForm() {
         studentId,
         shiftId,
         certificationLevel: user?.studentLevel || "paramedic",
-        cohortId: (shift as any)?.cohortId || null,
+        category: "skills",
         skillDetails,
       };
       if (reportId) {
-        return apiRequest("PUT", `/api/isolated-skills-reports/${reportId}`, payload);
+        return apiRequest("PATCH", `/api/isolated-skills-reports/${reportId}`, payload);
       }
       return apiRequest("POST", "/api/isolated-skills-reports", payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/isolated-skills-reports"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/isolated-skills-reports/report", reportId] });
       if (shiftId) queryClient.invalidateQueries({ queryKey: ["/api/isolated-skills-reports", shiftId, studentId] });
       toast({ title: "Success", description: "Isolated skills report saved successfully" });
       setLocation(shiftId ? `/student-my-shifts?shiftId=${shiftId}&openModal=true` : "/student-my-shifts");
     },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to save isolated skills report", variant: "destructive" });
+    onError: (error: Error) => {
+      toast({ title: "Could not save", description: errorMessage(error), variant: "destructive" });
     },
   });
 
@@ -325,14 +170,12 @@ export default function IsolatedSkillsForm() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {SKILL_CATEGORIES.map((cat) => (
+                        {SHIFT_SKILL_GROUPS.map((cat) => (
                           <SelectGroup key={cat}>
                             <SelectLabel>{cat}</SelectLabel>
-                            {Object.entries(SKILLS)
-                              .filter(([, def]) => def.category === cat)
-                              .map(([key, def]) => (
-                                <SelectItem key={key} value={key}>{def.label}</SelectItem>
-                              ))}
+                            {SHIFT_SKILLS.filter(skill => skill.group === cat).map(skill => (
+                              <SelectItem key={skill.value} value={skill.value}>{skill.label}</SelectItem>
+                            ))}
                           </SelectGroup>
                         ))}
                       </SelectContent>
@@ -376,32 +219,10 @@ export default function IsolatedSkillsForm() {
                 name="competencyLevel"
                 render={({ field }) => (
                   <FormItem>
-                    <div className="flex gap-4">
-                      <button
-                        type="button"
-                        onClick={() => field.onChange("successful")}
-                        className={`flex-1 flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors ${
-                          field.value === "successful"
-                            ? "border-green-500 bg-green-50 text-green-700"
-                            : "border-gray-200 hover:border-gray-300"
-                        }`}
-                      >
-                        <CheckCircle className={`h-5 w-5 ${field.value === "successful" ? "text-green-600" : "text-gray-400"}`} />
-                        <span className="font-medium">Successful</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => field.onChange("unsuccessful")}
-                        className={`flex-1 flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors ${
-                          field.value === "unsuccessful"
-                            ? "border-red-500 bg-red-50 text-red-700"
-                            : "border-gray-200 hover:border-gray-300"
-                        }`}
-                      >
-                        <XCircle className={`h-5 w-5 ${field.value === "unsuccessful" ? "text-red-600" : "text-gray-400"}`} />
-                        <span className="font-medium">Unsuccessful</span>
-                      </button>
-                    </div>
+                    <OutcomeChoice
+                      value={field.value ? field.value === "successful" : undefined}
+                      onChange={successful => field.onChange(successful ? "successful" : "unsuccessful")}
+                    />
                     <FormMessage />
                   </FormItem>
                 )}

@@ -455,6 +455,7 @@ export default function StudentDashboard() {
             <PCRForm
               onSubmit={(data) => pcrSubmitMutation.mutate(data)}
               onCancel={() => setPcrModalShiftId(null)}
+              isSubmitting={pcrSubmitMutation.isPending}
             />
           )}
         </DialogContent>

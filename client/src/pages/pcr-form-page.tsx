@@ -40,7 +40,6 @@ export default function PCRFormPage() {
         ...data,
         studentId,
         shiftId,
-        cohortId: shift?.cohortId || null,
       };
 
       if (pcrId) {
@@ -141,6 +140,7 @@ export default function PCRFormPage() {
         onSubmit={handleSubmit}
         onCancel={handleCancel}
         initialData={existingPCR}
+        isSubmitting={submitMutation.isPending}
       />
     </div>
   );
