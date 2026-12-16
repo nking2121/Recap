@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { AdminEvaluationsCard } from "@/components/evaluations/admin-evaluations-card";
 
 export default function AdminDashboard() {
   // Fetch dashboard data
@@ -312,6 +313,8 @@ export default function AdminDashboard() {
             </Button>
         </CardContent>
       </Card>
+
+      <AdminEvaluationsCard />
 
       {/* Recently Completed Student Shifts */}
       <Card>

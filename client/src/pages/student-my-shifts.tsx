@@ -29,6 +29,8 @@ import {
   Trash2
 } from "lucide-react";
 import { ObjectUploader } from "@/components/ObjectUploader";
+import { EvaluationDetails } from "@/components/evaluations/evaluation-details";
+import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 import { queryClient } from "@/lib/queryClient";
 import { format, addHours, isAfter, isBefore, startOfDay } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
@@ -38,6 +40,8 @@ export default function StudentMyShifts() {
   const [, setLocation] = useLocation();
   const [selectedShift, setSelectedShift] = useState<any>(null);
   const [activeTab, setActiveTab] = useState('upcoming');
+  const [evaluationShiftId, setEvaluationShiftId] = useState<string | null>(null);
+  const [viewingEvaluation, setViewingEvaluation] = useState<any>(null);
   
   // Get URL parameters
   const urlParams = new URLSearchParams(window.location.search);
@@ -95,19 +99,11 @@ export default function StudentMyShifts() {
   const { data: preceptorEvaluations = [], refetch: refetchPreceptorEvaluations } = useQuery<any[]>({
     queryKey: ["/api/students/preceptor-evaluations", studentId],
     queryFn: () => fetch(`/api/students/${studentId}/preceptor-evaluations`).then(res => res.json()),
-    enabled: !!studentId
+    enabled: !!studentId,
+    // Evaluations arrive from preceptors and open up once reviewed, so always load the latest
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
-
-
-
-  // Monitor preceptor evaluations data changes
-  useEffect(() => {
-    console.log('Preceptor evaluations data changed:', {
-      count: preceptorEvaluations.length,
-      evaluations: preceptorEvaluations,
-      timestamp: new Date().toISOString()
-    });
-  }, [preceptorEvaluations]);
 
   // Auto-open shift detail modal when returning from evaluation form
   useEffect(() => {
@@ -125,7 +121,9 @@ export default function StudentMyShifts() {
         // Create a corrected shift object with the proper ID
         const correctedShift = {
           ...targetShift.shift,
-          id: targetShift.shiftId // Use the actual shift ID, not the enrollment ID
+          id: targetShift.shiftId, // Use the actual shift ID, not the enrollment ID
+          enrollmentId: targetShift.id,
+          preceptor: targetShift.shift.preceptorName || "Not assigned",
         };
         console.log('Setting selected shift:', correctedShift);
         setSelectedShift(correctedShift);
@@ -213,43 +211,9 @@ export default function StudentMyShifts() {
     }
   };
 
-  // Helper function to check if a shift has a completed preceptor evaluation
-  const getPreceptorEvaluationStatus = (shiftId: string) => {
-    // Debug logging to see what we're comparing
-    console.log('getPreceptorEvaluationStatus Debug:', {
-      shiftId,
-      shiftIdType: typeof shiftId,
-      preceptorEvaluations,
-      evaluationCount: preceptorEvaluations.length,
-      // Add detailed logging of each evaluation's shiftId
-      evaluationShiftIds: preceptorEvaluations.map((evaluation: any) => ({
-        evaluationId: evaluation.id,
-        evaluationShiftId: evaluation.shiftId,
-        evaluationShiftIdType: typeof evaluation.shiftId,
-        matches: evaluation.shiftId === shiftId,
-        strictEquals: evaluation.shiftId === shiftId,
-        looseEquals: evaluation.shiftId == shiftId
-      }))
-    });
-    
-    const evaluation = preceptorEvaluations.find((evaluation: any) => evaluation.shiftId === shiftId);
-    
-    // Enhanced logging for debugging
-    if (!evaluation) {
-      console.log('No evaluation found for shiftId:', shiftId);
-      console.log('Available evaluation shiftIds:', preceptorEvaluations.map((e: any) => e.shiftId));
-      return { hasEvaluation: false, status: null };
-    }
-    
-    console.log('Found evaluation:', evaluation);
-    return {
-      hasEvaluation: true,
-      evaluationId: evaluation.id,
-      status: evaluation.status,
-      completedAt: evaluation.completedAt,
-      preceptorName: evaluation.preceptorName
-    };
-  };
+  // The contents are only included once an admin has reviewed the evaluation
+  const getShiftEvaluation = (shiftId: string) =>
+    preceptorEvaluations.find((evaluation: any) => evaluation.shiftId === shiftId);
 
   // Utility function to parse shift dates consistently and avoid timezone issues
   const parseShiftDate = (dateInput: string | Date): Date => {
@@ -551,15 +515,17 @@ export default function StudentMyShifts() {
                 
                 {/* Preceptor Evaluation Status Badge */}
                 {(() => {
-                  const evalStatus = getPreceptorEvaluationStatus(shift.id);
-                  if (evalStatus.hasEvaluation) {
-                    return (
-                      <Badge 
-                        variant="default" 
-                        className="bg-green-600 hover:bg-green-700"
-                      >
+                  const evaluation = getShiftEvaluation(shift.id);
+                  if (evaluation) {
+                    return evaluation.reviewed ? (
+                      <Badge variant="default" className="bg-green-600 hover:bg-green-700">
                         <CheckCircle className="h-3 w-3 mr-1" />
-                        Evaluation {evalStatus.status === "completed" ? "Complete" : "Pending"}
+                        Evaluation Complete
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary">
+                        <Clock className="h-3 w-3 mr-1" />
+                        Evaluation Awaiting Review
                       </Badge>
                     );
                   }
@@ -816,51 +782,45 @@ export default function StudentMyShifts() {
                   Preceptor Evaluation
                 </h4>
                 <div className="flex gap-2">
-                  {(() => {
-                    const evalStatus = getPreceptorEvaluationStatus(shift.id);
-                    if (!evalStatus.hasEvaluation && (docOpen || docLocked)) {
-                      return (
-                  <Button 
-                    size="sm" 
-                          className="bg-green-600 hover:bg-green-700 text-white border-green-700"
-                    onClick={() => {
-                            // Use the enrollment ID stored in the transformed shift
-                            if (shift.enrollmentId) {
-                              console.log('Using enrollment ID from transformed shift:', shift.enrollmentId);
-                              window.location.href = `/preceptor-evaluation-form?shiftId=${shift.enrollmentId}`;
-                            } else {
-                              console.error('No enrollment ID found in transformed shift');
-                            }
-                    }}
-                  >
+                  {/* Never closes: a missed evaluation can still be collected later */}
+                  {!getShiftEvaluation(shift.id) && docStatus.status !== "upcoming" && (
+                    <Button
+                      size="sm"
+                      className="bg-green-600 hover:bg-green-700 text-white border-green-700"
+                      onClick={() => setEvaluationShiftId(shift.enrollmentId)}
+                    >
                       <Plus className="h-4 w-4 mr-2" />
                       Get Evaluation
                     </Button>
-                      );
-                    }
-                    return null;
-                  })()}
+                  )}
                 </div>
               </div>
               
               {(() => {
-                const evalStatus = getPreceptorEvaluationStatus(shift.id);
-                if (evalStatus.hasEvaluation) {
+                const evaluation = getShiftEvaluation(shift.id);
+                if (evaluation) {
                   return (
-                <div className="p-4 border rounded-lg bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800">
-                                              <div className="flex items-center justify-center">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle className="h-5 w-5 text-green-600" />
-                      <div>
-                        <div className="font-medium text-sm">Evaluation Completed</div>
-                        <div className="text-xs text-muted-foreground">
-                                Status: {evalStatus.status === "completed" ? "Completed" : "Pending"}
-                                {evalStatus.preceptorName && ` • Preceptor: ${evalStatus.preceptorName}`}
-                                {evalStatus.completedAt && ` • ${new Date(evalStatus.completedAt).toLocaleDateString()}`}
-                        </div>
+                <div className={`p-4 border rounded-lg flex items-center justify-between gap-3 ${evaluation.reviewed ? "bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800" : "bg-muted/50"}`}>
+                  <div className="flex items-center gap-2">
+                    {evaluation.reviewed
+                      ? <CheckCircle className="h-5 w-5 text-green-600 shrink-0" />
+                      : <Clock className="h-5 w-5 text-muted-foreground shrink-0" />}
+                    <div>
+                      <div className="font-medium text-sm">{evaluation.reviewed ? "Evaluation Completed" : "Evaluation received, awaiting review"}</div>
+                      <div className="text-xs text-muted-foreground">
+                        Preceptor: {evaluation.preceptorName} • {new Date(evaluation.completedAt ?? evaluation.createdAt).toLocaleDateString()}
                       </div>
+                      {!evaluation.reviewed && (
+                        <div className="text-xs text-muted-foreground">You'll be able to see it once your program has reviewed it.</div>
+                      )}
                     </div>
                   </div>
+                  {evaluation.reviewed && (
+                    <Button size="sm" variant="outline" onClick={() => setViewingEvaluation(evaluation)}>
+                      <Eye className="h-4 w-4 mr-2" />
+                      View
+                    </Button>
+                  )}
                 </div>
                   );
                 } else {
@@ -869,8 +829,8 @@ export default function StudentMyShifts() {
                   <Stethoscope className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">
                     {shift.status === "upcoming" 
-                      ? "Present evaluation form to your preceptor during the shift"
-                      : "Request evaluation completion from your preceptor"
+                      ? "Get this from your preceptor before you leave the site"
+                      : "No evaluation yet. Tap Get Evaluation and have your preceptor scan the code."
                     }
                   </p>
                 </div>
@@ -1231,14 +1191,28 @@ export default function StudentMyShifts() {
       </Tabs>
 
       {selectedShift && <ShiftDetailDialog shift={selectedShift} />}
-      
 
-      
+      {evaluationShiftId && studentId && (
+        <EvaluationQrDialog
+          scheduledShiftId={evaluationShiftId}
+          studentId={studentId}
+          onClose={() => setEvaluationShiftId(null)}
+        />
+      )}
 
-      
-
-
-
+      <Dialog open={!!viewingEvaluation} onOpenChange={(open) => { if (!open) setViewingEvaluation(null); }}>
+        {viewingEvaluation && (
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Preceptor Evaluation</DialogTitle>
+              <DialogDescription>
+                {[viewingEvaluation.preceptorName, viewingEvaluation.preceptorTitle].filter(Boolean).join(" • ")}
+              </DialogDescription>
+            </DialogHeader>
+            <EvaluationDetails evaluation={viewingEvaluation} />
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
 }

@@ -526,8 +526,18 @@ export const preceptorEvaluations = pgTable("preceptor_evaluations", {
   preceptorSignature: text("preceptor_signature"),
   status: text("status").notNull().default("pending"), // "pending", "completed"
   completedAt: timestamp("completed_at"),
+  submittedVia: text("submitted_via"), // one of SUBMITTED_VIA; null for evaluations from before links existed
+  reviewedAt: timestamp("reviewed_at"), // students cannot see the evaluation until this is set
+  reviewedBy: varchar("reviewed_by").references(() => users.id),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
+});
+
+// The link behind each student's evaluation QR code, one per student per shift
+export const preceptorEvaluationLinks = pgTable("preceptor_evaluation_links", {
+  token: text("token").primaryKey(),
+  scheduledShiftId: varchar("scheduled_shift_id").notNull().unique().references(() => scheduledShifts.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
 });
 
 export const leadershipCallEvaluations = pgTable("leadership_call_evaluations", {
@@ -670,13 +680,6 @@ export const insertIsolatedSkillsReportSchema = createInsertSchema(isolatedSkill
   updatedAt: true,
 });
 
-export const insertPreceptorEvaluationSchema = createInsertSchema(preceptorEvaluations).omit({
-  id: true,
-  completedAt: true,
-  createdAt: true,
-  updatedAt: true,
-});
-
 export const insertLeadershipCallEvaluationSchema = createInsertSchema(leadershipCallEvaluations).omit({
   id: true,
   completedAt: true,
@@ -722,7 +725,6 @@ export type InsertScheduledShift = z.infer<typeof insertScheduledShiftSchema>;
 export type InsertSkillSteps = z.infer<typeof insertSkillStepsSchema>;
 export type InsertPatientCareReport = z.infer<typeof insertPatientCareReportSchema>;
 export type InsertIsolatedSkillsReport = z.infer<typeof insertIsolatedSkillsReportSchema>;
-export type InsertPreceptorEvaluation = z.infer<typeof insertPreceptorEvaluationSchema>;
 export type InsertLeadershipCallEvaluation = z.infer<typeof insertLeadershipCallEvaluationSchema>;
 
 // GEMSIS Reports table

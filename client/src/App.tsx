@@ -30,7 +30,7 @@ import StudentShiftSignup from "@/pages/student-shift-signup";
 import StudentProgress from "@/pages/student-progress";
 
 import IsolatedSkillsForm from "@/pages/isolated-skills-form";
-import PreceptorEvaluationForm from "@/pages/preceptor-evaluation-form";
+import PreceptorEvaluation from "@/pages/preceptor-evaluation";
 import LabRequirementAssessment from "@/pages/lab-requirement-assessment";
 import SignupWindows from "@/pages/signup-windows";
 
@@ -57,7 +57,7 @@ function Router() {
   return (
     <Switch>
       {/* Form pages that should NOT have the sidebar */}
-      <Route path="/preceptor-evaluation-form" component={PreceptorEvaluationForm} />
+      <Route path="/evaluate/:token" component={PreceptorEvaluation} />
       <Route path="/isolated-skills-form" component={IsolatedSkillsForm} />
       <Route path="/lab-requirement-assessment" component={LabRequirementAssessment} />
       <Route path="/pcr-form" component={PCRFormPage} />

@@ -11,8 +11,9 @@ import {
 } from "./objectStorage";
 import { getChatCompletion, type ChatMessage } from "./services/aiAssistant";
 import { generateStateFileReview, hasStateForm } from "./services/stateFileReview";
-import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertPreceptorEvaluationSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertSignupWindowSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
+import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertSignupWindowSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
 import { z } from "zod";
+import { preceptorEvaluationFormSchema, SUBMITTED_VIA } from "@shared/preceptorEvaluation";
 import { getLabRequirements, getStateForm, type FormLevel, type LabRequirement, type StateForm } from "@shared/stateForms";
 
 // Custom schema for shift creation that stores dates as text strings
@@ -1618,71 +1619,106 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   });
 
   // Preceptor Evaluations API routes
-  app.get("/api/preceptor-evaluations", async (req, res) => {
-    try {
-      const evaluations = await storage.getAllPreceptorEvaluations();
-      res.json(evaluations);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch preceptor evaluations", error });
-    }
-  });
 
+  // What the student may see: that an evaluation came in, and its contents once an admin has reviewed it.
+  // The preceptor's contact details and request to be called by the coordinator stay with the admins.
   app.get("/api/students/:studentId/preceptor-evaluations", async (req, res) => {
     try {
       const evaluations = await storage.getPreceptorEvaluationsByStudent(req.params.studentId);
-      res.json(evaluations);
+      res.json(evaluations.map((evaluation) => {
+        const { id, studentId, shiftId, preceptorName, completedAt, createdAt } = evaluation;
+        if (!evaluation.reviewedAt) {
+          return { id, studentId, shiftId, preceptorName, completedAt, createdAt, reviewed: false };
+        }
+        const { contactCoordinator, coordinatorPhoneNumber, preceptorEmail, reviewedBy, ...visible } = evaluation;
+        return { ...visible, reviewed: true };
+      }));
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch student preceptor evaluations", error });
     }
   });
 
-  app.post("/api/preceptor-evaluations", async (req, res) => {
+  app.get("/api/admin/students/:studentId/preceptor-evaluations", async (req, res) => {
     try {
-      // Pre-process the data to handle date conversion
-      const processedData = {
-        ...req.body,
-        evaluationDate: req.body.evaluationDate ? new Date(req.body.evaluationDate) : new Date()
-      };
-      
-      const validatedData = insertPreceptorEvaluationSchema.parse(processedData);
-      const evaluation = await storage.createPreceptorEvaluation(validatedData);
-      res.status(201).json(evaluation);
+      res.json(await storage.getPreceptorEvaluationsByStudent(req.params.studentId));
     } catch (error) {
-      res.status(400).json({ message: "Failed to create preceptor evaluation", error });
+      res.status(500).json({ message: "Failed to fetch student preceptor evaluations", error });
     }
   });
 
-  app.patch("/api/preceptor-evaluations/:id", async (req, res) => {
+  // Evaluations waiting for review, and shifts that have none
+  app.get("/api/admin/preceptor-evaluations", async (_req, res) => {
     try {
-      // Pre-process the data to handle date conversion
-      const processedData = {
-        ...req.body,
-        evaluationDate: req.body.evaluationDate ? new Date(req.body.evaluationDate) : undefined
-      };
-      
-      const evaluation = await storage.updatePreceptorEvaluation(req.params.id, processedData);
-      if (!evaluation) {
-        return res.status(404).json({ message: "Preceptor evaluation not found" });
-      }
-      res.json(evaluation);
+      const today = new Date().toISOString().slice(0, 10);
+      const [toReview, unevaluated] = await Promise.all([
+        storage.getPreceptorEvaluationsToReview(),
+        storage.getUnevaluatedShifts(today),
+      ]);
+      res.json({ toReview, unevaluated });
     } catch (error) {
-      res.status(400).json({ message: "Failed to update preceptor evaluation", error });
+      res.status(500).json({ message: "Failed to fetch preceptor evaluations", error });
     }
   });
 
-  // Mark preceptor evaluation as completed with timestamp
-  app.patch("/api/preceptor-evaluations/:id/complete", async (req, res) => {
+  app.patch("/api/admin/preceptor-evaluations/:id/review", async (req, res) => {
     try {
-      const evaluation = await storage.updatePreceptorEvaluation(req.params.id, {
-        status: "completed",
-        completedAt: new Date()
-      });
+      const { reviewedBy } = z.object({ reviewedBy: z.string().nullable() }).parse(req.body);
+      if (reviewedBy && (await storage.getUser(reviewedBy))?.role !== "admin") {
+        return res.status(403).json({ message: "Only an admin can review an evaluation" });
+      }
+      const evaluation = await storage.setPreceptorEvaluationReviewed(req.params.id, reviewedBy);
       if (!evaluation) {
-        return res.status(404).json({ message: "Preceptor evaluation not found" });
+        return res.status(404).json({ message: "Evaluation not found" });
       }
       res.json(evaluation);
     } catch (error) {
-      res.status(400).json({ message: "Failed to complete preceptor evaluation", error });
+      res.status(400).json({ message: "Failed to update the evaluation", error });
+    }
+  });
+
+  app.post("/api/scheduled-shifts/:id/evaluation-link", async (req, res) => {
+    try {
+      if (!(await storage.getScheduledShift(req.params.id))) {
+        return res.status(404).json({ message: "Shift not found" });
+      }
+      res.json({ token: await storage.getPreceptorEvaluationToken(req.params.id) });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to create the evaluation link", error });
+    }
+  });
+
+  // Opened by preceptors, who have no login: the token in the link is what lets them in
+  app.get("/api/evaluation-links/:token", async (req, res) => {
+    try {
+      const request = await storage.getPreceptorEvaluationRequest(req.params.token);
+      if (!request) {
+        return res.status(404).json({ message: "This evaluation link isn't valid" });
+      }
+      res.json(request);
+    } catch (error) {
+      res.status(500).json({ message: "The evaluation could not be loaded" });
+    }
+  });
+
+  app.post("/api/evaluation-links/:token", async (req, res) => {
+    try {
+      const { submittedVia, ...answers } = req.body ?? {};
+      const form = preceptorEvaluationFormSchema.safeParse(answers);
+      const via = z.enum(SUBMITTED_VIA).safeParse(submittedVia);
+      if (!form.success || !via.success) {
+        return res.status(400).json({ message: "Some required answers are missing" });
+      }
+      const result = await storage.submitPreceptorEvaluation(req.params.token, form.data, via.data);
+      if (result === "not-found") {
+        return res.status(404).json({ message: "This evaluation link isn't valid" });
+      }
+      if (result === "already-submitted") {
+        return res.status(409).json({ message: "This evaluation has already been submitted" });
+      }
+      res.status(201).json({ submitted: true });
+    } catch (error) {
+      console.error("Error submitting preceptor evaluation:", error);
+      res.status(500).json({ message: "The evaluation could not be saved. Please try again." });
     }
   });
 

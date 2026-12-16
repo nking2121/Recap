@@ -28,7 +28,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import PCRForm from "@/components/forms/pcr-form";
-import PreceptorEvaluationForm from "@/pages/preceptor-evaluation-form";
+import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 
 export default function StudentDashboard() {
   const [pcrModalShiftId, setPcrModalShiftId] = useState<string | null>(null);
@@ -392,7 +392,7 @@ export default function StudentDashboard() {
             </Button>
             <Button size="sm" variant="outline" className="flex-1" onClick={() => setEvalModalScheduledShiftId(scheduledShiftId)}>
               <ClipboardCheck className="h-3 w-3 mr-1.5" />
-              Log Skills
+              Get Evaluation
             </Button>
             <Button
               size="sm"
@@ -460,21 +460,13 @@ export default function StudentDashboard() {
         </DialogContent>
       </Dialog>
 
-      {/* Shift Eval Modal */}
-      <Dialog open={!!evalModalScheduledShiftId} onOpenChange={(open) => { if (!open) setEvalModalScheduledShiftId(null); }}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Shift Evaluation</DialogTitle>
-          </DialogHeader>
-          {evalModalScheduledShiftId && (
-            <PreceptorEvaluationForm
-              shiftId={evalModalScheduledShiftId}
-              onSuccess={() => setEvalModalScheduledShiftId(null)}
-              onCancel={() => setEvalModalScheduledShiftId(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {evalModalScheduledShiftId && studentId && (
+        <EvaluationQrDialog
+          scheduledShiftId={evalModalScheduledShiftId}
+          studentId={studentId}
+          onClose={() => setEvalModalScheduledShiftId(null)}
+        />
+      )}
 
       <div className="container mx-auto p-6 space-y-6">
         {/* Welcome Header */}

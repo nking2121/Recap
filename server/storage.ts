@@ -1,8 +1,9 @@
-import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type InsertPreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
-import { PATIENT_CARE_SHIFT_TYPES } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
+import { PATIENT_CARE_SHIFT_TYPES, preceptorEvaluationLinks } from "@shared/schema";
+import type { EvaluationRequest, PreceptorEvaluationFormData, SubmittedVia, UnevaluatedShift } from "@shared/preceptorEvaluation";
+import { randomBytes, randomUUID } from "crypto";
 import { db } from "./db";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray, isNull, lte, notInArray } from "drizzle-orm";
 import { sendCohortInvitationEmail } from "./services/email";
 
 interface AssignedTimes {
@@ -173,10 +174,13 @@ export interface IStorage {
   updateIsolatedSkillsReport(id: string, report: Partial<IsolatedSkillsReport>): Promise<IsolatedSkillsReport | undefined>;
 
   // Preceptor Evaluations
-  getAllPreceptorEvaluations(): Promise<PreceptorEvaluation[]>;
   getPreceptorEvaluationsByStudent(studentId: string): Promise<PreceptorEvaluation[]>;
-  createPreceptorEvaluation(evaluation: InsertPreceptorEvaluation): Promise<PreceptorEvaluation>;
-  updatePreceptorEvaluation(id: string, evaluation: Partial<PreceptorEvaluation>): Promise<PreceptorEvaluation | undefined>;
+  getPreceptorEvaluationsToReview(): Promise<(PreceptorEvaluation & { studentName: string; site: string; shiftDate: string })[]>;
+  getUnevaluatedShifts(throughDate: string): Promise<UnevaluatedShift[]>;
+  getPreceptorEvaluationToken(scheduledShiftId: string): Promise<string>;
+  getPreceptorEvaluationRequest(token: string): Promise<EvaluationRequest | undefined>;
+  submitPreceptorEvaluation(token: string, form: PreceptorEvaluationFormData, submittedVia: SubmittedVia): Promise<"submitted" | "already-submitted" | "not-found">;
+  setPreceptorEvaluationReviewed(id: string, reviewedBy: string | null): Promise<PreceptorEvaluation | undefined>;
 
   // Site Evaluations
   getAllSiteEvaluations(): Promise<SiteEvaluation[]>;
@@ -1147,24 +1151,125 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Preceptor Evaluations
-  async getAllPreceptorEvaluations(): Promise<PreceptorEvaluation[]> {
-    return await db.select().from(preceptorEvaluations);
-  }
-
   async getPreceptorEvaluationsByStudent(studentId: string): Promise<PreceptorEvaluation[]> {
     return await db.select().from(preceptorEvaluations).where(eq(preceptorEvaluations.studentId, studentId));
   }
 
-  async createPreceptorEvaluation(insertEvaluation: InsertPreceptorEvaluation): Promise<PreceptorEvaluation> {
-    const [evaluation] = await db.insert(preceptorEvaluations).values(insertEvaluation).returning();
-    return evaluation;
+  async getPreceptorEvaluationsToReview() {
+    const rows = await db
+      .select({ evaluation: preceptorEvaluations, studentName: users.name, site: shifts.location, shiftDate: shifts.date })
+      .from(preceptorEvaluations)
+      .innerJoin(users, eq(users.id, preceptorEvaluations.studentId))
+      .innerJoin(shifts, eq(shifts.id, preceptorEvaluations.shiftId))
+      .where(isNull(preceptorEvaluations.reviewedAt))
+      .orderBy(preceptorEvaluations.createdAt);
+    return rows.map(({ evaluation, ...shift }) => ({ ...evaluation, ...shift }));
   }
 
-  async updatePreceptorEvaluation(id: string, evaluationUpdate: Partial<PreceptorEvaluation>): Promise<PreceptorEvaluation | undefined> {
-    const [evaluation] = await db.update(preceptorEvaluations).set({
-      ...evaluationUpdate,
-      updatedAt: new Date()
-    }).where(eq(preceptorEvaluations.id, id)).returning();
+  async getUnevaluatedShifts(throughDate: string): Promise<UnevaluatedShift[]> {
+    const rows = await db
+      .select({ scheduled: scheduledShifts, shift: shifts, studentName: users.name })
+      .from(scheduledShifts)
+      .innerJoin(shifts, eq(shifts.id, scheduledShifts.shiftId))
+      .innerJoin(users, eq(users.id, scheduledShifts.studentId))
+      .leftJoin(preceptorEvaluations, and(
+        eq(preceptorEvaluations.shiftId, scheduledShifts.shiftId),
+        eq(preceptorEvaluations.studentId, scheduledShifts.studentId),
+      ))
+      .where(and(
+        isNull(preceptorEvaluations.id),
+        inArray(shifts.shiftType, PATIENT_CARE_SHIFT_TYPES),
+        notInArray(scheduledShifts.status, ["absent", "cancelled"]),
+        lte(shifts.date, throughDate),
+      ))
+      .orderBy(desc(shifts.date));
+    return rows.map(({ scheduled, shift, studentName }) => ({
+      scheduledShiftId: scheduled.id,
+      studentId: scheduled.studentId,
+      studentName,
+      shiftTitle: shift.title,
+      site: shift.location,
+      shiftDate: shift.date,
+      startTime: scheduled.assignedStartTime ?? shift.startTime,
+      endTime: scheduled.assignedEndTime ?? shift.endTime,
+      ...this.shiftPreceptor(scheduled, shift),
+    }));
+  }
+
+  // Taken together, so one preceptor's name never appears with another's email
+  private shiftPreceptor(scheduled: ScheduledShift, shift: Shift) {
+    return scheduled.assignedPreceptorName || scheduled.assignedPreceptorEmail
+      ? { preceptorName: scheduled.assignedPreceptorName, preceptorEmail: scheduled.assignedPreceptorEmail }
+      : { preceptorName: shift.preceptorName, preceptorEmail: shift.preceptorEmail };
+  }
+
+  // The same link every time it is asked for, so a QR code and a later email both keep working
+  async getPreceptorEvaluationToken(scheduledShiftId: string): Promise<string> {
+    await db.insert(preceptorEvaluationLinks)
+      .values({ token: randomBytes(24).toString("base64url"), scheduledShiftId })
+      .onConflictDoNothing({ target: preceptorEvaluationLinks.scheduledShiftId });
+    const [link] = await db.select().from(preceptorEvaluationLinks)
+      .where(eq(preceptorEvaluationLinks.scheduledShiftId, scheduledShiftId));
+    return link.token;
+  }
+
+  async getPreceptorEvaluationRequest(token: string): Promise<EvaluationRequest | undefined> {
+    const [row] = await db
+      .select({ scheduled: scheduledShifts, shift: shifts, studentName: users.name, level: cohorts.type, evaluationId: preceptorEvaluations.id })
+      .from(preceptorEvaluationLinks)
+      .innerJoin(scheduledShifts, eq(scheduledShifts.id, preceptorEvaluationLinks.scheduledShiftId))
+      .innerJoin(shifts, eq(shifts.id, scheduledShifts.shiftId))
+      .innerJoin(users, eq(users.id, scheduledShifts.studentId))
+      .leftJoin(cohorts, eq(cohorts.id, scheduledShifts.cohortId))
+      .leftJoin(preceptorEvaluations, and(
+        eq(preceptorEvaluations.shiftId, scheduledShifts.shiftId),
+        eq(preceptorEvaluations.studentId, scheduledShifts.studentId),
+      ))
+      .where(eq(preceptorEvaluationLinks.token, token));
+    if (!row) return undefined;
+    return {
+      studentName: row.studentName,
+      level: row.level,
+      shiftTitle: row.shift.title,
+      site: row.shift.location,
+      shiftDate: row.shift.date,
+      preceptorName: this.shiftPreceptor(row.scheduled, row.shift).preceptorName,
+      submitted: row.evaluationId !== null,
+    };
+  }
+
+  async submitPreceptorEvaluation(token: string, form: PreceptorEvaluationFormData, submittedVia: SubmittedVia) {
+    return await db.transaction(async (tx) => {
+      // Locking the link makes two submissions at the same moment take turns, so only one is saved
+      const [link] = await tx.select().from(preceptorEvaluationLinks)
+        .where(eq(preceptorEvaluationLinks.token, token)).for("update");
+      if (!link) return "not-found" as const;
+      const [scheduled] = await tx.select().from(scheduledShifts).where(eq(scheduledShifts.id, link.scheduledShiftId));
+      const { studentId, shiftId } = scheduled;
+      const existing = await tx.select({ id: preceptorEvaluations.id }).from(preceptorEvaluations)
+        .where(and(eq(preceptorEvaluations.studentId, studentId), eq(preceptorEvaluations.shiftId, shiftId)));
+      if (existing.length > 0) return "already-submitted" as const;
+
+      const now = new Date();
+      await tx.insert(preceptorEvaluations).values({
+        ...form,
+        studentId,
+        shiftId,
+        submittedVia,
+        evaluationDate: now,
+        completedAt: now,
+        status: "completed",
+      });
+      return "submitted" as const;
+    });
+  }
+
+  async setPreceptorEvaluationReviewed(id: string, reviewedBy: string | null): Promise<PreceptorEvaluation | undefined> {
+    const now = new Date();
+    const [evaluation] = await db.update(preceptorEvaluations)
+      .set({ reviewedBy, reviewedAt: reviewedBy ? now : null, updatedAt: now })
+      .where(eq(preceptorEvaluations.id, id))
+      .returning();
     return evaluation || undefined;
   }
 

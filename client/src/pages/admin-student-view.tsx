@@ -9,13 +9,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
+import { EvaluationRequestDialog, type EvaluationRequestShift } from "@/components/evaluations/evaluation-request-dialog";
+import { EvaluationReviewDialog } from "@/components/evaluations/evaluation-review-dialog";
 import { apiRequest } from "@/lib/queryClient";
 import { useStateForm } from "@/hooks/use-state-form";
 import { FormSectionCard } from "@/components/progress/form-section";
 import {
   ArrowLeft, User, Calendar, Clock, Lock, Unlock, Edit, MapPin,
   Activity, GraduationCap, ChevronDown, ChevronRight,
-  FileText, Stethoscope, Star, CheckCircle, XCircle, Minus, ClipboardCheck,
+  FileText, Stethoscope, Star, CheckCircle, XCircle, ClipboardCheck,
 } from "lucide-react";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -37,29 +39,6 @@ const fmtDate = (dateStr: string | null | undefined) => {
     month: "short", day: "numeric", year: "numeric",
   });
 };
-
-const Score = ({ label, value }: { label: string; value: number | null | undefined }) => (
-  <div className="flex justify-between items-center py-1">
-    <span className="text-sm text-muted-foreground">{label}</span>
-    <div className="flex gap-1">
-      {[1, 2, 3, 4, 5].map(n => (
-        <div key={n} className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-medium
-          ${value != null && n <= value ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-400"}`}>
-          {n}
-        </div>
-      ))}
-    </div>
-  </div>
-);
-
-const BoolField = ({ label, value }: { label: string; value: boolean | null | undefined }) => (
-  <div className="flex items-center gap-2 py-0.5 text-sm">
-    {value === true ? <CheckCircle className="h-4 w-4 text-green-500 shrink-0" /> :
-     value === false ? <XCircle className="h-4 w-4 text-red-400 shrink-0" /> :
-     <Minus className="h-4 w-4 text-gray-300 shrink-0" />}
-    <span className={value === false ? "text-red-600" : value === true ? "text-green-700" : "text-muted-foreground"}>{label}</span>
-  </div>
-);
 
 // ── Full PCR Dialog ───────────────────────────────────────────────────────────
 
@@ -225,109 +204,6 @@ function PCRDialog({ pcr, onClose }: { pcr: any; onClose: () => void }) {
   );
 }
 
-// ── Full Evaluation Dialog ────────────────────────────────────────────────────
-
-function EvalDialog({ ev, onClose }: { ev: any; onClose: () => void }) {
-  return (
-    <Dialog open onOpenChange={() => onClose()}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Star className="h-5 w-5" /> Preceptor Evaluation
-          </DialogTitle>
-          <div className="text-xs text-muted-foreground space-y-0.5">
-            <div>Preceptor: <span className="font-medium text-foreground">{ev.preceptorName ?? ev.preceptor_name}</span>
-              {ev.preceptorTitle && <span className="ml-1 text-muted-foreground">({ev.preceptorTitle})</span>}
-            </div>
-            <div>Evaluation Date: {fmt(ev.evaluationDate ?? ev.evaluation_date)}</div>
-            <div>Submitted: {fmt(ev.completedAt ?? ev.completed_at ?? ev.createdAt ?? ev.created_at)}</div>
-            <Badge variant="outline" className="capitalize mt-1">{ev.status ?? "completed"}</Badge>
-          </div>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          {/* Punctuality */}
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Punctuality</h4>
-            <BoolField label="Arrived on time and stayed for entire shift" value={ev.punctualityComplete ?? ev.punctuality_complete} />
-          </div>
-
-          <Separator />
-
-          {/* Clinical Performance (1–5) */}
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Clinical Performance (1 = Poor, 5 = Excellent)</h4>
-            <Score label="Patient Interview & History" value={ev.patientInterview ?? ev.patient_interview} />
-            <Score label="Patient Assessment" value={ev.patientAssessment ?? ev.patient_assessment} />
-            <Score label="Clinical Skills" value={ev.clinicalSkills ?? ev.clinical_skills} />
-            <Score label="Field Impression & Treatment Plan" value={ev.fieldImpression ?? ev.field_impression} />
-          </div>
-
-          <Separator />
-
-          {/* Professional Conduct (True/False) */}
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Professional Conduct</h4>
-            <BoolField label="Cooperation — Eagerness to work as a team member" value={ev.cooperation ?? ev.cooperation_new} />
-            <BoolField label="Communication — Clearly communicated in various situations" value={ev.communication ?? ev.communication_new} />
-            <BoolField label="Preparedness — Arrived with required items" value={ev.preparedness ?? ev.preparedness_new} />
-            <BoolField label="Initiative — Showed enthusiasm and took opportunities to learn" value={ev.initiative ?? ev.initiative_new} />
-            <BoolField label="Time Management — Punctual, participated in truck check" value={ev.timeManagement ?? ev.time_management_new} />
-            <BoolField label="Appearance — Appropriate uniform, neat and professional" value={ev.appearance ?? ev.appearance_new} />
-          </div>
-
-          {/* Strengths */}
-          {ev.strengths && (
-            <>
-              <Separator />
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Strengths</h4>
-                <p className="text-sm whitespace-pre-wrap bg-green-50 rounded p-3 text-green-900">{ev.strengths}</p>
-              </div>
-            </>
-          )}
-
-          {/* Areas for Improvement */}
-          {ev.areasForImprovement && (
-            <>
-              <Separator />
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Areas for Improvement</h4>
-                <p className="text-sm whitespace-pre-wrap bg-orange-50 rounded p-3 text-orange-900">{ev.areasForImprovement}</p>
-              </div>
-            </>
-          )}
-
-          {/* Additional Comments */}
-          {ev.additionalComments && (
-            <>
-              <Separator />
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Additional Comments</h4>
-                <p className="text-sm whitespace-pre-wrap bg-gray-50 rounded p-3">{ev.additionalComments}</p>
-              </div>
-            </>
-          )}
-
-          {/* Contact Coordinator flag */}
-          {ev.contactCoordinator && (
-            <>
-              <Separator />
-              <div className="flex items-center gap-2 p-3 bg-red-50 rounded border border-red-200">
-                <XCircle className="h-4 w-4 text-red-500 shrink-0" />
-                <div>
-                  <p className="text-sm font-medium text-red-800">Preceptor requested coordinator contact</p>
-                  {ev.coordinatorPhoneNumber && <p className="text-xs text-red-600">Phone: {ev.coordinatorPhoneNumber}</p>}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // ── Full Isolated Skills Dialog ───────────────────────────────────────────────
 
 function SkillDialog({ skill, onClose }: { skill: any; onClose: () => void }) {
@@ -438,6 +314,7 @@ export default function AdminStudentView() {
   const [viewingPCR, setViewingPCR] = useState<any>(null);
   const [viewingEval, setViewingEval] = useState<any>(null);
   const [viewingSkill, setViewingSkill] = useState<any>(null);
+  const [requestingEval, setRequestingEval] = useState<EvaluationRequestShift | null>(null);
 
   // Student info
   const { data: allUsers = [] } = useQuery<any[]>({ queryKey: ["/api/users"], enabled: !!studentId });
@@ -482,9 +359,9 @@ export default function AdminStudentView() {
     enabled: !!expandedShiftActualId,
   });
   const { data: allEvaluations = [] } = useQuery<any[]>({
-    queryKey: ["/api/students/preceptor-evaluations", studentId],
-    queryFn: () => fetch(`/api/students/${studentId}/preceptor-evaluations`).then(r => r.json()),
+    queryKey: ["/api/admin/students", studentId, "preceptor-evaluations"],
     enabled: !!studentId,
+    refetchOnMount: "always",
   });
   const shiftEvaluations = (allEvaluations as any[]).filter((e: any) => e.shiftId === expandedShiftActualId);
 
@@ -705,7 +582,19 @@ export default function AdminStudentView() {
                               <Star className="h-3.5 w-3.5" /> Evaluations ({shiftEvaluations.length})
                             </h5>
                             {shiftEvaluations.length === 0 ? (
-                              <p className="text-sm text-muted-foreground italic">No evaluations completed</p>
+                              <>
+                                <p className="text-sm text-muted-foreground italic">No evaluations completed</p>
+                                <Button size="sm" variant="outline" onClick={() => setRequestingEval({
+                                  scheduledShiftId,
+                                  studentName: student?.name ?? "",
+                                  site: shift.location,
+                                  shiftDate: shift.date,
+                                  preceptorName: shift.preceptorName,
+                                  preceptorEmail: shift.preceptorEmail,
+                                })}>
+                                  Request Evaluation
+                                </Button>
+                              </>
                             ) : shiftEvaluations.map((ev: any, i: number) => (
                               <button key={i} onClick={() => setViewingEval(ev)}
                                 className="w-full text-left p-2 bg-gray-50 hover:bg-blue-50 rounded border hover:border-blue-300 transition-colors">
@@ -718,8 +607,10 @@ export default function AdminStudentView() {
                                   Submitted: {fmt(ev.completedAt ?? ev.created_at ?? ev.createdAt)}
                                 </div>
                                 <div className="flex gap-1 mt-1 flex-wrap">
-                                  {ev.patientInterview != null && <span className="text-xs bg-blue-100 text-blue-700 px-1 rounded">Interview: {ev.patientInterview}/5</span>}
-                                  {ev.clinicalSkills != null && <span className="text-xs bg-blue-100 text-blue-700 px-1 rounded">Skills: {ev.clinicalSkills}/5</span>}
+                                  {ev.reviewedAt
+                                    ? <Badge className="text-xs bg-green-100 text-green-800 hover:bg-green-100">Reviewed</Badge>
+                                    : <Badge className="text-xs bg-amber-100 text-amber-800 hover:bg-amber-100">Awaiting review</Badge>}
+                                  {ev.contactCoordinator && <Badge variant="destructive" className="text-xs">Asked to be contacted</Badge>}
                                 </div>
                                 <div className="text-xs text-blue-600 mt-1">Click to read full evaluation →</div>
                               </button>
@@ -801,7 +692,8 @@ export default function AdminStudentView() {
 
       {/* Full Doc Dialogs */}
       {viewingPCR && <PCRDialog pcr={viewingPCR} onClose={() => setViewingPCR(null)} />}
-      {viewingEval && <EvalDialog ev={viewingEval} onClose={() => setViewingEval(null)} />}
+      {viewingEval && <EvaluationReviewDialog evaluation={viewingEval} studentName={student?.name} onClose={() => setViewingEval(null)} />}
+      {requestingEval && <EvaluationRequestDialog shift={requestingEval} onClose={() => setRequestingEval(null)} />}
       {viewingSkill && <SkillDialog skill={viewingSkill} onClose={() => setViewingSkill(null)} />}
     </div>
   );
