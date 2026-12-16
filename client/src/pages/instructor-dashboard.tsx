@@ -1,33 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
+import { isPastLab, useLabSessions, useLabSignup } from "@/hooks/use-lab-sessions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { 
   Calendar, 
   Clock,
-  MapPin,
   Users,
   GraduationCap,
   CheckCircle
 } from "lucide-react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 export default function InstructorDashboard() {
-  // Mock instructor ID - in real app this would come from authentication
-  const instructorId = "current-instructor-id";
+  const { data: labSessions = [] } = useLabSessions();
+  const { isMine, signUp } = useLabSignup();
 
-  // Fetch available lab sessions that need instructors
-  const { data: openShifts = [] } = useQuery({
-    queryKey: ["/api/lab-sessions/available"],
-  });
-
-  // Fetch instructor's enrolled sessions (upcoming shifts)
-  const { data: upcomingShifts = [] } = useQuery({
-    queryKey: ["/api/lab-sessions/instructor-enrolled", instructorId],
-  });
-
-  // Filter for shifts that don't have instructors assigned
-  const shiftsNeedingInstructors = openShifts.filter((shift: any) => !shift.instructorId);
+  const upcomingLabs = labSessions.filter(session => !isPastLab(session));
+  const upcomingShifts = upcomingLabs.filter(isMine);
+  const shiftsNeedingInstructors = upcomingLabs.filter(session => session.instructors.length === 0);
 
   // Mock recent assessments data
   const recentAssessments = [
@@ -89,18 +79,14 @@ export default function InstructorDashboard() {
           <CardContent>
             <div className="space-y-3">
               {upcomingShifts.length > 0 ? (
-                upcomingShifts.slice(0, 3).map((shift: any) => (
+                upcomingShifts.slice(0, 3).map((shift) => (
                   <div key={shift.id} className="p-3 border rounded-lg hover:bg-muted/50 transition-colors">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h4 className="font-medium">{shift.certificationLevel?.toUpperCase()} Lab</h4>
+                        <h4 className="font-medium">{shift.cohortName ?? shift.title}</h4>
                         <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
                           <Clock className="h-4 w-4" />
-                          {format(new Date(shift.date), "MMM d")} • {shift.startTime}-{shift.endTime}
-                        </div>
-                        <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
-                          <MapPin className="h-4 w-4" />
-                          {shift.location}
+                          {format(parseISO(shift.date), "MMM d")} • {shift.startTime}-{shift.endTime}
                         </div>
                       </div>
                       <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
@@ -130,21 +116,17 @@ export default function InstructorDashboard() {
           <CardContent>
             <div className="space-y-3">
               {shiftsNeedingInstructors.length > 0 ? (
-                shiftsNeedingInstructors.slice(0, 3).map((shift: any) => (
+                shiftsNeedingInstructors.slice(0, 3).map((shift) => (
                   <div key={shift.id} className="p-3 border rounded-lg hover:bg-muted/50 transition-colors">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h4 className="font-medium">{shift.certificationLevel?.toUpperCase()} Lab</h4>
+                        <h4 className="font-medium">{shift.cohortName ?? shift.title}</h4>
                         <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
                           <Clock className="h-4 w-4" />
-                          {format(new Date(shift.date), "MMM d")} • {shift.startTime}-{shift.endTime}
-                        </div>
-                        <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
-                          <MapPin className="h-4 w-4" />
-                          {shift.location}
+                          {format(parseISO(shift.date), "MMM d")} • {shift.startTime}-{shift.endTime}
                         </div>
                       </div>
-                      <Button size="sm" variant="outline">
+                      <Button size="sm" variant="outline" disabled={signUp.isPending} onClick={() => signUp.mutate(shift.id)}>
                         Sign Up
                       </Button>
                     </div>

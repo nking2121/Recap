@@ -114,6 +114,9 @@ export default function StudentDashboard() {
   // Fetch upcoming/all shifts for student
   const { data: upcomingShifts = [] } = useQuery({
     queryKey: ["/api/shifts/student", studentId],
+    // The clinical coordinator can update units and times, so always load the latest
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
   // Fetch PCR settings
@@ -161,6 +164,12 @@ export default function StudentDashboard() {
   const cohortLevel = (activeCohort?.cohort?.studentLevel || activeCohort?.studentLevel || user?.studentLevel || "PARAMEDIC").toUpperCase();
   const cohortPhase = activeCohort?.cohort?.phase || "Clinical Rotations";
 
+  // Read "2026-12-16" as that day here; new Date() alone reads it as UTC and shows the day before
+  const parseShiftDate = (date: string) => {
+    const [year, month, day] = date.split("T")[0].split("-").map(Number);
+    return new Date(year, month - 1, day);
+  };
+
   // Upcoming shifts: not completed, sorted by date
   const now = new Date();
   const upcomingShiftsFiltered = (upcomingShifts as any[])
@@ -168,7 +177,7 @@ export default function StudentDashboard() {
       if (item?.status === "completed") return false;
       const shift = item?.shift || item;
       if (!shift?.date) return false;
-      return new Date(shift.date) >= new Date(now.toDateString()); // on or after today
+      return parseShiftDate(shift.date) >= new Date(now.toDateString()); // on or after today
     })
     .sort((a: any, b: any) => {
       const dateA = new Date((a?.shift || a)?.date || 0);
@@ -198,9 +207,11 @@ export default function StudentDashboard() {
       };
     }
 
-    const shiftEndDateTime = new Date(shift.date);
+    const shiftEndDateTime = parseShiftDate(shift.date);
     const [hours, minutes] = shift.endTime.split(':');
     shiftEndDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+    // Overnight shifts end the next day
+    if (shift.startTime && shift.endTime <= shift.startTime) shiftEndDateTime.setDate(shiftEndDateTime.getDate() + 1);
 
     let deadlineHours = 48;
     let noLimit = false;
@@ -256,7 +267,7 @@ export default function StudentDashboard() {
     .filter((item: any) => {
       const shift = item?.shift || item;
       if (!shift?.date) return false;
-      return new Date(shift.date) <= new Date(now.toDateString());
+      return parseShiftDate(shift.date) <= new Date(now.toDateString());
     })
     .sort((a: any, b: any) => {
       const dateA = new Date((a?.shift || a)?.date || 0);
@@ -573,12 +584,17 @@ export default function StudentDashboard() {
                             <p className="text-sm text-muted-foreground flex items-center gap-1 mt-0.5">
                               <Calendar className="h-3 w-3" />
                               {shift.date
-                                ? format(new Date(shift.date), "MMM d, yyyy")
+                                ? format(parseShiftDate(shift.date), "MMM d, yyyy")
                                 : "—"}
                               {shift.startTime && shift.endTime && (
                                 <> • {shift.startTime} - {shift.endTime}</>
                               )}
                             </p>
+                            {item.assignedUnit ? (
+                              <p className="text-sm font-medium mt-0.5">Unit: {item.assignedUnit}</p>
+                            ) : shift.shiftType !== "lab" && (
+                              <p className="text-sm text-amber-700 mt-0.5">Unit not confirmed yet</p>
+                            )}
                             {shift.location && (
                               <p className="text-sm text-muted-foreground flex items-center gap-1 mt-0.5">
                                 <MapPin className="h-3 w-3" />

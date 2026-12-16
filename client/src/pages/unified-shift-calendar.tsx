@@ -30,7 +30,7 @@ const unifiedShiftSchema = z.object({
   startTime: z.string().min(1, "Start time is required"),
   endTime: z.string().min(1, "End time is required"),
   notes: z.string().optional(),
-  shiftType: z.enum(["clinical", "field", "lab"]).default("clinical"),
+  shiftType: z.enum(["clinical", "field", "capstone", "lab"]).default("clinical"),
   // Lab-specific fields (optional for clinical/field shifts)
   labType: z.string().optional(),
   sessionType: z.string().optional(),
@@ -59,6 +59,7 @@ type RotationFormData = z.infer<typeof rotationSchema>;
 const shiftTypeOptions = [
   { value: "clinical", label: "Clinical Shift", icon: Stethoscope },
   { value: "field", label: "Field Shift", icon: Building2 },
+  { value: "capstone", label: "Capstone Shift", icon: GraduationCap },
   { value: "lab", label: "Lab Session", icon: Beaker },
 ];
 
@@ -154,6 +155,9 @@ export default function UnifiedShiftCalendar() {
   // Fetch unified shifts from API (both clinical/field shifts and lab sessions)
   const { data: unifiedShifts = [], isLoading } = useQuery({
     queryKey: ["/api/unified-shifts"],
+    // Open slots change as other students sign up
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
 
@@ -175,6 +179,9 @@ export default function UnifiedShiftCalendar() {
   const { data: enrolledShifts = [] } = useQuery({
     queryKey: ["/api/shifts/student", studentId],
     enabled: !!studentId,
+    // The clinical coordinator can update units and times, so always load the latest
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
 
@@ -404,11 +411,19 @@ export default function UnifiedShiftCalendar() {
     return now < shiftStartDateTime;
   };
 
+  // This student's own signup for a shift, with the unit and times the site assigned
+  const getEnrollment = (shiftId: string) =>
+    isStudent ? (enrolledShifts as any[]).find((enrollment: any) => enrollment.shiftId === shiftId) : undefined;
+  const getShiftTimes = (shift: any) => {
+    const { startTime, endTime } = getEnrollment(shift.id)?.shift ?? shift;
+    return `${startTime} - ${endTime}`;
+  };
+
   // Get shift capacity information
   const getShiftCapacity = (shift: any) => {
     if (shift.shiftType === "lab") {
       // For lab sessions, use maxStudents and currentStudents
-      const maxStudents = shift.maxStudents || 0;
+      const maxStudents = shift.maxStudents ?? Infinity; // no limit when a whole cohort has lab
       const currentStudents = shift.currentStudents || 0;
       return {
         total: maxStudents,
@@ -418,12 +433,11 @@ export default function UnifiedShiftCalendar() {
     } else {
       // For clinical/field shifts, use studentSlots
       const totalSlots = shift.studentSlots || 0;
-      // For now, assume no current enrollment tracking for clinical shifts
-      // This could be enhanced later to track actual enrollments
+      const enrolled = shift.currentStudents || 0;
       return {
         total: totalSlots,
-        enrolled: 0,
-        available: totalSlots
+        enrolled,
+        available: Math.max(0, totalSlots - enrolled)
       };
     }
   };
@@ -525,6 +539,8 @@ export default function UnifiedShiftCalendar() {
         return "bg-blue-100 text-blue-800 border-blue-200";
       case "field":
         return "bg-green-100 text-green-800 border-green-200";
+      case "capstone":
+        return "bg-orange-100 text-orange-800 border-orange-200";
       case "lab":
         return "bg-purple-100 text-purple-800 border-purple-200";
       default:
@@ -539,6 +555,8 @@ export default function UnifiedShiftCalendar() {
         return <Stethoscope className="w-3 h-3" />;
       case "field":
         return <Building2 className="w-3 h-3" />;
+      case "capstone":
+        return <GraduationCap className="w-3 h-3" />;
       case "lab":
         return <Beaker className="w-3 h-3" />;
       default:
@@ -690,6 +708,7 @@ export default function UnifiedShiftCalendar() {
                      <SelectItem value="all">All Types</SelectItem>
                      <SelectItem value="clinical">Clinical</SelectItem>
                      <SelectItem value="field">Field</SelectItem>
+                     <SelectItem value="capstone">Capstone</SelectItem>
                      <SelectItem value="lab">Lab</SelectItem>
                    </SelectContent>
                  </Select>
@@ -764,7 +783,7 @@ export default function UnifiedShiftCalendar() {
                                {shift.title}
                              </div>
                              <div className="text-xs opacity-75 mb-1">
-                               {shift.startTime} - {shift.endTime}
+                               {getShiftTimes(shift)}
                              </div>
                              <div className="text-xs opacity-75 mb-1">
                                {shift.location}
@@ -1077,9 +1096,15 @@ export default function UnifiedShiftCalendar() {
                 <div>
                   <Label className="text-sm font-medium text-muted-foreground">Time</Label>
                   <p className="font-medium">
-                    {selectedShift.startTime} - {selectedShift.endTime}
+                    {getShiftTimes(selectedShift)}
                   </p>
                 </div>
+                {getEnrollment(selectedShift.id) && selectedShift.shiftType !== "lab" && (
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Unit</Label>
+                    <p className="font-medium">{getEnrollment(selectedShift.id).assignedUnit || "Not confirmed yet"}</p>
+                  </div>
+                )}
                 {isStudent && studentId && (
                   <div>
                     <Label className="text-sm font-medium text-muted-foreground">Your Status</Label>
@@ -1089,6 +1114,8 @@ export default function UnifiedShiftCalendar() {
                           return "You are enrolled in this shift";
                         } else if (isShiftInPast(selectedShift)) {
                           return "This shift has already passed and cannot be signed up for";
+                        } else if (getShiftCapacity(selectedShift).available <= 0) {
+                          return "This shift is full";
                         } else {
                           return "You can sign up for this shift";
                         }
@@ -1151,6 +1178,12 @@ export default function UnifiedShiftCalendar() {
                       return (
                         <Button disabled variant="secondary" className="bg-gray-400 text-gray-600">
                           Shift Has Passed
+                        </Button>
+                      );
+                    } else if (getShiftCapacity(selectedShift).available <= 0) {
+                      return (
+                        <Button disabled variant="secondary">
+                          Shift Full
                         </Button>
                       );
                     } else {

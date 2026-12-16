@@ -103,7 +103,7 @@ export default function AdminDashboard() {
   }) : [];
 
   const todayLabShifts = todayShifts.filter((shift: any) => shift.shiftType === 'lab');
-  const todayClinicalShifts = todayShifts.filter((shift: any) => shift.shiftType === 'clinical' || shift.shiftType === 'field');
+  const todayClinicalShifts = todayShifts.filter((shift: any) => ['clinical', 'field', 'capstone'].includes(shift.shiftType));
 
 
 
@@ -294,7 +294,7 @@ export default function AdminDashboard() {
           >
             <div className="flex items-center space-x-3">
               <Calendar className="w-5 h-5 text-purple-600" />
-              <span className="font-medium">Admin Shift Calendar</span>
+              <span className="font-medium">Student Shift Calendar</span>
             </div>
             <ArrowRight className="w-4 h-4 text-muted-foreground" />
           </Button>

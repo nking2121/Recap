@@ -22,7 +22,7 @@ interface Shift {
   date: string;
   startTime: string;
   endTime: string;
-  shiftType: 'clinical' | 'field' | 'lab';
+  shiftType: 'clinical' | 'field' | 'capstone' | 'lab';
   location: string;
 }
 

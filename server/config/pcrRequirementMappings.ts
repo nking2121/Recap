@@ -178,6 +178,29 @@ export const PCR_REQUIREMENT_MAPPINGS: Record<string, PcrRequirementMapping> = {
   }
 };
 
+const pathology = (subcategory: string): PcrRequirementMapping =>
+  ({ category: 'patient_assessment_pathology', subcategory, quantity: 1, requirementType: 'clinical' });
+const skill = (subcategory: string): PcrRequirementMapping =>
+  ({ category: 'skills', subcategory, quantity: 1, requirementType: 'clinical' });
+
+// Option values the PCR form submits that differ from the keys above.
+// Keep in sync with the options in client/src/components/forms/pcr-form.tsx
+Object.assign(PCR_REQUIREMENT_MAPPINGS, {
+  'cardiac-patho': pathology('cardiac_patho'),
+  'neuro-patho': pathology('neuro_patho'),
+  'respiratory-patho': pathology('respiratory_patho'),
+  'other-medical': pathology('other_medical'),
+  'endotracheal-suction': skill('endotracheal_suctioning'),
+  'fbao-removal': skill('fbao_removal_magill_forceps'),
+  'ppv-bvm': skill('ppv_with_bvm'),
+  'waveform-capnography': skill('waveform_capnography'),
+  'venous-blood-sampling': skill('venous_blood_sampling_labs'),
+  'oral': skill('other_medication_admin'),
+  'rectal': skill('other_medication_admin'),
+  'sub-lingual': skill('other_medication_admin'),
+  'transdermal': skill('other_medication_admin'),
+});
+
 /**
  * Get requirement mapping for a PCR field value
  */

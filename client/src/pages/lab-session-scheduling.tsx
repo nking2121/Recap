@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -11,13 +12,14 @@ import { Calendar, Plus, Clock, X, Repeat, ChevronLeft, ChevronRight, Beaker, Fl
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, addMonths, subMonths, isToday, isSameMonth, getDay, parseISO } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { useLabSessions, type LabSession } from "@/hooks/use-lab-sessions";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
 
 const labSessionSchema = z.object({
+  cohortId: z.string().min(1, "Choose a cohort"),
   date: z.string().min(1, "Date is required"),
   startTime: z.string().min(1, "Start time is required"),
   endTime: z.string().min(1, "End time is required"),
-  maxStudents: z.number().min(1, "At least 1 student slot required"),
 });
 
 
@@ -26,7 +28,9 @@ type LabSessionFormData = z.infer<typeof labSessionSchema>;
 export default function LabSessionScheduling() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
-  const [selectedSession, setSelectedSession] = useState<any>(null);
+  const [selectedSession, setSelectedSession] = useState<LabSession | null>(null);
+  // The session being changed in the dialog; null when creating a new one
+  const [editingSession, setEditingSession] = useState<LabSession | null>(null);
 
 
 
@@ -42,22 +46,48 @@ export default function LabSessionScheduling() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const instructorId = "current-instructor-id";
-
   const form = useForm<LabSessionFormData>({
     resolver: zodResolver(labSessionSchema),
     defaultValues: {
+      cohortId: "",
       date: "",
       startTime: "",
       endTime: "",
-      maxStudents: 8,
     },
   });
 
-  // Fetch lab sessions for this instructor
-  const { data: labSessions = [], isLoading } = useQuery({
-    queryKey: ["/api/lab-sessions/instructor", instructorId],
-  });
+  const { data: labSessions = [] } = useLabSessions();
+
+  const { data: cohorts = [] } = useQuery<any[]>({ queryKey: ["/api/cohorts"] });
+  const currentCohorts = cohorts.filter(cohort =>
+    cohort.id === editingSession?.cohortId || (cohort.status !== "completed" && cohort.status !== "cancelled"));
+
+  // Start every new session from a blank form, with the date filled in when a day was clicked
+  const openCreateDialog = (date = "") => {
+    setEditingSession(null);
+    form.reset({ cohortId: "", date, startTime: "", endTime: "" });
+    setAssignedInstructorIds([]);
+    setInstructorSearch("");
+    setRepeatDates([]);
+    setRepeatEnabled(false);
+    setIsCreateDialogOpen(true);
+  };
+
+  const openEditDialog = (session: LabSession) => {
+    setSelectedSession(null);
+    setEditingSession(session);
+    form.reset({
+      cohortId: session.cohortId ?? "",
+      date: session.date,
+      startTime: session.startTime,
+      endTime: session.endTime,
+    });
+    setAssignedInstructorIds(session.instructors.map(i => i.id));
+    setInstructorSearch("");
+    setRepeatDates([]);
+    setRepeatEnabled(false);
+    setIsCreateDialogOpen(true);
+  };
 
   // Fetch instructors for assign feature
   const { data: allUsers = [] } = useQuery({ queryKey: ["/api/users"] });
@@ -69,33 +99,21 @@ export default function LabSessionScheduling() {
   // Create lab session mutation — creates one session per date (base + repeats)
   const createLabSessionMutation = useMutation({
     mutationFn: async (data: LabSessionFormData) => {
-      const allDates = [data.date, ...repeatDates.filter(d => d !== data.date)];
-      const results = await Promise.all(
-        allDates.map(date =>
-          apiRequest("POST", "/api/lab-sessions", {
-            ...data,
-            instructorId,
-            date: new Date(date).toISOString(),
-            assignedInstructorIds,
-          })
-        )
-      );
-      return results;
+      const { date, ...session } = data;
+      const dates = Array.from(new Set([date, ...(repeatEnabled ? repeatDates : [])]));
+      await apiRequest("POST", "/api/lab-sessions", { ...session, dates, instructorIds: assignedInstructorIds });
+      return dates.length;
     },
-    onSuccess: (_, data) => {
-      const count = 1 + repeatDates.filter(d => d !== data.date).length;
+    onSuccess: (count) => {
       toast({
         title: "Lab Session Created!",
         description: count > 1
           ? `${count} sessions scheduled successfully.`
           : "The lab session has been scheduled successfully.",
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/lab-sessions/instructor", instructorId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/lab-sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/unified-shifts"] });
       setIsCreateDialogOpen(false);
-      form.reset();
-      setAssignedInstructorIds([]);
-      setRepeatDates([]);
-      setRepeatEnabled(false);
     },
     onError: (error: Error) => {
       toast({
@@ -106,6 +124,47 @@ export default function LabSessionScheduling() {
     },
   });
 
+  const updateLabSessionMutation = useMutation({
+    mutationFn: async ({ session, data }: { session: LabSession; data: LabSessionFormData }) => {
+      const before = session.instructors.map(i => i.id);
+      await apiRequest("PUT", `/api/lab-sessions/${session.id}`, {
+        ...data,
+        addInstructorIds: assignedInstructorIds.filter(id => !before.includes(id)),
+        removeInstructorIds: before.filter(id => !assignedInstructorIds.includes(id)),
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "Lab Session Updated" });
+      queryClient.invalidateQueries({ queryKey: ["/api/lab-sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/unified-shifts"] });
+      setIsCreateDialogOpen(false);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Updating Lab Session", description: errorMessage(error), variant: "destructive" });
+    },
+  });
+  const isSaving = createLabSessionMutation.isPending || updateLabSessionMutation.isPending;
+
+  const deleteLabSessionMutation = useMutation({
+    mutationFn: async (id: string) => {
+      try {
+        await apiRequest("DELETE", `/api/lab-sessions/${id}`);
+      } catch (error) {
+        // Already deleted somewhere else, which is what was wanted; just refresh the calendar
+        if (!(error as Error).message.startsWith("404:")) throw error;
+      }
+    },
+    onSuccess: () => {
+      toast({ title: "Lab Session Deleted" });
+      queryClient.invalidateQueries({ queryKey: ["/api/lab-sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/unified-shifts"] });
+      setSelectedSession(null);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Deleting Lab Session", description: errorMessage(error), variant: "destructive" });
+    },
+  });
+
   // Get calendar days for current month
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
@@ -113,14 +172,17 @@ export default function LabSessionScheduling() {
 
   // Group sessions by date
   const sessionsByDate = labSessions.reduce((acc: any, session: any) => {
-    const dateKey = format(new Date(session.date), "yyyy-MM-dd");
-    if (!acc[dateKey]) acc[dateKey] = [];
-    acc[dateKey].push(session);
+    if (!acc[session.date]) acc[session.date] = [];
+    acc[session.date].push(session);
     return acc;
   }, {});
 
   const handleCreateLabSession = (data: LabSessionFormData) => {
-    createLabSessionMutation.mutate(data);
+    if (editingSession) {
+      updateLabSessionMutation.mutate({ session: editingSession, data });
+    } else {
+      createLabSessionMutation.mutate(data);
+    }
   };
 
 
@@ -140,7 +202,7 @@ export default function LabSessionScheduling() {
         </div>
         <div className="flex items-center gap-3">
           <Button
-            onClick={() => setIsCreateDialogOpen(true)}
+            onClick={() => openCreateDialog()}
             className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700"
           >
             <Plus className="h-4 w-4" />
@@ -191,6 +253,11 @@ export default function LabSessionScheduling() {
               </div>
             ))}
             
+            {/* Leading empty cells so the 1st lands on the right weekday */}
+            {Array.from({ length: getDay(monthStart) }).map((_, i) => (
+              <div key={`empty-${i}`} />
+            ))}
+
             {/* Calendar Days */}
             {monthDays.map(day => {
               const dateKey = format(day, "yyyy-MM-dd");
@@ -206,7 +273,7 @@ export default function LabSessionScheduling() {
                     ${isToday(day) ? 'ring-2 ring-blue-500' : ''}
                     hover:bg-gray-50 dark:hover:bg-gray-700
                   `}
-                  onClick={() => setIsCreateDialogOpen(true)}
+                  onClick={() => openCreateDialog(dateKey)}
                 >
                   <div className={`
                     text-sm font-medium mb-1
@@ -226,6 +293,7 @@ export default function LabSessionScheduling() {
                           setSelectedSession(session);
                         }}
                       >
+                        <div className="truncate font-medium">{session.cohortName ?? session.title}</div>
                         <div className="flex items-center gap-1 text-xs">
                           <Clock className="h-3 w-3" />
                           {session.startTime}-{session.endTime}
@@ -251,29 +319,32 @@ export default function LabSessionScheduling() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FlaskConical className="h-5 w-5 text-blue-600" />
-              Schedule New Lab Session
+              {editingSession ? "Edit Lab Session" : "Schedule New Lab Session"}
             </DialogTitle>
           </DialogHeader>
           
           <Form {...form}>
             <form onSubmit={form.handleSubmit(handleCreateLabSession)} className="space-y-6">
-              {/* Max Students */}
+              {/* Cohort */}
               <FormField
                 control={form.control}
-                name="maxStudents"
+                name="cohortId"
                 render={({ field }) => (
-                  <FormItem className="max-w-[160px]">
-                    <FormLabel>Max Students</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        min="1"
-                        max="50"
-                        placeholder="8"
-                        {...field}
-                        onChange={(e) => field.onChange(parseInt(e.target.value) || 1)}
-                      />
-                    </FormControl>
+                  <FormItem>
+                    <FormLabel>Cohort</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select the cohort having lab" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {currentCohorts.map(cohort => (
+                          <SelectItem key={cohort.id} value={cohort.id}>{cohort.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
                   </FormItem>
                 )}
               />
@@ -362,8 +433,8 @@ export default function LabSessionScheduling() {
                 )}
               </div>
 
-              {/* Repeat on Multiple Dates */}
-              <div className="border rounded-lg p-4 space-y-3">
+              {/* Repeat on Multiple Dates - only when creating */}
+              {!editingSession && <div className="border rounded-lg p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 font-medium text-sm">
                     <Repeat className="h-4 w-4 text-blue-600" />
@@ -455,7 +526,7 @@ export default function LabSessionScheduling() {
                     )}
                   </div>
                 )}
-              </div>
+              </div>}
 
               <div className="flex justify-end gap-3 pt-4 border-t">
                 <Button
@@ -467,14 +538,49 @@ export default function LabSessionScheduling() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={createLabSessionMutation.isPending}
+                  disabled={isSaving}
                   className="bg-blue-600 hover:bg-blue-700"
                 >
-                  {createLabSessionMutation.isPending ? "Creating..." : "Create Lab Session"}
+                  {isSaving ? "Saving..." : editingSession ? "Save Changes" : "Create Lab Session"}
                 </Button>
               </div>
             </form>
           </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Lab Session Details */}
+      <Dialog open={!!selectedSession} onOpenChange={(open) => !open && setSelectedSession(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{selectedSession?.title}</DialogTitle>
+          </DialogHeader>
+          {selectedSession && (
+            <div className="space-y-4 text-sm">
+              <p>
+                {format(parseISO(selectedSession.date), "EEEE, MMMM d, yyyy")} • {selectedSession.startTime} - {selectedSession.endTime}
+              </p>
+              <div>
+                <div className="font-medium">Instructors</div>
+                <p className="text-muted-foreground">
+                  {selectedSession.instructors.map(i => i.name).join(", ") || "None assigned yet"}
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setSelectedSession(null)}>Close</Button>
+                <Button onClick={() => openEditDialog(selectedSession)}>Edit</Button>
+                <Button
+                  variant="destructive"
+                  disabled={deleteLabSessionMutation.isPending}
+                  onClick={() => {
+                    if (window.confirm("Delete this lab session?")) deleteLabSessionMutation.mutate(selectedSession.id);
+                  }}
+                >
+                  {deleteLabSessionMutation.isPending ? "Deleting..." : "Delete Session"}
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

@@ -52,6 +52,9 @@ export default function StudentMyShifts() {
   const { data: enrolledShifts = [], isLoading, error } = useQuery<any[]>({
     queryKey: ["/api/shifts/student", studentId],
     enabled: !!studentId,
+    // The clinical coordinator can update units and times, so always load the latest
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
   // Fetch PCR settings to determine shift documentation status
@@ -288,6 +291,8 @@ export default function StudentMyShifts() {
     
     const [endHours, endMinutes] = shift.endTime.split(':');
     shiftEndDateTime.setHours(parseInt(endHours), parseInt(endMinutes), 0, 0);
+    // Overnight shifts end the next day
+    if (shiftEndDateTime <= shiftStartDateTime) shiftEndDateTime.setDate(shiftEndDateTime.getDate() + 1);
 
     // Check if shift has started
     const hasStarted = isAfter(now, shiftStartDateTime) || shift.status === "in-progress" || shift.status === "completed";
@@ -407,6 +412,8 @@ export default function StudentMyShifts() {
         ...shift,
         enrollmentId: enrollment.id, // Keep enrollment ID separate
         documentationLocked: enrollment.documentationLocked ?? false, // from scheduled_shifts record
+        assignedUnit: enrollment.assignedUnit,
+        assignedStartTime: enrollment.assignedStartTime,
         status: status,
         preceptor: shift.preceptorName || "Not assigned", // Use actual preceptor name from database
         preceptorEmail: shift.preceptorEmail || "Not provided", // Use actual preceptor email from database
@@ -465,6 +472,23 @@ export default function StudentMyShifts() {
   const formatShiftTime = (dateInput: string | Date, startTime: string, endTime: string) => {
     const date = parseShiftDate(dateInput);
     return `${format(date, "MMM dd, yyyy")} • ${startTime} - ${endTime}`;
+  };
+
+  // The student's unit, or a reminder that the site has not confirmed it yet
+  const ShiftAssignmentNote = ({ shift }: { shift: any }) => {
+    if (shift.type === "lab") return null;
+    const notConfirmed = !shift.assignedUnit && !shift.assignedStartTime ? "Unit and start time"
+      : !shift.assignedUnit ? "Unit"
+      : !shift.assignedStartTime ? "Start time"
+      : null;
+    return (
+      <div className="text-sm mb-4 -mt-2">
+        {shift.assignedUnit && <p className="font-medium">Unit: {shift.assignedUnit}</p>}
+        {notConfirmed && shift.status !== "completed" && (
+          <p className="text-amber-700 dark:text-amber-400">{notConfirmed} not confirmed yet</p>
+        )}
+      </div>
+    );
   };
 
   const ShiftCard = ({ shift, showActions = false }: { shift: any, showActions?: boolean }) => {
@@ -581,6 +605,7 @@ export default function StudentMyShifts() {
           <Calendar className="h-4 w-4 text-muted-foreground" />
           <span className="text-sm">{formatShiftTime(shift.date, shift.startTime, shift.endTime)}</span>
         </div>
+        <ShiftAssignmentNote shift={shift} />
 
         {shift.notes && (
           <p className="text-sm text-muted-foreground mb-4">{shift.notes}</p>
@@ -656,6 +681,8 @@ export default function StudentMyShifts() {
               )}
             </DialogDescription>
           </DialogHeader>
+
+          <ShiftAssignmentNote shift={shift} />
 
           <div className="space-y-6">
             {/* Shift Info */}

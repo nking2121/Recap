@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, decimal, jsonb, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, decimal, jsonb, boolean, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -69,6 +69,14 @@ export const emrRequirements = pgTable("emr_requirements", {
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 });
 
+export const COURSE_TYPES = [
+  "2024 AEMT/Paramedic Combo",
+  "2023 Paramedic",
+  "2023 EMT",
+  "2023 AEMT",
+  "2024 EMT/AEMT Combo",
+] as const;
+
 export const cohorts = pgTable("cohorts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
@@ -78,6 +86,10 @@ export const cohorts = pgTable("cohorts", {
   endDate: text("end_date"),     // Changed from timestamp to text for simpler date handling
   description: text("description"),
   leadInstructor: text("lead_instructor"),
+  courseType: text("course_type"), // one of COURSE_TYPES
+  oemsIdNumber: text("oems_id_number"), // the program's OEMS ID, printed on the State File Review
+  courseApprovalNumber: text("course_approval_number"), // printed on the State File Review
+  courseCoordinator: text("course_coordinator"), // "Name / License #", printed on the State File Review
   createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
@@ -156,6 +168,7 @@ export const studentLabCompletions = pgTable("student_lab_completions", {
   scenarioSkills: jsonb("scenario_skills"), // array of scenario skills demonstrated during simulation
   studentSkillAssignments: jsonb("student_skill_assignments"), // object mapping studentId -> array of skills they performed
   stepCompletions: jsonb("step_completions"), // array of {stepId: string, completed: boolean, notes?: string}
+  labSessionId: varchar("lab_session_id").references((): AnyPgColumn => labSessions.id), // the lab it was done in
   notes: text("notes"),
   completedAt: timestamp("completed_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
@@ -176,7 +189,7 @@ export const shifts = pgTable("shifts", {
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
   // New unified fields for both shift types
-  shiftType: text("shift_type").notNull().default("clinical"), // "clinical", "field", "lab"
+  shiftType: text("shift_type").notNull().default("clinical"), // "clinical", "field", "capstone", "lab"
   labType: varchar("lab_type"), // Only for lab sessions: "Skills Lab", "Simulation Lab", etc.
   sessionType: varchar("session_type"), // Only for lab sessions: "Isolated Skills Practice", "Required Simulation", etc.
   skills: text("skills").array().default(sql`'{}'`), // Array of skills covered (for lab sessions)
@@ -212,6 +225,7 @@ export const studentCompletions = pgTable("student_completions", {
   completedAt: timestamp("completed_at").notNull().default(sql`now()`),
   shiftId: varchar("shift_id").references(() => shifts.id), // optional link to clinical shift
   labSessionId: varchar("lab_session_id"), // optional link to lab session (string for flexibility)
+  labEvaluationId: varchar("lab_evaluation_id").references(() => studentLabCompletions.id), // the lab evaluation that earned this
   instructorId: varchar("instructor_id").references(() => users.id), // who verified completion
   notes: text("notes"), // optional context about the completion
   status: text("status").notNull().default("completed"), // "completed", "pending", "rejected"
@@ -344,6 +358,7 @@ export const rotations = pgTable("rotations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   rotationType: text("rotation_type").notNull(), // "EMS", "Hospital"
   location: text("location").notNull(),
+  siteAddress: text("site_address"),
   rotationContact: text("rotation_contact").notNull(),
   contactEmail: text("contact_email").notNull(),
   levels: text("levels").array().notNull(), // ["all", "emr", "emt", "aemt", "paramedic"]
@@ -364,6 +379,12 @@ export const scheduledShifts = pgTable("scheduled_shifts", {
   hours: decimal("hours", { precision: 4, scale: 2 }).default("0.00"),
   skills: jsonb("skills"), // array of skills practiced
   notes: text("notes"),
+  // What the clinical site gave this student after signups closed; null until assigned
+  assignedUnit: text("assigned_unit"),
+  assignedStartTime: text("assigned_start_time"),
+  assignedEndTime: text("assigned_end_time"),
+  assignedPreceptorName: text("assigned_preceptor_name"),
+  assignedPreceptorEmail: text("assigned_preceptor_email"),
   documentationLocked: boolean("documentation_locked").notNull().default(false),
   documentationLockedAt: timestamp("documentation_locked_at"),
   documentationAudited: boolean("documentation_audited").notNull().default(false),
@@ -382,11 +403,12 @@ export const labSessions = pgTable("lab_sessions", {
   location: varchar("location").notNull(),
   skills: text("skills").array().default(sql`'{}'`), // Array of skills covered
   certificationLevel: text("certification_level").notNull(), // "emr", "emt", "aemt", "paramedic"
-  instructorId: varchar("instructor_id").notNull().references(() => users.id),
+  cohortId: varchar("cohort_id").references(() => cohorts.id), // the cohort having lab
+  instructorId: varchar("instructor_id").references(() => users.id), // assigned instructors are in labSessionEnrollments
   date: timestamp("date").notNull(),
   startTime: varchar("start_time").notNull(),
   endTime: varchar("end_time").notNull(),
-  maxStudents: integer("max_students").notNull().default(8),
+  maxStudents: integer("max_students"), // null means no limit
   currentStudents: integer("current_students").notNull().default(0),
   status: text("status").notNull().default("active"), // "active", "cancelled", "completed"
   notes: text("notes"),
@@ -590,6 +612,9 @@ export const insertShiftSchema = createInsertSchema(shifts).omit({
   currentStudents: true, // This is managed by the system
 });
 
+// Shift types where students treat patients and owe PCRs
+export const PATIENT_CARE_SHIFT_TYPES = ["clinical", "field", "capstone"];
+
 // Enhanced shift schema for unified shift creation
 export const unifiedShiftSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -599,7 +624,7 @@ export const unifiedShiftSchema = z.object({
   startTime: z.string().min(1, "Start time is required"),
   endTime: z.string().min(1, "End time is required"),
   notes: z.string().optional(),
-  shiftType: z.enum(["clinical", "field", "lab"]).default("clinical"),
+  shiftType: z.enum(["clinical", "field", "capstone", "lab"]).default("clinical"),
   // Lab-specific fields (optional for clinical/field shifts)
   labType: z.string().optional(),
   sessionType: z.string().optional(),

@@ -5,15 +5,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { useStateForm } from "@/hooks/use-state-form";
+import { FormSectionCard } from "@/components/progress/form-section";
 import {
   ArrowLeft, User, Calendar, Clock, Lock, Unlock, Edit, MapPin,
-  Activity, Users, GraduationCap, ChevronDown, ChevronRight,
+  Activity, GraduationCap, ChevronDown, ChevronRight,
   FileText, Stethoscope, Star, CheckCircle, XCircle, Minus, ClipboardCheck,
 } from "lucide-react";
 
@@ -493,15 +494,7 @@ export default function AdminStudentView() {
     queryFn: () => fetch(`/api/students/${studentId}/progress${cohortId ? `?cohortId=${cohortId}` : ""}`).then(r => r.json()),
     enabled: !!studentId,
   });
-  const { data: cohortRequirements = [] } = useQuery<any[]>({
-    queryKey: ["/api/cohorts", cohortId, "requirements"],
-    queryFn: () => fetch(`/api/cohorts/${cohortId}/requirements`).then(r => r.json()),
-    enabled: !!cohortId,
-  });
-  const reqMap: Record<string, number> = (cohortRequirements as any[]).reduce((acc, req) => {
-    if (req.subcategory) acc[req.subcategory.toLowerCase()] = req.requiredTotal;
-    return acc;
-  }, {});
+  const { data: stateForm } = useStateForm({ cohortId });
 
   // Mutations
   const lockMutation = useMutation({
@@ -546,29 +539,6 @@ export default function AdminStudentView() {
     if (shift.status === "completed" || shift.status === "closed") return { status: "closed", label: "Closed", color: "gray" };
     return { status: "open", label: "Open", color: "green" };
   };
-
-  const calcPct = (val: number, req: number) => req > 0 ? Math.min(100, Math.round((val / req) * 100)) : 0;
-
-  const hourRows = [
-    { key: "fieldEMSHours", label: "Field EMS", def: 200 },
-    { key: "emergencyDepartmentHours", label: "Emergency Department", def: 72 },
-    { key: "icuHours", label: "ICU", def: 24 },
-    { key: "laborAndDeliveryHours", label: "Labor & Delivery", def: 12 },
-    { key: "orHours", label: "Operating Room", def: 12 },
-    { key: "psychHours", label: "Psychiatric", def: 24 },
-    { key: "medicalDirectorHours", label: "Medical Director", def: 4 },
-    { key: "leadershipHours", label: "Leadership", def: 0 },
-    { key: "otherClinicalHours", label: "Other Clinical", def: 0 },
-  ];
-  const contactRows = [
-    { key: "neonateContacts", label: "Neonate (0–30 days)", def: 2 },
-    { key: "infantContacts", label: "Infant (1 mo–1 yr)", def: 2 },
-    { key: "toddlerContacts", label: "Toddler (1–2 yrs)", def: 2 },
-    { key: "schoolAgedContacts", label: "School-Aged (3–12 yrs)", def: 4 },
-    { key: "adolescentContacts", label: "Adolescent (13–18 yrs)", def: 4 },
-    { key: "adultContacts", label: "Adult (19–64 yrs)", def: 60 },
-    { key: "geriatricContacts", label: "Geriatric (65+)", def: 18 },
-  ];
 
   if (!studentId) return null;
 
@@ -791,62 +761,16 @@ export default function AdminStudentView() {
         <TabsContent value="progress" className="mt-4 space-y-6">
           {progressLoading ? (
             <div className="text-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto" /></div>
-          ) : !progressFlat ? (
+          ) : !progressFlat || !stateForm ? (
             <div className="text-center py-12 text-muted-foreground">
               <Activity className="h-12 w-12 mx-auto mb-3 opacity-40" /><p>No progress data found.</p>
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-3 gap-4">
-                {[
-                  { label: "Total Hours", value: progressFlat.totalHours ?? 0 },
-                  { label: "Patient Contacts", value: progressFlat.totalPatientContacts ?? 0 },
-                  { label: "Field EMS Hours", value: `${progressFlat.fieldEMSHours ?? 0} / 200` },
-                ].map(({ label, value }) => (
-                  <Card key={label}><CardContent className="pt-4">
-                    <div className="text-xs text-muted-foreground mb-1">{label}</div>
-                    <div className="text-2xl font-bold">{value}</div>
-                  </CardContent></Card>
-                ))}
-              </div>
-
-              <Card>
-                <CardHeader><CardTitle className="text-base flex items-center gap-2"><Clock className="h-4 w-4" /> Clinical Hours</CardTitle></CardHeader>
-                <CardContent className="space-y-3">
-                  {hourRows.map(({ key, label, def }) => {
-                    const val = progressFlat[key] ?? 0;
-                    const req = reqMap[label.toLowerCase()] ?? (def > 0 ? def : null);
-                    return (
-                      <div key={key} className="space-y-1">
-                        <div className="flex justify-between text-sm">
-                          <span>{label}</span>
-                          <span className="text-muted-foreground">{val}{req ? ` / ${req}` : ""}</span>
-                        </div>
-                        {req && <Progress value={calcPct(val, req)} className="h-1.5" />}
-                      </div>
-                    );
-                  })}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader><CardTitle className="text-base flex items-center gap-2"><Users className="h-4 w-4" /> Patient Contacts</CardTitle></CardHeader>
-                <CardContent className="space-y-3">
-                  {contactRows.map(({ key, label, def }) => {
-                    const val = progressFlat[key] ?? 0;
-                    const req = reqMap[label.toLowerCase()] ?? def;
-                    return (
-                      <div key={key} className="space-y-1">
-                        <div className="flex justify-between text-sm">
-                          <span>{label}</span>
-                          <span className="text-muted-foreground">{val} / {req}</span>
-                        </div>
-                        <Progress value={calcPct(val, req)} className="h-1.5" />
-                      </div>
-                    );
-                  })}
-                </CardContent>
-              </Card>
+              <p className="text-sm text-muted-foreground">Requirements from the state's {stateForm.name} file review form</p>
+              {stateForm.sections.map(section => (
+                <FormSectionCard key={section.id} section={section} progress={progressFlat} />
+              ))}
             </>
           )}
         </TabsContent>

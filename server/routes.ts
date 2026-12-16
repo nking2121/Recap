@@ -1,18 +1,19 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { randomUUID } from "crypto";
-import { storage } from "./storage";
+import { storage, type LabCredit } from "./storage";
 import { db, pool } from "./db";
-import { users, cohorts, studentCompletions } from "@shared/schema";
+import { users, cohorts, studentCompletions, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES } from "@shared/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import {
   ObjectStorageService,
   ObjectNotFoundError,
 } from "./objectStorage";
 import { getChatCompletion, type ChatMessage } from "./services/aiAssistant";
-import { generateStateFileReview } from "./services/stateFileReview";
+import { generateStateFileReview, hasStateForm } from "./services/stateFileReview";
 import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertPreceptorEvaluationSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertSignupWindowSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
 import { z } from "zod";
+import { getLabRequirements, getStateForm, type FormLevel, type LabRequirement, type StateForm } from "@shared/stateForms";
 
 // Custom schema for shift creation that stores dates as text strings
 const createShiftSchema = insertShiftSchema.omit({ date: true }).extend({
@@ -314,6 +315,97 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(requirements);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch cohort requirements", error });
+    }
+  });
+
+  // The cohort's (or a level's) state form, with the required total that applies to each item
+  async function findStateForm(cohortId: unknown, courseType: unknown): Promise<{ form: StateForm; cohortId?: string } | null> {
+    if (cohortId) {
+      const cohort = await storage.getCohort(String(cohortId));
+      return cohort ? { form: getStateForm(cohort), cohortId: cohort.id } : null;
+    }
+    const known = COURSE_TYPES.find(type => type === courseType);
+    return known ? { form: getStateForm({ type: "", courseType: known }) } : null;
+  }
+
+  const levelDefaults: Record<FormLevel, {
+    load: () => Promise<{ category: string; subcategory: string; requiredTotal: number }[]>;
+    save: (items: { category: string; subcategory: string; requiredTotal: number }[]) => Promise<unknown>;
+  }> = {
+    paramedic: { load: () => storage.getAllParamedicRequirements(), save: items => storage.bulkUpdateParamedicRequirements(items) },
+    aemt: { load: () => storage.getAllAemtRequirements(), save: items => storage.bulkUpdateAemtRequirements(items) },
+    emt: { load: () => storage.getAllEmtRequirements(), save: items => storage.bulkUpdateEmtRequirements(items) },
+    emr: { load: () => storage.getAllEmrRequirements(), save: items => storage.bulkUpdateEmrRequirements(items) },
+  };
+
+  app.get("/api/state-form", async (req, res) => {
+    try {
+      const found = await findStateForm(req.query.cohortId, req.query.courseType);
+      if (!found) {
+        return res.status(404).json({ message: "State form not found" });
+      }
+      const keyOf = (item: { category: string; subcategory: string }) => `${item.category}:${item.subcategory}`;
+      const defaults = new Map((await levelDefaults[found.form.level].load()).map(row => [keyOf(row), row.requiredTotal]));
+      const overrides = new Map(
+        (found.cohortId ? await storage.getCohortRequirements(found.cohortId) : []).map(row => [keyOf(row), row]),
+      );
+      res.json({
+        name: found.form.name,
+        level: found.form.level,
+        sections: found.form.sections.map(section => {
+          const items = section.items.map(item => {
+            const override = overrides.get(keyOf(item));
+            return {
+              ...item,
+              requiredTotal: override?.requiredTotal ?? defaults.get(keyOf(item)) ?? item.minimum ?? 0,
+              overrideId: override?.id,
+            };
+          });
+          const sum = items.filter(item => !item.sum).reduce((total, item) => total + item.requiredTotal, 0);
+          return { ...section, items: items.map(item => item.sum ? { ...item, requiredTotal: sum, overrideId: undefined } : item) };
+        }),
+      });
+    } catch (error) {
+      console.error("State form error:", error);
+      res.status(500).json({ message: "Failed to load the requirements" });
+    }
+  });
+
+  const requiredTotalsSchema = z.object({
+    cohortId: z.string().optional(),
+    courseType: z.string().optional(),
+    items: z.array(z.object({
+      category: z.string(),
+      subcategory: z.string(),
+      requiredTotal: z.number().int().min(0).max(100000),
+    })),
+  });
+
+  app.put("/api/state-form", async (req, res) => {
+    try {
+      const parsed = requiredTotalsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      const { cohortId, courseType, items } = parsed.data;
+      const found = await findStateForm(cohortId, courseType);
+      if (!found) {
+        return res.status(404).json({ message: "State form not found" });
+      }
+      const onForm = found.form.sections.flatMap(section => section.items).filter(item => !item.sum);
+      if (!items.every(item => onForm.some(x => x.category === item.category && x.subcategory === item.subcategory))) {
+        return res.status(400).json({ message: "That item is not on this state form" });
+      }
+      if (found.cohortId) {
+        const id = found.cohortId;
+        await storage.bulkUpdateCohortRequirements(id, items.map(item => ({ ...item, cohortId: id, isOverride: true })));
+      } else {
+        await levelDefaults[found.form.level].save(items);
+      }
+      res.json({ message: "Requirements saved" });
+    } catch (error) {
+      console.error("State form save error:", error);
+      res.status(500).json({ message: "Failed to save the requirements" });
     }
   });
 
@@ -622,20 +714,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get unified shifts (both clinical/field shifts and lab sessions)
+  // Lab dates are saved as midnight UTC; send just the day so it reads the same in every time zone
+  const labSessionDay = (session: { date: Date }) => session.date.toISOString().slice(0, 10);
+
   app.get("/api/unified-shifts", async (req, res) => {
     try {
       const shifts = await storage.getAllShifts();
       const labSessions = await storage.getAllLabSessions();
+      const signupCounts = new Map<string, number>();
+      for (const { shiftId } of await storage.getShiftSignups()) {
+        signupCounts.set(shiftId, (signupCounts.get(shiftId) ?? 0) + 1);
+      }
       
       // Transform lab sessions to match shift format for unified view
       const transformedLabSessions = labSessions.map((session: any) => ({
         id: session.id,
         title: session.title,
         location: session.location,
-        date: session.date,
+        date: labSessionDay(session),
         startTime: session.startTime,
         endTime: session.endTime,
         shiftType: "lab",
+        cohortId: session.cohortId,
         labType: session.labType,
         sessionType: session.sessionType,
         skills: session.skills,
@@ -653,19 +753,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isLabSession: true,
       }));
       
-      // For clinical/field shifts, just return the basic shift data
-      // Capacity checking is handled on the frontend based on enrollment status
-      const shiftsWithBasicData = shifts.map((shift: any) => {
-        if (shift.shiftType === "lab") {
-          return shift; // Lab sessions already have currentStudents
-        }
-        
-        // Return basic shift data without capacity info
-        return shift;
-      });
+      const shiftsWithCounts = shifts.map((shift: any) => ({
+        ...shift,
+        currentStudents: signupCounts.get(shift.id) ?? 0,
+      }));
       
       // Combine both types
-      const unifiedShifts = [...shiftsWithBasicData, ...transformedLabSessions];
+      const unifiedShifts = [...shiftsWithCounts, ...transformedLabSessions];
       
       res.json(unifiedShifts);
     } catch (error) {
@@ -809,10 +903,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Admin Shifts - Admin-specific shift management
   app.get("/api/admin/shifts", async (req, res) => {
     try {
-      const shifts = await storage.getAllShifts();
-      res.json(shifts);
+      const [shifts, signups] = await Promise.all([storage.getAllShifts(), storage.getShiftSignups()]);
+      const signupsByShift = new Map<string, typeof signups>();
+      for (const signup of signups) {
+        signupsByShift.set(signup.shiftId, [...(signupsByShift.get(signup.shiftId) ?? []), signup]);
+      }
+      res.json(shifts.map(shift => ({ ...shift, signups: signupsByShift.get(shift.id) ?? [] })));
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch admin shifts", error });
+    }
+  });
+
+  // Unit, times and preceptor the clinical site gave each student, entered after signups close
+  const optionalTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).or(z.literal("")).transform(value => value || null);
+  const shiftAssignmentsSchema = z.object({
+    assignments: z.array(z.object({
+      scheduledShiftId: z.string(),
+      unit: z.string().trim().transform(value => value || null),
+      preceptorName: z.string().trim().transform(value => value || null),
+      preceptorEmail: z.string().trim().email("Enter a valid preceptor email").or(z.literal("")).transform(value => value || null),
+      startTime: optionalTime,
+      endTime: optionalTime,
+    }).refine(a => Boolean(a.startTime) === Boolean(a.endTime), "Enter both a start and an end time")).min(1),
+  });
+
+  app.patch("/api/admin/shifts/:id/assignments", async (req, res) => {
+    try {
+      const parsed = shiftAssignmentsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      if (!(await storage.assignShiftStudents(req.params.id, parsed.data.assignments))) {
+        return res.status(404).json({ message: "One of these students is no longer on this shift" });
+      }
+      res.json({ message: "Assignments saved" });
+    } catch (error) {
+      console.error("Shift assignment error:", error);
+      res.status(500).json({ message: "Failed to save assignments" });
     }
   });
 
@@ -1063,7 +1190,8 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
         if (shift && enrollment) {
           const hoursQty = Math.round(parseFloat(existing.hours as string));
-          const subcategory = shift.shiftType === 'field' ? 'fieldEMS' : 'emergencyDepartment';
+          const subcategory = shift.shiftType === 'capstone' ? 'fieldInternshipHours'
+            : shift.shiftType === 'field' ? 'fieldEMS' : 'emergencyDepartment';
 
           // Remove any existing hours completion for this shift to avoid double-counting
           await db.delete(studentCompletions).where(
@@ -1760,28 +1888,76 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
       // Compute clinical hours directly from scheduled_shifts (always accurate)
       const liveHours = await computeStudentHoursFromShifts(studentId);
+      const totalClinicalHours = sumClinicalHours(liveHours);
 
       // Get student progress summary (for PCR-derived data: patient contacts, pathology, skills)
       const progressSummary = await storage.getStudentProgress(studentId, cohortId as string);
 
       if (!progressSummary) {
         // Return live hours only (no PCR data yet)
-        const totalHours = Object.values(liveHours).reduce((sum: number, v: any) => sum + (Number(v) || 0), 0);
-        return res.json({ ...liveHours, totalHours, totalPatientContacts: 0 });
+        const { ambulanceHours, mfrHours, ...counted } = liveHours;
+        const totalHours = Object.values(counted).reduce((sum: number, v: any) => sum + (Number(v) || 0), 0);
+        return res.json({ ...liveHours, totalClinicalHours, totalHours, totalPatientContacts: 0 });
       }
 
       // Merge: live hours override pre-computed hours, PCR data stays from summary
       const totalHours = (liveHours.fieldEMSHours || 0) + (liveHours.emergencyDepartmentHours || 0) +
         (liveHours.icuHours || 0) + (liveHours.laborAndDeliveryHours || 0) + (liveHours.orHours || 0) +
         (liveHours.psychHours || 0) + (liveHours.medicalDirectorHours || 0) + (liveHours.otherClinicalHours || 0) +
-        (liveHours.leadershipHours || 0);
+        (liveHours.leadershipHours || 0) + (liveHours.cathLabHours || 0) + (liveHours.pediatricsClinicalHours || 0) +
+        (liveHours.fieldInternshipHours || 0);
 
-      res.json({ ...progressSummary, ...liveHours, totalHours });
+      res.json({
+        ...(await getFormTotals(studentId, cohortId as string)),
+        ...progressSummary, ...liveHours, totalClinicalHours, totalHours,
+      });
     } catch (error) {
       console.error("Error fetching student progress:", error);
       res.status(500).json({ message: "Failed to fetch student progress", error: error.message });
     }
   });
+
+  // Totals on the state forms that the saved summary has no fields for: each lab skill and simulation, and the split ages
+  async function getFormTotals(studentId: string, cohortId: string): Promise<Record<string, number>> {
+    const totals: Record<string, number> = { preschoolContacts: 0, schoolAged6To12Contacts: 0 };
+    for (const { status, category, subcategory, quantity } of await storage.getStudentCompletions(studentId, cohortId)) {
+      if (status !== "completed") continue;
+      const key = ["labIsolatedSkills", "labSimulations"].includes(category) ? subcategory
+        : subcategory === "preschool_3_5_years" ? "preschoolContacts"
+        : subcategory === "school_aged_6_12_years" || subcategory === "schoolAged" ? "schoolAged6To12Contacts"
+        : null;
+      if (key) totals[key] = (totals[key] ?? 0) + quantity;
+    }
+    return totals;
+  }
+
+  // Completed totals for the State File Review, matching the student progress pages
+  async function getStateReportProgress(studentId: string, cohortId: string): Promise<any> {
+    // Recalculate the saved totals first so the official form is never out of date
+    if (!(await storage.updateStudentProgressSummary(studentId, cohortId))) {
+      throw new Error(`Could not recalculate progress for student ${studentId}`);
+    }
+    const summary = await storage.getStudentProgress(studentId, cohortId);
+    const hours = await computeStudentHoursFromShifts(studentId);
+
+    const successRates: Record<string, any> = {};
+    for (const req of await storage.getParamedicRequirementsByCategory('skills')) {
+      if (['iv_access', 'iv_bolus_medication', 'endotracheal_intubation', 'supraglottic_airway'].includes(req.subcategory)) {
+        successRates[req.subcategory] = await storage.getSkillSuccessRate(studentId, req.id);
+      }
+    }
+
+    return {
+      ...(await getFormTotals(studentId, cohortId)),
+      ...summary, ...hours, totalClinicalHours: sumClinicalHours(hours), successRates,
+    };
+  }
+
+  function sumClinicalHours(hours: Record<string, number>): number {
+    return ['emergencyDepartmentHours', 'icuHours', 'laborAndDeliveryHours', 'orHours',
+      'cathLabHours', 'psychHours', 'pediatricsClinicalHours', 'otherClinicalHours']
+      .reduce((sum, key) => sum + (hours[key] || 0), 0);
+  }
 
   async function computeStudentHoursFromShifts(studentId: string): Promise<Record<string, number>> {
     const scheduledShifts = await storage.getScheduledShiftsByStudent(studentId);
@@ -1789,6 +1965,9 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       fieldEMSHours: 0, emergencyDepartmentHours: 0, icuHours: 0,
       laborAndDeliveryHours: 0, orHours: 0, psychHours: 0,
       medicalDirectorHours: 0, leadershipHours: 0, otherClinicalHours: 0,
+      cathLabHours: 0, pediatricsClinicalHours: 0, fieldInternshipHours: 0,
+      // Both also counted in fieldEMSHours; the state form lists them separately
+      ambulanceHours: 0, mfrHours: 0,
     };
     for (const ss of scheduledShifts) {
       const h = parseFloat(String(ss.hours ?? 0)) || 0;
@@ -1796,6 +1975,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       const shift = await storage.getShift(ss.shiftId).catch(() => null);
       const key = shift ? shiftToHourKey(shift) : "otherClinicalHours";
       hours[key] = (hours[key] || 0) + h;
+      if (key === "fieldEMSHours") hours[shift?.shiftType?.toLowerCase() === "mfr" ? "mfrHours" : "ambulanceHours"] += h;
     }
     return hours;
   }
@@ -1803,11 +1983,20 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   function shiftToHourKey(shift: any): string {
     const loc = (shift.location || "").toLowerCase();
     const type = (shift.shiftType || "").toLowerCase();
-    if (type === "leadership") return "leadershipHours";
+    // Shift types offered when creating a shift are unambiguous, so check them before the location
+    const byType: Record<string, string> = {
+      "leadership": "leadershipHours", "er": "emergencyDepartmentHours", "icu": "icuHours",
+      "labor and delivery": "laborAndDeliveryHours", "pediatrics": "pediatricsClinicalHours",
+      "ems": "fieldEMSHours", "mfr": "fieldEMSHours",
+      "capstone": "fieldInternshipHours",
+    };
+    if (byType[type]) return byType[type];
     if (loc.includes("emergency") || loc.includes(" ed ") || loc.includes("/ed") || type === "ed") return "emergencyDepartmentHours";
     if (loc.includes("icu") || loc.includes("intensive care")) return "icuHours";
     if (loc.includes("labor") || loc.includes("delivery") || loc.includes(" ob ")) return "laborAndDeliveryHours";
     if (loc.includes("operating room") || loc.includes(" or ") || loc.includes("surgery")) return "orHours";
+    if (loc.includes("cath lab") || loc.includes("catheterization")) return "cathLabHours";
+    if (loc.includes("pediatric")) return "pediatricsClinicalHours";
     if (loc.includes("psych") || type === "psych") return "psychHours";
     if (loc.includes("medical director") || type === "medical director") return "medicalDirectorHours";
     if (type === "field" || loc.includes("ems") || loc.includes("ambulance") || loc.includes("metro")) return "fieldEMSHours";
@@ -2189,7 +2378,17 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
             if (shift) {
               return {
                 ...scheduledShift,
-                shift: shift
+                // The student's own assigned times and preceptor replace the shift's general ones
+                shift: {
+                  ...shift,
+                  startTime: scheduledShift.assignedStartTime ?? shift.startTime,
+                  endTime: scheduledShift.assignedEndTime ?? shift.endTime,
+                  // Taken together, so one preceptor's name never appears with another's email
+                  ...((scheduledShift.assignedPreceptorName || scheduledShift.assignedPreceptorEmail) && {
+                    preceptorName: scheduledShift.assignedPreceptorName,
+                    preceptorEmail: scheduledShift.assignedPreceptorEmail,
+                  }),
+                }
               };
             } else {
               console.warn(`Shift not found for scheduled shift ${scheduledShift.id}`);
@@ -2247,23 +2446,18 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         return res.status(400).json({ message: "Cannot sign up for shifts that have already started" });
       }
       
-      // Check if student is already signed up
-      const existingScheduledShifts = await storage.getScheduledShiftsByShift(req.params.shiftId);
-      const alreadySignedUp = existingScheduledShifts.some(ss => ss.studentId === studentId);
-      if (alreadySignedUp) {
+      // Create scheduled shift entry if a slot is still open
+      const scheduledShift = await storage.signUpForShift(req.params.shiftId, studentId);
+      if (scheduledShift === "duplicate") {
         return res.status(400).json({ message: "Student already signed up for this shift" });
       }
-      
-      // Create scheduled shift entry
-      const scheduledShift = await storage.createScheduledShift({
-        shiftId: req.params.shiftId,
-        studentId: studentId,
-        status: "scheduled"
-      });
+      if (scheduledShift === "full") {
+        return res.status(400).json({ message: "This shift is full" });
+      }
       
       // Create PCR completion record for clinical and field shifts
       const shiftDetails = await storage.getShift(req.params.shiftId);
-      if (shiftDetails && (shiftDetails.shiftType === "clinical" || shiftDetails.shiftType === "field")) {
+      if (shiftDetails && PATIENT_CARE_SHIFT_TYPES.includes(shiftDetails.shiftType)) {
         try {
           const pcrDeadline = await storage.calculatePcrDeadline(req.params.shiftId);
           await storage.createPcrCompletion({
@@ -2310,7 +2504,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       }
       
       // Delete PCR completion record for clinical and field shifts
-      if (shift.shiftType === "clinical" || shift.shiftType === "field") {
+      if (PATIENT_CARE_SHIFT_TYPES.includes(shift.shiftType)) {
         try {
           const pcrCompletions = await storage.getPcrCompletionsByShift(shiftId);
           const studentPcrCompletion = pcrCompletions.find(pcr => pcr.studentId === studentId);
@@ -2366,235 +2560,268 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   });
 
-  // Lab Session API endpoints for instructor signup
-  app.get("/api/lab-sessions/available", async (req, res) => {
+  // Lab sessions scheduled for a cohort
+  const labTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a start and end time");
+  const createLabSessionsSchema = z.object({
+    cohortId: z.string().min(1, "Choose a cohort"),
+    dates: z.array(z.string().date()).min(1, "Choose a date"),
+    startTime: labTime,
+    endTime: labTime,
+    instructorIds: z.array(z.string()),
+  });
+
+  app.get("/api/lab-sessions", async (req, res) => {
     try {
-      // For now, return sample lab sessions
-      const sampleSessions = [
-        {
-          id: "lab-session-1",
-          sessionType: "Isolated Skills Practice",
-          labType: "Skills Lab",
-          title: "IV Access & Medication Administration",
-          location: "Skills Lab Room 101",
-          skills: ["IV Access", "Medication Administration"],
-          certificationLevel: "emt",
-          instructorId: null,
-          date: new Date("2025-08-10"),
-          startTime: "09:00",
-          endTime: "12:00",
-          maxStudents: 8,
-          currentStudents: 0,
-          requirements: "Must have completed BLS certification",
-          status: "active",
-          notes: "Bring lab coat and closed-toe shoes"
-        },
-        {
-          id: "lab-session-2", 
-          sessionType: "Required Simulation Scenario",
-          labType: "Simulation Lab",
-          title: "Cardiac Arrest Simulation",
-          location: "Simulation Lab Room 201",
-          skills: ["CPR", "ACLS", "Team Leadership"],
-          certificationLevel: "emt",
-          instructorId: null,
-          date: new Date("2025-08-12"),
-          startTime: "14:00",
-          endTime: "17:00",
-          maxStudents: 6,
-          currentStudents: 0,
-          requirements: "ACLS certification required",
-          status: "active",
-          notes: "High-fidelity manikin scenario"
-        },
-        {
-          id: "lab-session-3",
-          sessionType: "Competency Assessment", 
-          labType: "Airway Lab",
-          title: "Advanced Airway Management",
-          location: "Airway Skills Lab",
-          skills: ["Intubation", "Surgical Airway", "BVM Ventilation"],
-          certificationLevel: "aemt",
-          instructorId: null,
-          date: new Date("2025-08-14"),
-          startTime: "10:00",
-          endTime: "13:00",
-          maxStudents: 4,
-          currentStudents: 0,
-          requirements: "Completed Basic Airway module",
-          status: "active",
-          notes: "Individual competency testing"
-        },
-        {
-          id: "lab-session-4",
-          sessionType: "Basic Skills Review",
-          labType: "Assessment Lab", 
-          title: "Vital Signs & Patient Assessment",
-          location: "Assessment Lab Room 150",
-          skills: ["Vital Signs", "Patient History", "Physical Exam"],
-          certificationLevel: "emr",
-          instructorId: null,
-          date: new Date("2025-08-15"),
-          startTime: "08:00",
-          endTime: "11:00",
-          maxStudents: 10,
-          currentStudents: 0,
-          requirements: "Entry level - no prerequisites",
-          status: "active",
-          notes: "Foundational skills for new students"
-        },
-        {
-          id: "lab-session-5",
-          sessionType: "Isolated Skills Practice",
-          labType: "IV/Med Lab",
-          title: "Medication Calculations & Administration",
-          location: "Medication Lab Room 105",
-          skills: ["Drug Calculations", "IV Medications", "Dosage Accuracy"],
-          certificationLevel: "paramedic",
-          instructorId: null,
-          date: new Date("2025-08-16"),
-          startTime: "13:00",
-          endTime: "16:00",
-          maxStudents: 6,
-          currentStudents: 0,
-          requirements: "Pharmacology course completion required",
-          status: "active",
-          notes: "Advanced medication administration practice"
-        }
-      ];
-      res.json(sampleSessions);
+      const [sessions, instructors, allCohorts] = await Promise.all([
+        storage.getAllLabSessions(), storage.getLabSessionInstructors(), storage.getAllCohorts(),
+      ]);
+      res.json(sessions.map(session => ({
+        ...session,
+        date: labSessionDay(session),
+        cohortName: allCohorts.find(cohort => cohort.id === session.cohortId)?.name ?? null,
+        instructors: instructors.filter(i => i.labSessionId === session.id).map(({ id, name }) => ({ id, name })),
+      })).sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)));
     } catch (error) {
-      res.status(500).json({ message: "Error fetching available lab sessions", error });
+      console.error("Lab session list error:", error);
+      res.status(500).json({ message: "Failed to fetch lab sessions" });
     }
   });
 
-  app.get("/api/lab-sessions/instructor-enrolled/:instructorId", async (req, res) => {
+  app.post("/api/lab-sessions", async (req, res) => {
     try {
-      // For now, return empty array - instructor hasn't enrolled in any sessions yet
-      res.json([]);
+      const parsed = createLabSessionsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      const { cohortId, dates, startTime, endTime, instructorIds } = parsed.data;
+      const cohort = (await storage.getAllCohorts()).find(c => c.id === cohortId);
+      if (!cohort) {
+        return res.status(404).json({ message: "Cohort not found" });
+      }
+      const sessions = await storage.createLabSessions(
+        Array.from(new Set(dates)).map(date => ({
+          cohortId,
+          date: new Date(date),
+          startTime,
+          endTime,
+          title: `${cohort.name} Lab`,
+          sessionType: "Lab Session",
+          labType: "Skills Lab",
+          location: "Lab",
+          certificationLevel: cohort.type,
+        })),
+        Array.from(new Set(instructorIds)),
+      );
+      res.status(201).json(sessions);
     } catch (error) {
-      res.status(500).json({ message: "Error fetching instructor enrolled sessions", error });
+      console.error("Lab session create error:", error);
+      res.status(500).json({ message: "Failed to create lab session" });
     }
   });
 
-  // Get lab sessions assigned to a specific instructor
-  app.get("/api/lab-sessions/instructor/:instructorId", async (req, res) => {
+  const updateLabSessionSchema = createLabSessionsSchema.omit({ dates: true, instructorIds: true }).extend({
+    date: z.string().date(),
+    addInstructorIds: z.array(z.string()),
+    removeInstructorIds: z.array(z.string()),
+  });
+
+  app.put("/api/lab-sessions/:id", async (req, res) => {
     try {
-      // For now, return sample lab sessions assigned to the instructor
-      const instructorLabSessions = [
-        {
-          id: "lab-session-1",
-          sessionType: "Isolated Skills Practice",
-          labType: "Skills Lab",
-          title: "IV Access and Medication Administration",
-          location: "Skills Lab Room 101",
-          skills: ["IV Access", "Medication Administration", "Blood Pressure"],
-          certificationLevel: "emt",
-          instructorId: req.params.instructorId,
-          date: new Date("2024-12-15").toISOString(),
-          startTime: "09:00",
-          endTime: "12:00",
-          maxStudents: 8,
-          currentStudents: 6,
-          requirements: "Basic anatomy knowledge required",
-          status: "active",
-          notes: "Focus on proper technique and safety protocols",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: "lab-session-2",
-          sessionType: "Required Simulation",
-          labType: "Simulation Lab",
-          title: "Cardiac Emergency Scenario",
-          location: "Simulation Lab A",
-          skills: ["Cardiac Assessment", "CPR", "AED Use", "Emergency Communication"],
-          certificationLevel: "emt",
-          instructorId: req.params.instructorId,
-          date: new Date("2024-12-18").toISOString(),
-          startTime: "14:00",
-          endTime: "17:00",
-          maxStudents: 4,
-          currentStudents: 4,
-          status: "active",
-          notes: "High-fidelity simulation with team-based response",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: "lab-session-3",
-          sessionType: "Isolated Skills Practice",
-          labType: "Skills Lab",
-          title: "Airway Management Training",
-          location: "Skills Lab Room 102",
-          skills: ["OPA Insertion", "NPA Insertion", "BVM Ventilation", "Suctioning"],
-          certificationLevel: "emr",
-          instructorId: req.params.instructorId,
-          date: new Date("2024-11-28").toISOString(),
-          startTime: "10:00",
-          endTime: "13:00",
-          maxStudents: 6,
-          currentStudents: 5,
-          status: "completed",
-          notes: "Students showed excellent progress in airway management",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        },
-        {
-          id: "lab-session-4",
-          sessionType: "Advanced Skills",
-          labType: "Skills Lab",
-          title: "Advanced Cardiac Life Support",
-          location: "Skills Lab Room 103",
-          skills: ["12-Lead ECG", "Cardioversion", "Advanced Airway", "Medication Administration"],
-          certificationLevel: "paramedic",
-          instructorId: req.params.instructorId,
-          date: new Date("2024-12-20").toISOString(),
-          startTime: "08:00",
-          endTime: "12:00",
-          maxStudents: 6,
-          currentStudents: 2,
-          status: "active",
-          notes: "Prerequisites: Basic ACLS certification required",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        }
-      ];
-      res.json(instructorLabSessions);
+      const parsed = updateLabSessionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      const { cohortId, date, startTime, endTime, addInstructorIds, removeInstructorIds } = parsed.data;
+      const cohort = (await storage.getAllCohorts()).find(c => c.id === cohortId);
+      if (!cohort) {
+        return res.status(404).json({ message: "Cohort not found" });
+      }
+      const existing = await storage.getLabSession(req.params.id);
+      if (existing && existing.cohortId !== cohortId && (await storage.getLabEvaluations(existing.id)).length > 0) {
+        return res.status(409).json({ message: "Students have been evaluated in this lab, so its cohort can't be changed" });
+      }
+      const session = await storage.updateLabSession(req.params.id, {
+        cohortId,
+        date: new Date(date),
+        startTime,
+        endTime,
+        title: `${cohort.name} Lab`,
+        certificationLevel: cohort.type,
+      }, addInstructorIds, removeInstructorIds);
+      if (!session) {
+        return res.status(404).json({ message: "Lab session not found" });
+      }
+      res.json(session);
     } catch (error) {
-      res.status(500).json({ message: "Error fetching instructor lab sessions", error });
+      console.error("Lab session update error:", error);
+      res.status(500).json({ message: "Failed to update lab session" });
     }
   });
 
-  app.post("/api/lab-sessions/:sessionId/instructor-signup", async (req, res) => {
+  app.delete("/api/lab-sessions/:id", async (req, res) => {
     try {
-      const { instructorId } = req.body;
-      const { sessionId } = req.params;
-      
-      // For now, just return success - in real implementation would create enrollment record
-      res.json({ 
-        message: "Successfully signed up for lab session",
-        sessionId,
-        instructorId
+      if ((await storage.getLabEvaluations(req.params.id)).length > 0) {
+        return res.status(409).json({ message: "Students have been evaluated in this lab, so it can't be deleted" });
+      }
+      if (!(await storage.deleteLabSession(req.params.id))) {
+        return res.status(404).json({ message: "Lab session not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Lab session delete error:", error);
+      res.status(500).json({ message: "Failed to delete lab session" });
+    }
+  });
+
+  // Students in the lab's cohort, and the evaluations done in that lab
+  app.get("/api/lab-sessions/:id/evaluations", async (req, res) => {
+    try {
+      const session = await storage.getLabSession(req.params.id);
+      const cohort = session?.cohortId ? await storage.getCohort(session.cohortId) : undefined;
+      if (!session || !cohort) {
+        return res.status(404).json({ message: "Lab session not found" });
+      }
+      const [enrollments, evaluations, allUsers, instructors] = await Promise.all([
+        storage.getCurrentEnrollmentsByCohort(cohort.id),
+        storage.getLabEvaluations(session.id),
+        storage.getAllUsers(),
+        storage.getLabSessionInstructors(),
+      ]);
+      const nameOf = (id: string) => {
+        const user: any = allUsers.find(u => u.id === id);
+        return [user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.name || "Unknown";
+      };
+      res.json({
+        session: {
+          id: session.id, title: session.title, date: labSessionDay(session),
+          startTime: session.startTime, endTime: session.endTime, cohortType: cohort.type, courseType: cohort.courseType,
+          instructorIds: instructors.filter(i => i.labSessionId === session.id).map(i => i.id),
+        },
+        students: enrollments
+          .filter(e => e.status === "active")
+          .map(e => ({ id: e.studentId, name: nameOf(e.studentId) }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+        evaluations: evaluations.map(e => ({
+          ...e, studentName: nameOf(e.studentId), instructorName: nameOf(e.instructorId),
+        })),
       });
     } catch (error) {
-      res.status(500).json({ message: "Error signing up for lab session", error });
+      console.error("Lab evaluation list error:", error);
+      res.status(500).json({ message: "Failed to fetch lab evaluations" });
+    }
+  });
+
+  const labEvaluationSchema = z.object({
+    instructorId: z.string(),
+    studentId: z.string().min(1, "Choose a student"),
+    type: z.enum(["skill", "simulation"]),
+    name: z.string().min(1, "Choose what is being evaluated"),
+    result: z.enum(["successful", "unsuccessful"]),
+    steps: z.array(z.object({ stepId: z.string(), completed: z.boolean() })),
+    groupSkills: z.record(z.array(z.string())),
+    notes: z.string().trim(),
+  });
+
+  app.post("/api/lab-sessions/:id/evaluations", async (req, res) => {
+    try {
+      const parsed = labEvaluationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      const { instructorId, studentId, type, name, result, steps, groupSkills, notes } = parsed.data;
+      const session = await storage.getLabSession(req.params.id);
+      const cohort = session?.cohortId ? await storage.getCohort(session.cohortId) : undefined;
+      if (!session || !cohort) {
+        return res.status(404).json({ message: "Lab session not found" });
+      }
+      const instructors = await storage.getLabSessionInstructors();
+      if (!instructors.some(i => i.labSessionId === session.id && i.id === instructorId)) {
+        return res.status(403).json({ message: "Sign up to teach this lab before evaluating students" });
+      }
+      const enrolled = (await storage.getCurrentEnrollmentsByCohort(cohort.id)).filter(e => e.status === "active");
+      if (![studentId, ...Object.keys(groupSkills)].every(id => enrolled.some(e => e.studentId === id))) {
+        return res.status(400).json({ message: "That student is not in this lab's cohort" });
+      }
+      const requirements = getLabRequirements(getStateForm(cohort));
+      const choices: LabRequirement[] = requirements[type];
+      const requirement = choices.flatMap(item => item.types ?? [item]).find(item => item.name === name);
+      if (!requirement) {
+        return res.status(400).json({ message: "That is not a lab requirement for this cohort" });
+      }
+      const credits: LabCredit[] = [];
+      if (result === "successful") {
+        credits.push(...requirement.progressKeys.map(progressKey => ({ studentId, type, progressKey })));
+      }
+      // The result is the evaluated student's; group members are credited for what they performed either way
+      for (const [memberId, skills] of type === "simulation" ? Object.entries(groupSkills) : []) {
+        for (const skillName of skills) {
+          const skill = requirements.groupSkills.find(item => item.name === skillName);
+          if (!skill) {
+            return res.status(400).json({ message: `"${skillName}" is not a group skill for this cohort` });
+          }
+          credits.push(...skill.progressKeys.map(progressKey => ({ studentId: memberId, type: "skill" as const, progressKey })));
+        }
+      }
+      const evaluation = await storage.createLabEvaluation({
+        studentId,
+        instructorId,
+        cohortId: cohort.id,
+        labSessionId: session.id,
+        certificationLevel: cohort.type,
+        category: type === "simulation" ? "labSimulations" : "labIsolatedSkills",
+        subcategory: name,
+        completionType: type,
+        competencyLevel: result,
+        stepCompletions: steps,
+        studentSkillAssignments: type === "simulation" ? groupSkills : null,
+        notes: notes || null,
+      }, credits);
+      res.status(201).json(evaluation);
+    } catch (error) {
+      console.error("Lab evaluation save error:", error);
+      res.status(500).json({ message: "Failed to save the evaluation" });
+    }
+  });
+
+  app.delete("/api/lab-sessions/:id/evaluations/:evaluationId", async (req, res) => {
+    try {
+      const evaluation = (await storage.getLabEvaluations(req.params.id)).find(e => e.id === req.params.evaluationId);
+      if (!evaluation) {
+        return res.status(404).json({ message: "Evaluation not found" });
+      }
+      await storage.deleteLabEvaluation(evaluation);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Lab evaluation delete error:", error);
+      res.status(500).json({ message: "Failed to remove the evaluation" });
+    }
+  });
+
+  // Instructors signing themselves up for a lab, or dropping it
+  app.post("/api/lab-sessions/:sessionId/instructor-signup", async (req, res) => {
+    try {
+      const instructor = await storage.getUser(String(req.body.instructorId));
+      if (instructor?.role !== "instructor") {
+        return res.status(403).json({ message: "Only instructors can sign up to teach a lab" });
+      }
+      if (!(await storage.getLabSession(req.params.sessionId))) {
+        return res.status(404).json({ message: "This lab is no longer scheduled" });
+      }
+      await storage.addLabSessionInstructor(req.params.sessionId, instructor.id);
+      res.json({ message: "Signed up for lab session" });
+    } catch (error) {
+      console.error("Lab signup error:", error);
+      res.status(500).json({ message: "Failed to sign up for lab session" });
     }
   });
 
   app.delete("/api/lab-sessions/:sessionId/instructor-signup", async (req, res) => {
     try {
-      const { instructorId } = req.body;
-      const { sessionId } = req.params;
-      
-      // For now, just return success - in real implementation would remove enrollment record
-      res.json({ 
-        message: "Successfully dropped lab session",
-        sessionId,
-        instructorId
-      });
+      await storage.removeLabSessionInstructor(req.params.sessionId, String(req.body.instructorId));
+      res.json({ message: "Dropped lab session" });
     } catch (error) {
-      res.status(500).json({ message: "Error dropping lab session", error });
+      console.error("Lab drop error:", error);
+      res.status(500).json({ message: "Failed to drop lab session" });
     }
   });
 
@@ -3449,27 +3676,44 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       const { cohortId, scope, studentId } = req.query as Record<string, string>;
       if (!cohortId) return res.status(400).json({ error: "cohortId is required" });
 
-
       const cohort = await storage.getCohort(cohortId);
+      if (!cohort) return res.status(404).json({ error: "Cohort not found" });
+      // The course type decides which official form is used, so never guess one
+      if (!hasStateForm(cohort.courseType)) {
+        return res.status(400).json({
+          error: `Choose a Course Type for ${cohort.name} in Manage Program first. It decides which state form is used.`,
+        });
+      }
 
       let students: any[] = [];
       if (scope === "individual" && studentId) {
         const user = await storage.getUser(studentId);
         if (user) students = [user];
       } else {
-        students = await storage.getCohortStudents(cohortId);
+        // Same enrollment list the cohort roster uses, minus students who left
+        const enrollments = await storage.getCurrentEnrollmentsByCohort(cohortId);
+        const ids = enrollments.filter(e => !['withdrawn', 'transferred'].includes(e.status)).map(e => e.studentId);
+        students = ids.length
+          ? await db.select().from(users).where(inArray(users.id, ids)).orderBy(users.lastName, users.firstName)
+          : [];
       }
 
-      const xlsxBuf = await generateStateFileReview(
+      if (students.length === 0) {
+        return res.status(404).json({ error: "No enrolled students found for this report" });
+      }
+
+      const { data, extension } = await generateStateFileReview(
         students,
         cohort,
-        (sid, cid) => storage.getStudentProgress(sid, cid)
+        getStateReportProgress
       );
 
-      const filename = `StateFileReview_${new Date().toISOString().split("T")[0]}.xlsx`;
-      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      const filename = `StateFileReview_${new Date().toISOString().split("T")[0]}.${extension}`;
+      res.setHeader("Content-Type", extension === "zip"
+        ? "application/zip"
+        : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-      res.send(xlsxBuf);
+      res.send(data);
     } catch (error) {
       console.error("State File Review error:", error);
       res.status(500).json({ error: "Failed to generate state file review" });

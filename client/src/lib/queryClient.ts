@@ -9,6 +9,16 @@ async function throwIfResNotOk(res: Response) {
   }
 }
 
+/** The server's own wording from a failed apiRequest, without the status code and JSON around it */
+export function errorMessage(error: Error): string {
+  const body = error.message.replace(/^\d{3}: /, "");
+  try {
+    return JSON.parse(body).message ?? body;
+  } catch {
+    return body;
+  }
+}
+
 export async function apiRequest(
   method: string,
   url: string,

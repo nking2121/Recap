@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Calendar, Clock, MapPin, User, CheckCircle, Clock as ClockIcon, AlertCircle } from 'lucide-react';
+import { Calendar, Clock, MapPin, User, CheckCircle, Clock as ClockIcon, AlertCircle, GraduationCap } from 'lucide-react';
 import { format, isAfter, isBefore, startOfDay } from 'date-fns';
 
 interface Shift {
@@ -111,6 +111,8 @@ export default function MyShifts() {
         return <User className="w-4 h-4 text-blue-600" />;
       case 'field':
         return <MapPin className="w-4 h-4 text-green-600" />;
+      case 'capstone':
+        return <GraduationCap className="w-4 h-4 text-orange-600" />;
       case 'lab':
         return <Clock className="w-4 h-4 text-purple-600" />;
       default:
@@ -125,6 +127,8 @@ export default function MyShifts() {
         return 'border-blue-200 bg-blue-50';
       case 'field':
         return 'border-green-200 bg-green-50';
+      case 'capstone':
+        return 'border-orange-200 bg-orange-50';
       case 'lab':
         return 'border-purple-200 bg-purple-50';
       default:

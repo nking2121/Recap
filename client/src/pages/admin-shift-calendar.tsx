@@ -16,6 +16,8 @@ import { Calendar, Plus, Clock, MapPin, Users, User, Filter, X, GraduationCap, U
 import { Switch } from "@/components/ui/switch";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMonths, subMonths, isToday, isSameMonth } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ShiftAssignments, type ShiftSignup } from "@/components/shifts/shift-assignments";
+import { GoogleMapsLink } from "@/components/shifts/google-maps-link";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -28,7 +30,7 @@ const adminShiftSchema = z.object({
   startTime: z.string().min(1, "Start time is required"),
   endTime: z.string().min(1, "End time is required"),
   notes: z.string().optional(),
-  shiftType: z.enum(["clinical", "field", "lab"]).default("clinical"),
+  shiftType: z.enum(["clinical", "field", "capstone", "lab"]).default("clinical"),
   // Lab-specific fields
   cohortId: z.string().optional(),
   instructorSlots: z.number().min(1, "Instructor slots must be at least 1").default(1),
@@ -53,11 +55,11 @@ const adminShiftSchema = z.object({
   preceptorName: z.string().optional(),
   preceptorEmail: z.string().email("Valid email format required").optional().or(z.literal("")),
 }).superRefine((data, ctx) => {
-  if (data.shiftType === "clinical" || data.shiftType === "field") {
+  if (data.shiftType !== "lab") {
     if (!data.rotationId || data.rotationId.length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Rotation is required for clinical and field shifts",
+        message: "Rotation is required for clinical, field and capstone shifts",
         path: ["rotationId"],
       });
     }
@@ -86,6 +88,7 @@ const adminShiftSchema = z.object({
 const rotationSchema = z.object({
   rotationType: z.enum(["EMS", "Hospital"]),
   location: z.string().min(1, "Location is required"),
+  siteAddress: z.string().trim().optional(),
   rotationContact: z.string().min(1, "Rotation contact is required"),
   contactEmail: z.string().email("Valid email is required"),
   levels: z.array(z.enum(["all", "emr", "emt", "aemt", "paramedic"])).min(1, "At least one certification level is required"),
@@ -95,10 +98,50 @@ const rotationSchema = z.object({
 type AdminShiftFormData = z.infer<typeof adminShiftSchema>;
 type RotationFormData = z.infer<typeof rotationSchema>;
 
+const blankShift = (): AdminShiftFormData => ({
+  title: "",
+  location: "",
+  position: "",
+  date: format(new Date(), "yyyy-MM-dd"),
+  startTime: "07:00",
+  endTime: "19:00",
+  notes: "",
+  shiftType: "clinical",
+  labType: "",
+  sessionType: "",
+  skills: [],
+  certificationLevel: "paramedic",
+  instructorId: undefined,
+  studentSlots: 1,
+  maxStudents: 8,
+  isActive: true,
+  requiresApproval: false,
+  rotationId: undefined,
+  certificationLevels: ["all"],
+  // Lab-specific fields
+  cohortId: undefined,
+  instructorSlots: 1,
+  sessionDescription: "",
+  // Preceptor Information
+  preceptorName: "",
+  preceptorEmail: "",
+});
+
+const blankRotation: RotationFormData = {
+  rotationType: "Hospital",
+  location: "",
+  siteAddress: "",
+  rotationContact: "",
+  contactEmail: "",
+  levels: ["all"],
+  notes: "",
+};
+
 // Shift type options
 const shiftTypeOptions = [
   { value: "clinical", label: "Clinical Shift", icon: Stethoscope },
   { value: "field", label: "Field Shift", icon: Building2 },
+  { value: "capstone", label: "Capstone Shift", icon: GraduationCap },
   { value: "lab", label: "Lab Session", icon: Beaker },
 ];
 
@@ -155,51 +198,21 @@ export default function AdminShiftCalendar() {
 
   const form = useForm<AdminShiftFormData>({
     resolver: zodResolver(adminShiftSchema),
-    defaultValues: {
-      title: "",
-      location: "",
-      position: "",
-      date: format(new Date(), "yyyy-MM-dd"),
-      startTime: "07:00",
-      endTime: "19:00",
-      notes: "",
-      shiftType: "clinical",
-      labType: "",
-      sessionType: "",
-      skills: [],
-      certificationLevel: "paramedic",
-      instructorId: undefined,
-      studentSlots: 1,
-      maxStudents: 8,
-      isActive: true,
-      requiresApproval: false,
-      rotationId: undefined,
-      certificationLevels: ["all"],
-      // Lab-specific fields
-      cohortId: undefined,
-      instructorSlots: 1,
-      sessionDescription: "",
-      // Preceptor Information
-      preceptorName: "",
-      preceptorEmail: "",
-    },
+    defaultValues: blankShift(),
   });
 
   const rotationForm = useForm<RotationFormData>({
     resolver: zodResolver(rotationSchema),
-    defaultValues: {
-      rotationType: "Hospital" as "EMS" | "Hospital",
-      location: "",
-      rotationContact: "",
-      contactEmail: "",
-      levels: ["all"],
-      notes: "",
-    },
+    defaultValues: blankRotation,
   });
 
   // Fetch admin shifts from API
   const { data: adminShifts = [], isLoading } = useQuery({
     queryKey: ["/api/admin/shifts"],
+    // Students sign up from their own accounts, so keep checking for changes
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: 30_000,
   });
   
   // Get unique locations from shifts for dynamic filter options
@@ -400,6 +413,15 @@ export default function AdminShiftCalendar() {
     return () => subscription.unsubscribe();
   }, [form]);
 
+  // Choosing a rotation fills in the shift's location, which can still be changed
+  const handleRotationSelect = (rotationId: string) => {
+    form.setValue("rotationId", rotationId, { shouldDirty: true, shouldValidate: true });
+    const rotation = (rotations as any[]).find(r => r.id === rotationId);
+    if (rotation) {
+      form.setValue("location", rotation.siteAddress || rotation.location, { shouldDirty: true, shouldValidate: true });
+    }
+  };
+
   // Handle rotation form submission
   const onRotationSubmit = (data: RotationFormData) => {
     createRotationMutation.mutate(data);
@@ -411,6 +433,7 @@ export default function AdminShiftCalendar() {
     rotationForm.reset({
       rotationType: rotation.rotationType as "EMS" | "Hospital",
       location: rotation.location,
+      siteAddress: rotation.siteAddress || "",
       rotationContact: rotation.rotationContact,
       contactEmail: rotation.contactEmail,
       levels: rotation.levels,
@@ -543,9 +566,27 @@ export default function AdminShiftCalendar() {
     switch (shiftType) {
       case "clinical": return "bg-blue-500";
       case "field": return "bg-green-500";
+      case "capstone": return "bg-orange-500";
       case "lab": return "bg-purple-500";
       default: return "bg-gray-500";
     }
+  };
+
+  // Pale, dashed look for shifts nobody has signed up for yet
+  const getOpenShiftColor = (shiftType: string) => {
+    switch (shiftType) {
+      case "clinical": return "border-blue-500 bg-blue-50 text-blue-800";
+      case "field": return "border-green-600 bg-green-50 text-green-800";
+      case "capstone": return "border-orange-500 bg-orange-50 text-orange-800";
+      case "lab": return "border-purple-500 bg-purple-50 text-purple-800";
+      default: return "border-gray-500 bg-gray-50 text-gray-800";
+    }
+  };
+
+  const getSignupInfo = (shift: any) => {
+    const signups: ShiftSignup[] = shift.signups ?? [];
+    const slots = (shift.shiftType === "lab" ? shift.maxStudents : shift.studentSlots) || 1;
+    return { signups, slots, isFull: signups.length >= slots };
   };
 
   return (
@@ -554,7 +595,7 @@ export default function AdminShiftCalendar() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">
-            Admin Shift Calendar
+            Student Shift Calendar
           </h1>
           <p className="text-muted-foreground">
             Manage all clinical, field, and lab sessions in one place
@@ -578,14 +619,22 @@ export default function AdminShiftCalendar() {
           
           <div className="flex items-center space-x-2">
             <Button 
-              onClick={() => setIsCreateDialogOpen(true)}
+              onClick={() => {
+                // Create and Edit share this form, so clear whatever was last in it
+                form.reset(blankShift());
+                setIsCreateDialogOpen(true);
+              }}
               className="bg-blue-600 hover:bg-blue-700"
             >
               <Plus className="w-4 h-4 mr-2" />
               Create Shift
             </Button>
             <Button 
-              onClick={() => setIsCreateRotationDialogOpen(true)}
+              onClick={() => {
+                // Create and Edit share this form, so clear whatever was last in it
+                rotationForm.reset(blankRotation);
+                setIsCreateRotationDialogOpen(true);
+              }}
               variant="outline"
               className="border-purple-600 text-purple-600 hover:bg-purple-50"
             >
@@ -676,6 +725,7 @@ export default function AdminShiftCalendar() {
                         <SelectItem value="all">All Types</SelectItem>
                         <SelectItem value="clinical">Clinical</SelectItem>
                         <SelectItem value="field">Field</SelectItem>
+                        <SelectItem value="capstone">Capstone</SelectItem>
                         <SelectItem value="lab">Lab</SelectItem>
                       </SelectContent>
                     </Select>
@@ -774,19 +824,42 @@ export default function AdminShiftCalendar() {
                        </div>
                        
                                                {/* Shift indicators */}
-                        {shifts.map((shift: any, shiftIndex: number) => (
-                          <div
-                            key={shiftIndex}
-                            className={`text-xs p-1 mb-1 rounded text-white ${getShiftTypeColor(shift.shiftType)} cursor-pointer hover:opacity-80 transition-opacity`}
-                            title={`${shift.title} - ${shift.shiftType}${shift.rotationId ? ' (Linked to rotation)' : ''} - Click to edit`}
-                            onClick={() => handleEditShift(shift)}
-                          >
-                            {shift.title.length > 15 ? `${shift.title.substring(0, 15)}...` : shift.title}
-                            {shift.rotationId && (
-                              <div className="w-1 h-1 bg-white rounded-full mx-auto mt-1 opacity-70"></div>
-                            )}
-                          </div>
-                        ))}
+                        {shifts.map((shift: any, shiftIndex: number) => {
+                          const { signups, slots, isFull } = getSignupInfo(shift);
+                          const look = signups.length > 0
+                            ? `border-transparent text-white ${getShiftTypeColor(shift.shiftType)}`
+                            : `border-dashed ${getOpenShiftColor(shift.shiftType)}`;
+                          const isAssigned = (signup: ShiftSignup) => signup.unit && signup.startTime;
+                          const names = signups.map(signup => signup.name);
+                          const waiting = shift.shiftType === "lab" ? 0 : signups.filter(signup => !isAssigned(signup)).length;
+                          return (
+                            <div
+                              key={shiftIndex}
+                              className={`text-xs p-1 mb-1 rounded border ${look} cursor-pointer hover:opacity-80 transition-opacity`}
+                              title={`${shift.title} - ${shift.shiftType}${shift.rotationId ? ' (Linked to rotation)' : ''}\n${names.length ? `Signed up: ${names.join(", ")}` : "No one signed up yet"}\nClick to edit`}
+                              onClick={() => handleEditShift(shift)}
+                            >
+                              <div className="font-medium truncate">{shift.title}</div>
+                              {signups.slice(0, 3).map(signup => (
+                                <div key={signup.scheduledShiftId} className="leading-tight mt-0.5">
+                                  <div className="truncate">• {signup.name}</div>
+                                  {(signup.unit || signup.startTime) && (
+                                    <div className="truncate pl-2 opacity-90">
+                                      {[signup.unit, signup.startTime].filter(Boolean).join(" · ")}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                              {names.length > 3 && <div>+{names.length - 3} more</div>}
+                              <div className={signups.length > 0 ? "font-semibold mt-0.5" : "mt-0.5"}>
+                                {signups.length > 0
+                                  ? `${signups.length}/${slots} ${isFull ? "Full" : "signed up"}`
+                                  : `Open: ${slots} slot${slots !== 1 ? "s" : ""}`}
+                              </div>
+                              {waiting > 0 && <div>{waiting} need{waiting === 1 ? "s" : ""} unit/time</div>}
+                            </div>
+                          );
+                        })}
                        
                        {/* Shift count badge */}
                        {shiftCount > 0 && (
@@ -854,14 +927,14 @@ export default function AdminShiftCalendar() {
               </div>
 
                              {/* Rotation Selection - Required for Clinical/Field shifts */}
-               {(form.watch("shiftType") === "clinical" || form.watch("shiftType") === "field") && (
+               {form.watch("shiftType") !== "lab" && (
                  <FormField
                    control={form.control}
                    name="rotationId"
                    render={({ field }) => (
                      <FormItem>
                        <FormLabel>Clinical Rotation *</FormLabel>
-                       <Select onValueChange={field.onChange} value={field.value}>
+                       <Select onValueChange={handleRotationSelect} value={field.value}>
                          <FormControl>
                            <SelectTrigger>
                              <SelectValue placeholder="Select a rotation for this shift" />
@@ -881,7 +954,7 @@ export default function AdminShiftCalendar() {
                          </SelectContent>
                        </Select>
                        <p className="text-sm text-muted-foreground">
-                         Clinical and field shifts must be linked to an existing rotation
+                         Clinical, field and capstone shifts must be linked to an existing rotation
                        </p>
                      </FormItem>
                    )}
@@ -1325,6 +1398,20 @@ export default function AdminShiftCalendar() {
 
                <FormField
                  control={rotationForm.control}
+                 name="siteAddress"
+                 render={({ field }) => (
+                   <FormItem>
+                     <FormLabel>Site Address</FormLabel>
+                     <FormControl>
+                       <Input {...field} placeholder="Street, city, state, ZIP" />
+                     </FormControl>
+                     <GoogleMapsLink address={field.value}>Open in Google Maps</GoogleMapsLink>
+                   </FormItem>
+                 )}
+               />
+
+               <FormField
+                 control={rotationForm.control}
                  name="levels"
                  render={({ field }) => (
                    <FormItem>
@@ -1491,6 +1578,20 @@ export default function AdminShiftCalendar() {
 
                <FormField
                  control={rotationForm.control}
+                 name="siteAddress"
+                 render={({ field }) => (
+                   <FormItem>
+                     <FormLabel>Site Address</FormLabel>
+                     <FormControl>
+                       <Input {...field} placeholder="Street, city, state, ZIP" />
+                     </FormControl>
+                     <GoogleMapsLink address={field.value}>Open in Google Maps</GoogleMapsLink>
+                   </FormItem>
+                 )}
+               />
+
+               <FormField
+                 control={rotationForm.control}
                  name="levels"
                  render={({ field }) => (
                    <FormItem>
@@ -1638,6 +1739,7 @@ export default function AdminShiftCalendar() {
                            <p className="text-sm text-muted-foreground">
                              {rotation.location} • {rotation.rotationContact}
                            </p>
+                           <GoogleMapsLink address={rotation.siteAddress}>{rotation.siteAddress}</GoogleMapsLink>
                          </div>
                                                  <div className="flex items-center gap-2">
                            <Badge variant="outline">{rotation.levels.join(", ")}</Badge>
@@ -1676,6 +1778,12 @@ export default function AdminShiftCalendar() {
           <DialogHeader>
             <DialogTitle>Edit Shift</DialogTitle>
           </DialogHeader>
+          {editingShift && (() => {
+            // Use the latest copy so new signups show up while this is open
+            const shift = (adminShifts as any[]).find(s => s.id === editingShift.id) ?? editingShift;
+            const { signups, slots } = getSignupInfo(shift);
+            return <ShiftAssignments key={shift.id} shift={shift} signups={signups} slots={slots} />;
+          })()}
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onUpdateShiftSubmit)} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -1721,14 +1829,14 @@ export default function AdminShiftCalendar() {
               </div>
 
               {/* Rotation Selection - Required for Clinical/Field shifts */}
-              {(form.watch("shiftType") === "clinical" || form.watch("shiftType") === "field") && (
+              {form.watch("shiftType") !== "lab" && (
                 <FormField
                   control={form.control}
                   name="rotationId"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Clinical Rotation *</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
+                      <Select onValueChange={handleRotationSelect} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select a rotation for this shift" />
@@ -1748,7 +1856,7 @@ export default function AdminShiftCalendar() {
                         </SelectContent>
                       </Select>
                       <p className="text-sm text-muted-foreground">
-                        Clinical and field shifts must be linked to an existing rotation
+                        Clinical, field and capstone shifts must be linked to an existing rotation
                       </p>
                     </FormItem>
                   )}
@@ -2066,6 +2174,11 @@ export default function AdminShiftCalendar() {
               {/* Preceptor Information */}
               <div className="space-y-4">
                 <h3 className="text-lg font-medium">Preceptor Information</h3>
+                {form.watch("shiftType") !== "lab" && (
+                  <p className="text-sm text-muted-foreground">
+                    Used for any student who has no preceptor of their own entered above.
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-4">
                   <FormField
                     control={form.control}

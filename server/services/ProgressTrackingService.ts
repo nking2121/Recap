@@ -1,9 +1,8 @@
 import { db } from '../db';
-import { studentCompletions, studentProgressSummary } from '@shared/schema';
-import { eq, and, sql } from 'drizzle-orm';
+import { storage } from '../storage';
+import { studentCompletions } from '@shared/schema';
 import { PatientCareReport, IsolatedSkillsReport, Shift, LabSession } from '@shared/schema';
 import { getPcrRequirementMappings } from '../config/pcrRequirementMappings';
-import { ProgressCalculationEngine } from './ProgressCalculationEngine';
 
 export class ProgressTrackingService {
   
@@ -149,55 +148,8 @@ export class ProgressTrackingService {
    * Update the student progress summary table
    */
   async updateProgressSummary(studentId: string, cohortId: string): Promise<void> {
-    try {
-      console.log('Updating progress summary for student:', studentId);
-      
-      // Get all completions for this student in this cohort
-      const completions = await db.select()
-        .from(studentCompletions)
-        .where(and(
-          eq(studentCompletions.studentId, studentId),
-          eq(studentCompletions.cohortId, cohortId)
-        ));
-      
-      // Calculate progress summary
-      const summary = this.calculateProgressSummary(completions);
-      
-      // Upsert the progress summary
-      await db.insert(studentProgressSummary).values({
-        studentId,
-        cohortId,
-        certificationLevel: summary.certificationLevel,
-        ...summary.hours,
-        ...summary.patientContacts,
-        ...summary.pathology,
-        ...summary.cardiacSkills,
-        ...summary.airwaySkills,
-        ...summary.medicationSkills,
-        ...summary.labSkills,
-        ...summary.labSimulations,
-        lastUpdated: new Date()
-      }).onConflictDoUpdate({
-        target: studentProgressSummary.studentId,
-        set: {
-          ...summary.hours,
-          ...summary.patientContacts,
-          ...summary.pathology,
-          ...summary.cardiacSkills,
-          ...summary.airwaySkills,
-          ...summary.medicationSkills,
-          ...summary.labSkills,
-          ...summary.labSimulations,
-          lastUpdated: new Date()
-        }
-      });
-      
-      console.log('Progress summary updated successfully');
-      
-    } catch (error) {
-      console.error('Error updating progress summary:', error);
-      throw new Error(`Failed to update progress summary: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    const updated = await storage.updateStudentProgressSummary(studentId, cohortId);
+    if (!updated) throw new Error('Failed to update progress summary');
   }
   
   // Helper methods
@@ -284,6 +236,7 @@ export class ProgressTrackingService {
     const location = shift.location?.toLowerCase() || '';
     const shiftType = shift.shiftType?.toLowerCase() || '';
     
+    if (shiftType === 'capstone') return 'fieldInternshipHours';
     if (location.includes('emergency') || location.includes('ed')) {
       return 'emergencyDepartment';
     } else if (location.includes('icu') || location.includes('intensive')) {
@@ -316,10 +269,5 @@ export class ProgressTrackingService {
     if (age <= 64) return 'adult_19_64_years';             // 19-64 years
     if (age >= 65) return 'geriatric_65_plus';             // 65+ years
     return null;
-  }
-  
-  private calculateProgressSummary(completions: any[]): any {
-    const calculationEngine = new ProgressCalculationEngine();
-    return calculationEngine.calculateOverallProgress(completions);
   }
 }

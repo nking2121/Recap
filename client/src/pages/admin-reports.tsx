@@ -1,3 +1,4 @@
+import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ import { format } from "date-fns";
 
 export default function AdminReports() {
   const [reportScope, setReportScope] = useState<string>("");
+  const { toast } = useToast();
   const [reportType, setReportType] = useState<string>("");
   const [selectedStudent, setSelectedStudent] = useState<string>("");
   const [selectedCohort, setSelectedCohort] = useState<string>("");
@@ -85,6 +87,7 @@ export default function AdminReports() {
         if (!response.ok) {
           const err = await response.json().catch(() => ({ error: "Unknown error" }));
           console.error("State File Review error:", err);
+          toast({ title: "State File Review not created", description: err.error, variant: "destructive" });
           setIsRunningReport(false);
           return;
         }
@@ -92,11 +95,14 @@ export default function AdminReports() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `StateFileReview_${new Date().toISOString().split("T")[0]}.xls`;
+        // A whole cohort downloads as a zip with one official form per student
+        const extension = blob.type.includes("zip") ? "zip" : "xlsx";
+        a.download = `StateFileReview_${new Date().toISOString().split("T")[0]}.${extension}`;
         a.click();
         URL.revokeObjectURL(url);
       } catch (err) {
         console.error("State File Review fetch error:", err);
+        toast({ title: "State File Review not created", description: "Could not reach the server. Please try again.", variant: "destructive" });
       }
       setIsRunningReport(false);
       return;

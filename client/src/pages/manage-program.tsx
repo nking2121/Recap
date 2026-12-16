@@ -11,10 +11,12 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { useForm, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
+import { isStateFormQuery, useStateForm } from "@/hooks/use-state-form";
+import { itemName } from "@shared/stateForms";
 import { apiRequest } from "@/lib/queryClient";
 import { 
   Users, 
@@ -33,6 +35,7 @@ import {
   X
 } from "lucide-react";
 import React from "react";
+import { COURSE_TYPES } from "@shared/schema";
 
 interface Cohort {
   id: string;
@@ -43,6 +46,10 @@ interface Cohort {
   status: string;
   description?: string;
   leadInstructor?: string;
+  courseType?: string | null;
+  oemsIdNumber?: string | null;
+  courseApprovalNumber?: string | null;
+  courseCoordinator?: string | null;
   maxStudents?: number;
 }
 
@@ -71,11 +78,86 @@ const cohortSchema = z.object({
   startDate: z.string().min(1, "Start date is required"),
   endDate: z.string().min(1, "End date is required"),
   leadInstructor: z.string().min(1, "Lead instructor is required"),
+  courseType: z.string().optional(),
+  oemsIdNumber: z.string().trim().optional(),
+  courseApprovalNumber: z.string().trim().optional(),
+  courseCoordinator: z.string().trim().optional(),
   description: z.string().optional(),
   status: z.enum(["planning", "active", "completed", "cancelled"]).optional(), // Will be set automatically
 });
 
 type CohortFormData = z.infer<typeof cohortSchema>;
+
+// Course details shared by the create and edit cohort forms
+function CourseDetailsFields({ control }: { control: Control<CohortFormData> }) {
+  return (
+    <>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <FormField
+          control={control}
+          name="courseType"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Course Type</FormLabel>
+              <Select onValueChange={field.onChange} value={field.value || ""}>
+                <FormControl>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select course type" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  {COURSE_TYPES.map((courseType) => (
+                    <SelectItem key={courseType} value={courseType}>{courseType}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={control}
+          name="oemsIdNumber"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>OEMS ID Number</FormLabel>
+              <FormControl>
+                <Input placeholder="e.g., 16" {...field} value={field.value || ""} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </div>
+      <FormField
+        control={control}
+        name="courseApprovalNumber"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Course Approval Number</FormLabel>
+            <FormControl>
+              <Input {...field} value={field.value || ""} />
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+      <FormField
+        control={control}
+        name="courseCoordinator"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Course Coordinator/Program Director (Name/License #)</FormLabel>
+            <FormControl>
+              <Input placeholder="e.g., Jane Smith / P012345" {...field} value={field.value || ""} />
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+    </>
+  );
+}
 
 // Instructor form schema - match the database schema
 const instructorSchema = z.object({
@@ -108,19 +190,20 @@ function CohortRequirementsOverride({ cohortId, cohortName, cohortLevel, editPat
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
 
-  const { data: overrides, isLoading } = useQuery<any[]>({
-    queryKey: [`/api/cohorts/${cohortId}/requirements`],
-  });
+  const { data: form, isLoading } = useStateForm({ cohortId });
+  // Older totals for items that are not on the cohort's state form have no effect, so they are left out
+  const overrides = (form?.sections ?? []).flatMap(section =>
+    section.items.filter(item => item.overrideId).map(item => ({ ...item, section: section.title })));
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiRequest('DELETE', `/api/cohorts/requirements/${id}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/cohorts/${cohortId}/requirements`] });
+      queryClient.invalidateQueries({ predicate: isStateFormQuery });
       toast({ title: "Override removed" });
     },
   });
 
-  const hasOverrides = Array.isArray(overrides) && overrides.length > 0;
+  const hasOverrides = overrides.length > 0;
 
   return (
     <div className="border rounded-lg p-5">
@@ -157,24 +240,24 @@ function CohortRequirementsOverride({ cohortId, cohortName, cohortLevel, editPat
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 sticky top-0">
                   <tr>
-                    <th className="text-left px-3 py-2 font-medium text-gray-600">Category</th>
-                    <th className="text-left px-3 py-2 font-medium text-gray-600">Subcategory</th>
+                    <th className="text-left px-3 py-2 font-medium text-gray-600">Section</th>
+                    <th className="text-left px-3 py-2 font-medium text-gray-600">Item</th>
                     <th className="text-right px-3 py-2 font-medium text-gray-600">Required</th>
                     <th className="px-3 py-2"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(overrides as any[]).map((r: any) => (
-                    <tr key={r.id} className="border-t hover:bg-gray-50">
-                      <td className="px-3 py-1.5 text-gray-700">{r.category}</td>
-                      <td className="px-3 py-1.5 text-gray-700">{r.subcategory}</td>
+                  {overrides.map(r => (
+                    <tr key={r.overrideId} className="border-t hover:bg-gray-50">
+                      <td className="px-3 py-1.5 text-gray-700">{r.section}</td>
+                      <td className="px-3 py-1.5 text-gray-700">{itemName(r)}</td>
                       <td className="px-3 py-1.5 text-right font-mono">{r.requiredTotal}</td>
                       <td className="px-3 py-1.5 text-right">
                         <Button
                           size="sm"
                           variant="ghost"
                           className="h-6 px-2 text-red-600 hover:text-red-700 hover:bg-red-50"
-                          onClick={() => deleteMutation.mutate(r.id)}
+                          onClick={() => deleteMutation.mutate(r.overrideId!)}
                         >
                           Remove
                         </Button>
@@ -377,6 +460,10 @@ export default function ManageProgram() {
       startDate: new Date().toISOString().split('T')[0], // Default to today's date
       endDate: new Date().toISOString().split('T')[0], // Default to today's date
       leadInstructor: "",
+      courseType: "",
+      oemsIdNumber: "",
+      courseApprovalNumber: "",
+      courseCoordinator: "",
       description: "",
     },
   });
@@ -685,6 +772,10 @@ export default function ManageProgram() {
       startDate: new Date().toISOString().split('T')[0],
       endDate: new Date().toISOString().split('T')[0],
       leadInstructor: "",
+      courseType: "",
+      oemsIdNumber: "",
+      courseApprovalNumber: "",
+      courseCoordinator: "",
       description: "",
       
     },
@@ -692,18 +783,20 @@ export default function ManageProgram() {
 
   // Update cohort mutation
   const updateCohortMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: CohortFormData }) => {
+    mutationFn: async ({ id, data }: { id: string; data: CohortFormData }): Promise<Cohort> => {
       const processedData = {
         ...data,
         startDate: data.startDate,
         endDate: data.endDate,
         status: determineCohortStatus(data.startDate, data.endDate),
       };
-      return apiRequest("PUT", `/api/cohorts/${id}`, processedData);
+      const response = await apiRequest("PUT", `/api/cohorts/${id}`, processedData);
+      return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (updatedCohort: Cohort) => {
       queryClient.invalidateQueries({ queryKey: ["/api/cohorts"] });
-      editCohortForm.reset();
+      // Keep showing the saved values while the dialog stays open
+      setManagingCohort((current) => (current?.id === updatedCohort.id ? updatedCohort : current));
       toast({ title: "Success", description: "Cohort updated successfully!" });
     },
     onError: (error: any) => {
@@ -727,6 +820,10 @@ export default function ManageProgram() {
         startDate: managingCohort.startDate ? new Date(managingCohort.startDate).toISOString().split('T')[0] : '',
         endDate: managingCohort.endDate ? new Date(managingCohort.endDate).toISOString().split('T')[0] : '',
         leadInstructor: managingCohort.leadInstructor || "",
+        courseType: managingCohort.courseType || "",
+        oemsIdNumber: managingCohort.oemsIdNumber || "",
+        courseApprovalNumber: managingCohort.courseApprovalNumber || "",
+        courseCoordinator: managingCohort.courseCoordinator || "",
         description: managingCohort.description || "",
       });
     }
@@ -1528,7 +1625,7 @@ export default function ManageProgram() {
                     level === 'aemt' ? '/manage-aemt-requirements' :
                     level === 'emt' ? '/manage-emt-requirements' :
                     level === 'emr' ? '/manage-emr-requirements' :
-                    level === 'aemt_paramedic' ? '/manage-aemt-requirements' :
+                    level === 'aemt_paramedic' ? '/manage-paramedic-requirements' :
                     null;
 
                   return (
@@ -1712,6 +1809,8 @@ export default function ManageProgram() {
                         </FormItem>
                       )}
                     />
+
+                    <CourseDetailsFields control={editCohortForm.control} />
 
                     <FormField
                       control={editCohortForm.control}
@@ -2567,6 +2666,8 @@ export default function ManageProgram() {
                   </FormItem>
                 )}
               />
+
+              <CourseDetailsFields control={cohortForm.control} />
 
               {/* Email Invitations Section */}
               <div className="space-y-4">

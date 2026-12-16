@@ -24,7 +24,7 @@ const adminNavigation = [
   { name: "Manage Program", href: "/manage-program", icon: Settings },
   
   // Scheduling & Sessions
-  { name: "Admin Shift Calendar", href: "/admin-shift-calendar", icon: Calendar },
+  { name: "Student Shift Calendar", href: "/admin-shift-calendar", icon: Calendar },
   { name: "Lab Session Scheduling", href: "/lab-session-scheduling", icon: Beaker },
   { name: "Shift Settings", href: "/field-clinical-shift-settings", icon: Settings },
   

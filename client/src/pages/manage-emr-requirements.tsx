@@ -49,9 +49,12 @@ export default function ManageEmrRequirements() {
   const cohortName = urlParams.get('cohortName') ?? '';
   const isOverrideMode = !!cohortId;
 
-  // Fetch requirements from the database
+  // Saved values for this cohort in custom mode, state defaults otherwise
+  const requirementsKey = isOverrideMode
+    ? [`/api/cohorts/${cohortId}/requirements-with-defaults?certificationLevel=emr`]
+    : ['/api/emr-requirements'];
   const { data: dbRequirements, isLoading } = useQuery({
-    queryKey: ['/api/emr-requirements'],
+    queryKey: requirementsKey,
   });
 
   // Field/Clinical requirements state
@@ -422,7 +425,7 @@ export default function ManageEmrRequirements() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: isOverrideMode ? [`/api/cohorts/${cohortId}/requirements`] : ['/api/emr-requirements'],
+        queryKey: requirementsKey,
       });
       toast({
         title: "Requirements Saved",

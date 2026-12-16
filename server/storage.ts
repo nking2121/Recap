@@ -1,8 +1,34 @@
-import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type InsertPreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
+import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type InsertPreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
+import { PATIENT_CARE_SHIFT_TYPES } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import { sendCohortInvitationEmail } from "./services/email";
+
+interface AssignedTimes {
+  startTime: string | null;
+  endTime: string | null;
+}
+
+export interface ShiftAssignment extends AssignedTimes {
+  scheduledShiftId: string;
+  unit: string | null;
+  preceptorName: string | null;
+  preceptorEmail: string | null;
+}
+
+export interface ShiftSignup extends ShiftAssignment {
+  shiftId: string;
+  studentId: string;
+  name: string;
+}
+
+/** One lab skill or simulation to add to a student's progress */
+export interface LabCredit {
+  studentId: string;
+  type: "skill" | "simulation";
+  progressKey: string;
+}
 
 export interface IStorage {
   // Users
@@ -64,8 +90,11 @@ export interface IStorage {
   // Lab Sessions
   getAllLabSessions(): Promise<LabSession[]>;
   getLabSession(id: string): Promise<LabSession | undefined>;
-  createLabSession(session: InsertLabSession): Promise<LabSession>;
-  updateLabSession(id: string, session: Partial<LabSession>): Promise<LabSession | undefined>;
+  createLabSessions(sessions: InsertLabSession[], instructorIds: string[]): Promise<LabSession[]>;
+  getLabSessionInstructors(): Promise<{ labSessionId: string; id: string; name: string }[]>;
+  addLabSessionInstructor(labSessionId: string, instructorId: string): Promise<void>;
+  removeLabSessionInstructor(labSessionId: string, instructorId: string): Promise<void>;
+  updateLabSession(id: string, session: Partial<LabSession>, addInstructorIds: string[], removeInstructorIds: string[]): Promise<LabSession | undefined>;
   deleteLabSession(id: string): Promise<boolean>;
   
   // Rotations
@@ -80,6 +109,9 @@ export interface IStorage {
   getScheduledShift(id: string): Promise<ScheduledShift | undefined>;
   getScheduledShiftsByStudent(studentId: string): Promise<ScheduledShift[]>;
   getScheduledShiftsByShift(shiftId: string): Promise<ScheduledShift[]>;
+  getShiftSignups(): Promise<ShiftSignup[]>;
+  signUpForShift(shiftId: string, studentId: string): Promise<ScheduledShift | "full" | "duplicate">;
+  assignShiftStudents(shiftId: string, assignments: ShiftAssignment[]): Promise<boolean>;
   createScheduledShift(scheduledShift: InsertScheduledShift): Promise<ScheduledShift>;
   updateScheduledShift(id: string, scheduledShift: Partial<ScheduledShift>): Promise<ScheduledShift | undefined>;
   reopenScheduledShiftsForShift(shiftId: string): Promise<ScheduledShift[]>;
@@ -96,6 +128,9 @@ export interface IStorage {
   createStudentLabCompletion(completion: InsertStudentLabCompletion): Promise<StudentLabCompletion>;
   updateStudentLabCompletion(id: string, completion: Partial<StudentLabCompletion>): Promise<StudentLabCompletion | undefined>;
   deleteStudentLabCompletion(id: string): Promise<boolean>;
+  getLabEvaluations(labSessionId: string): Promise<StudentLabCompletion[]>;
+  createLabEvaluation(evaluation: InsertStudentLabCompletion, credits: LabCredit[]): Promise<StudentLabCompletion>;
+  deleteLabEvaluation(evaluation: StudentLabCompletion): Promise<void>;
 
   // Student Progress Tracking
   recordStudentCompletion(completion: any): Promise<any>;
@@ -158,7 +193,7 @@ export interface IStorage {
   createPcrCompletion(completion: InsertPcrCompletion): Promise<PcrCompletion>;
   updatePcrCompletion(id: string, completion: Partial<PcrCompletion>): Promise<PcrCompletion | undefined>;
   deletePcrCompletion(id: string): Promise<boolean>;
-  calculatePcrDeadline(shiftId: string): Promise<Date>;
+  calculatePcrDeadline(shiftId: string, assigned?: AssignedTimes): Promise<Date>;
   updateShiftPcrStatus(shiftId: string, status: string): Promise<void>;
   markPcrCompleted(shiftId: string, studentId: string): Promise<void>;
 
@@ -516,8 +551,15 @@ export class DatabaseStorage implements IStorage {
     const cohortReqs = await this.getCohortRequirements(cohortId);
     const cohortMap = new Map(cohortReqs.map(r => [`${r.category}:${r.subcategory}`, r]));
 
-    if (certificationLevel === 'paramedic') {
-      const defaults = await this.getAllParamedicRequirements();
+    const loadDefaults: Record<string, () => Promise<any[]>> = {
+      paramedic: () => this.getAllParamedicRequirements(),
+      aemt: () => this.getAllAemtRequirements(),
+      emt: () => this.getAllEmtRequirements(),
+      emr: () => this.getAllEmrRequirements(),
+    };
+
+    if (loadDefaults[certificationLevel]) {
+      const defaults = await loadDefaults[certificationLevel]();
       return defaults.map(def => {
         const override = cohortMap.get(`${def.category}:${def.subcategory}`);
         return override
@@ -526,7 +568,7 @@ export class DatabaseStorage implements IStorage {
       });
     }
 
-    // For other cert levels fall back to cohort-only rows
+    // Unknown cert level: only the cohort's own rows are available
     return cohortReqs.map(req => ({ ...req, isOverride: true }));
   }
 
@@ -618,7 +660,7 @@ export class DatabaseStorage implements IStorage {
     const [shift] = await db.insert(shifts).values(insertShift).returning();
     
     // Automatically calculate PCR deadline for clinical and field shifts
-    if (shift.shiftType === "clinical" || shift.shiftType === "field") {
+    if (PATIENT_CARE_SHIFT_TYPES.includes(shift.shiftType)) {
       try {
         const pcrDeadline = await this.calculatePcrDeadline(shift.id);
         await this.updateShiftPcrStatus(shift.id, "pending");
@@ -659,19 +701,83 @@ export class DatabaseStorage implements IStorage {
     return session || undefined;
   }
 
-  async createLabSession(session: InsertLabSession): Promise<LabSession> {
-    const [newSession] = await db.insert(labSessions).values(session).returning();
-    return newSession;
+  // Saves every date together, each with the same instructors
+  async createLabSessions(sessions: InsertLabSession[], instructorIds: string[]): Promise<LabSession[]> {
+    return await db.transaction(async (tx) => {
+      const created = await tx.insert(labSessions).values(sessions).returning();
+      if (instructorIds.length > 0) {
+        await tx.insert(labSessionEnrollments).values(
+          created.flatMap(session => instructorIds.map(instructorId => ({ labSessionId: session.id, instructorId }))),
+        );
+      }
+      return created;
+    });
   }
 
-  async updateLabSession(id: string, sessionUpdate: Partial<LabSession>): Promise<LabSession | undefined> {
-    const [session] = await db.update(labSessions).set(sessionUpdate).where(eq(labSessions.id, id)).returning();
-    return session || undefined;
+  async addLabSessionInstructor(labSessionId: string, instructorId: string): Promise<void> {
+    await db.insert(labSessionEnrollments).values({ labSessionId, instructorId }).onConflictDoNothing();
+  }
+
+  async removeLabSessionInstructor(labSessionId: string, instructorId: string): Promise<void> {
+    await db.delete(labSessionEnrollments).where(and(
+      eq(labSessionEnrollments.labSessionId, labSessionId),
+      eq(labSessionEnrollments.instructorId, instructorId),
+    ));
+  }
+
+  async getLabSessionInstructors(): Promise<{ labSessionId: string; id: string; name: string }[]> {
+    const rows = await db
+      .select({
+        labSessionId: labSessionEnrollments.labSessionId,
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        username: users.username,
+      })
+      .from(labSessionEnrollments)
+      .innerJoin(users, eq(labSessionEnrollments.instructorId, users.id))
+      .where(eq(labSessionEnrollments.status, "enrolled"));
+    return rows.map(({ labSessionId, id, firstName, lastName, username }) => ({
+      labSessionId,
+      id,
+      name: [firstName, lastName].filter(Boolean).join(" ") || username,
+    }));
+  }
+
+  // Takes only the instructors that changed, so anyone who signed up in the meantime is kept
+  async updateLabSession(
+    id: string,
+    sessionUpdate: Partial<LabSession>,
+    addInstructorIds: string[],
+    removeInstructorIds: string[],
+  ): Promise<LabSession | undefined> {
+    return await db.transaction(async (tx) => {
+      const [session] = await tx.update(labSessions)
+        .set({ ...sessionUpdate, updatedAt: new Date() })
+        .where(eq(labSessions.id, id))
+        .returning();
+      if (!session) return undefined;
+      if (removeInstructorIds.length > 0) {
+        await tx.delete(labSessionEnrollments).where(and(
+          eq(labSessionEnrollments.labSessionId, id),
+          inArray(labSessionEnrollments.instructorId, removeInstructorIds),
+        ));
+      }
+      if (addInstructorIds.length > 0) {
+        await tx.insert(labSessionEnrollments)
+          .values(addInstructorIds.map(instructorId => ({ labSessionId: id, instructorId })))
+          .onConflictDoNothing();
+      }
+      return session;
+    });
   }
 
   async deleteLabSession(id: string): Promise<boolean> {
-    const result = await db.delete(labSessions).where(eq(labSessions.id, id));
-    return result.rowCount ? result.rowCount > 0 : false;
+    return await db.transaction(async (tx) => {
+      await tx.delete(labSessionEnrollments).where(eq(labSessionEnrollments.labSessionId, id));
+      const result = await tx.delete(labSessions).where(eq(labSessions.id, id));
+      return result.rowCount ? result.rowCount > 0 : false;
+    });
   }
 
   // Rotation methods
@@ -715,6 +821,81 @@ export class DatabaseStorage implements IStorage {
 
   async getScheduledShiftsByShift(shiftId: string): Promise<ScheduledShift[]> {
     return await db.select().from(scheduledShifts).where(eq(scheduledShifts.shiftId, shiftId));
+  }
+
+  // Students signed up for each shift, in the order they signed up
+  async getShiftSignups(): Promise<ShiftSignup[]> {
+    const rows = await db
+      .select({
+        scheduledShiftId: scheduledShifts.id,
+        shiftId: scheduledShifts.shiftId,
+        studentId: users.id,
+        status: scheduledShifts.status,
+        unit: scheduledShifts.assignedUnit,
+        startTime: scheduledShifts.assignedStartTime,
+        endTime: scheduledShifts.assignedEndTime,
+        preceptorName: scheduledShifts.assignedPreceptorName,
+        preceptorEmail: scheduledShifts.assignedPreceptorEmail,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        name: users.name,
+        username: users.username,
+      })
+      .from(scheduledShifts)
+      .innerJoin(users, eq(scheduledShifts.studentId, users.id))
+      .orderBy(scheduledShifts.scheduledAt);
+    return rows
+      .filter(row => row.status !== "cancelled")
+      .map(({ status, firstName, lastName, name, username, ...signup }) => ({
+        ...signup,
+        name: [firstName, lastName].filter(Boolean).join(" ") || name || username,
+      }));
+  }
+
+  // Locks the shift while checking, so two students cannot both take the last slot
+  async signUpForShift(shiftId: string, studentId: string): Promise<ScheduledShift | "full" | "duplicate"> {
+    return await db.transaction(async (tx) => {
+      const [shift] = await tx.select().from(shifts).where(eq(shifts.id, shiftId)).for("update");
+      const signups = (await tx.select().from(scheduledShifts).where(eq(scheduledShifts.shiftId, shiftId)))
+        .filter(signup => signup.status !== "cancelled");
+      if (signups.some(signup => signup.studentId === studentId)) return "duplicate";
+      const slots = (shift.shiftType === "lab" ? shift.maxStudents : shift.studentSlots) ?? 1;
+      if (signups.length >= slots) return "full";
+      const [signup] = await tx.insert(scheduledShifts).values({ shiftId, studentId, status: "scheduled" }).returning();
+      return signup;
+    });
+  }
+
+  // Saves every student's unit, times and preceptor together. Returns false if any of them is not on this shift.
+  async assignShiftStudents(shiftId: string, assignments: ShiftAssignment[]): Promise<boolean> {
+    const signups = await this.getScheduledShiftsByShift(shiftId);
+    if (assignments.some(a => !signups.some(signup => signup.id === a.scheduledShiftId))) return false;
+
+    // Each student's PCR deadline follows their own end time
+    const deadlines = await Promise.all(assignments.map(a => this.calculatePcrDeadline(shiftId, a)));
+    await db.transaction(async (tx) => {
+      for (const [i, assignment] of Array.from(assignments.entries())) {
+        const [signup] = await tx.update(scheduledShifts)
+          .set({
+            assignedUnit: assignment.unit,
+            assignedStartTime: assignment.startTime,
+            assignedEndTime: assignment.endTime,
+            assignedPreceptorName: assignment.preceptorName,
+            assignedPreceptorEmail: assignment.preceptorEmail,
+            updatedAt: new Date(),
+          })
+          .where(eq(scheduledShifts.id, assignment.scheduledShiftId))
+          .returning();
+        await tx.update(pcrCompletions)
+          .set({ deadline: deadlines[i], updatedAt: new Date() })
+          .where(and(
+            eq(pcrCompletions.shiftId, shiftId),
+            eq(pcrCompletions.studentId, signup.studentId),
+            eq(pcrCompletions.status, "pending"),
+          ));
+      }
+    });
+    return true;
   }
 
   async createScheduledShift(insertScheduledShift: InsertScheduledShift): Promise<ScheduledShift> {
@@ -761,6 +942,50 @@ export class DatabaseStorage implements IStorage {
   async updateStudentLabCompletion(id: string, updateCompletion: Partial<StudentLabCompletion>): Promise<StudentLabCompletion | undefined> {
     const [completion] = await db.update(studentLabCompletions).set(updateCompletion).where(eq(studentLabCompletions.id, id)).returning();
     return completion || undefined;
+  }
+
+  async getLabEvaluations(labSessionId: string): Promise<StudentLabCompletion[]> {
+    return await db.select().from(studentLabCompletions)
+      .where(eq(studentLabCompletions.labSessionId, labSessionId))
+      .orderBy(desc(studentLabCompletions.completedAt));
+  }
+
+  // Credits are the progress this evaluation earns, for the student and for group members in a simulation
+  async createLabEvaluation(evaluation: InsertStudentLabCompletion, credits: LabCredit[]): Promise<StudentLabCompletion> {
+    const created = await db.transaction(async (tx) => {
+      const [row] = await tx.insert(studentLabCompletions).values(evaluation).returning();
+      if (credits.length > 0) {
+        await tx.insert(studentCompletions).values(credits.map(credit => ({
+          studentId: credit.studentId,
+          cohortId: row.cohortId,
+          requirementType: credit.type === "simulation" ? "simulation" : "lab",
+          category: credit.type === "simulation" ? "labSimulations" : "labIsolatedSkills",
+          subcategory: credit.progressKey,
+          quantity: 1,
+          labSessionId: row.labSessionId,
+          labEvaluationId: row.id,
+          instructorId: row.instructorId,
+        })));
+      }
+      return row;
+    });
+    for (const studentId of Array.from(new Set(credits.map(credit => credit.studentId)))) {
+      await this.updateStudentProgressSummary(studentId, created.cohortId);
+    }
+    return created;
+  }
+
+  async deleteLabEvaluation(evaluation: StudentLabCompletion): Promise<void> {
+    const credits = await db.transaction(async (tx) => {
+      const removed = await tx.delete(studentCompletions)
+        .where(eq(studentCompletions.labEvaluationId, evaluation.id))
+        .returning({ studentId: studentCompletions.studentId });
+      await tx.delete(studentLabCompletions).where(eq(studentLabCompletions.id, evaluation.id));
+      return removed;
+    });
+    for (const studentId of Array.from(new Set(credits.map(credit => credit.studentId)))) {
+      await this.updateStudentProgressSummary(studentId, evaluation.cohortId);
+    }
   }
 
   async deleteStudentLabCompletion(id: string): Promise<boolean> {
@@ -1004,7 +1229,7 @@ export class DatabaseStorage implements IStorage {
     return updatedCompletion || undefined;
   }
 
-  async calculatePcrDeadline(shiftId: string): Promise<Date> {
+  async calculatePcrDeadline(shiftId: string, assigned?: AssignedTimes): Promise<Date> {
     // Get the shift and global policy
     const [shift] = await db.select().from(shifts).where(eq(shifts.id, shiftId));
     const [policy] = await db.select().from(pcrSettings).limit(1);
@@ -1014,10 +1239,12 @@ export class DatabaseStorage implements IStorage {
     }
 
     // Parse shift end time and add global time limit
-    const shiftDate = new Date(shift.date);
-    const [hours, minutes] = shift.endTime.split(':').map(Number);
-    const shiftEndTime = new Date(shiftDate);
-    shiftEndTime.setHours(hours, minutes, 0, 0);
+    const startTime = assigned?.startTime ?? shift.startTime;
+    const endTime = assigned?.endTime ?? shift.endTime;
+    const [year, month, day] = String(shift.date).slice(0, 10).split('-').map(Number);
+    const [hours, minutes] = endTime.split(':').map(Number);
+    // Overnight shifts end the next day
+    const shiftEndTime = new Date(year, month - 1, endTime <= startTime ? day + 1 : day, hours, minutes);
 
     // Add time limit based on global policy
     const timeLimit = policy?.timeLimit || '48';
@@ -1511,7 +1738,8 @@ export class DatabaseStorage implements IStorage {
       // Calculate derived totals
       summary.totalHours = summary.emergencyDepartmentHours + summary.icuHours + summary.laborAndDeliveryHours +
                            summary.orHours + summary.cathLabHours + summary.psychHours + summary.otherClinicalHours +
-                           summary.medicalDirectorHours + summary.fieldEMSHours + summary.leadershipHours + summary.otherHours;
+                           summary.medicalDirectorHours + summary.fieldEMSHours + summary.leadershipHours + summary.otherHours +
+                           summary.fieldInternshipHours;
       
       summary.totalPediatricContacts = summary.neonateContacts + summary.infantContacts + summary.toddlerContacts + 
                                       summary.schoolAgedContacts + summary.adolescentContacts;
