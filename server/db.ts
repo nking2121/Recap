@@ -32,5 +32,12 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: true as any });
+const isLocalDb = /^(localhost|127\.0\.0\.1)/.test(
+  process.env.DATABASE_URL!.replace(/^[a-z]+:\/\/[^@]*@/, "")
+);
+
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: isLocalDb ? false : (true as any),
+});
 export const db = drizzle(pool, { schema });

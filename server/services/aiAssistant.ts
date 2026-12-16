@@ -1,9 +1,13 @@
 import OpenAI from "openai";
 
-const openai = new OpenAI({
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-});
+const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY || process.env.OPENAI_API_KEY;
+
+const openai = apiKey
+  ? new OpenAI({
+      baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      apiKey,
+    })
+  : null;
 
 const systemPrompt = `You are RECAP AI, a helpful assistant for the RECAP EMS Clinical Lab Tracking System. You help students, instructors, and administrators with questions about:
 
@@ -36,6 +40,10 @@ export async function getChatCompletion(
     cohortName?: string;
   }
 ): Promise<string> {
+  if (!openai) {
+    throw new Error("AI Assistant is not configured. Set OPENAI_API_KEY to enable it.");
+  }
+
   try {
     let contextualSystemPrompt = systemPrompt;
     
