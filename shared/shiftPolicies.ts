@@ -37,6 +37,21 @@ export function documentationStatus(policy: PcrPolicy, shift: ShiftTimes, signup
   return { state, deadline };
 }
 
+/** A finished shift whose documentation no admin has audited yet */
+export interface ShiftToAudit {
+  scheduledShiftId: string;
+  studentId: string;
+  studentName: string;
+  shiftTitle: string;
+  site: string;
+  shiftDate: string;
+  pcrCount: number;
+  isolatedSkillCount: number;
+  /** Whether the student can still add to it, and until when if there is a time limit */
+  documentationOpen: boolean;
+  deadline: Date | string | null;
+}
+
 export const LAB_INPUT_METHODS = ["instructor", "student", "both"] as const;
 export interface LabPolicy { enabled: boolean; inputMethod: string }
 export const DEFAULT_LAB_POLICY: LabPolicy = { enabled: true, inputMethod: "instructor" };
@@ -44,6 +59,37 @@ export const DEFAULT_LAB_POLICY: LabPolicy = { enabled: true, inputMethod: "inst
 /** Whether instructors or students may enter lab assessments */
 export function canEnterLabAssessments(policy: LabPolicy, role: "instructor" | "student"): boolean {
   return policy.enabled && (policy.inputMethod === role || policy.inputMethod === "both");
+}
+
+/** On an ambulance each student gets their own unit and start time. Hospital shifts have set times and no unit. */
+export const siteAssignsUnits = (shiftType: string) => shiftType === "field" || shiftType === "capstone";
+
+/** What the time at the top of a PCR is called. There is no 911 call on a hospital shift. */
+export const callTimeLabel = (shiftType?: string) =>
+  !shiftType || siteAssignsUnits(shiftType) ? "Time of Call" : "Time of Patient Contact";
+
+/**
+ * PCRs in the order the calls came in. Counting starts two hours before the shift does, so on a night shift
+ * 02:00 comes after 23:00, and a student who started early is still in order. PCRs with no time go last.
+ */
+export function sortByCallTime<T extends { callTime: string | null }>(reports: T[], shiftStart = "00:00"): T[] {
+  const minutes = (time: string) => {
+    const [hour, minute] = time.split(":").map(Number);
+    return hour * 60 + minute || 0;
+  };
+  const start = minutes(shiftStart) - 120;
+  const order = ({ callTime }: T) => callTime ? (minutes(callTime) - start + 1440) % 1440 : Infinity;
+  return [...reports].sort((a, b) => order(a) === order(b) ? 0 : order(a) - order(b));
+}
+
+/** Whether a shift was set up for a cohort: for it by name, or for its level. Most shifts are open to everyone. */
+export function isShiftOpenTo(
+  shift: { cohortId?: string | null; certificationLevels?: string[] | null },
+  cohort: { id?: string; level?: string | null },
+): boolean {
+  if (shift.cohortId && shift.cohortId !== cohort.id) return false;
+  const levels = shift.certificationLevels ?? [];
+  return levels.length === 0 || levels.includes("all") || (!!cohort.level && levels.includes(cohort.level));
 }
 
 type WindowRules = Omit<SignupWindow, "windowStart" | "windowEnd"> & { windowStart: Date | string; windowEnd: Date | string };

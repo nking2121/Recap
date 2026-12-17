@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { ClipboardCheck, X } from "lucide-react";
+import { CheckCircle, ClipboardCheck, ListChecks, User, Users, X } from "lucide-react";
 import { getLabRequirements, getStateForm, type LabEvaluationType, type LabRequirement } from "@shared/stateForms";
 import { canEnterLabAssessments } from "@shared/shiftPolicies";
 import { useLabPolicy } from "@/hooks/use-lab-policy";
@@ -13,7 +13,7 @@ import { DEBRIEFING_QUESTIONS, SIMULATION_CRITERIA, SKILL_STEPS } from "@/lib/la
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormPage, FormSection } from "@/components/forms/form-section";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -241,17 +241,16 @@ export default function LabEvaluationForm() {
 
   if (!data || !policy) {
     return (
-      <div className="p-6 max-w-4xl mx-auto space-y-2">
-        <h1 className="text-2xl font-bold">Lab Evaluations</h1>
-        {isLoading ? <p className="text-muted-foreground">Loading...</p> : (
-          <p className="text-muted-foreground">
+      <FormPage title="Lab Evaluations">
+        {isLoading ? <p className="text-slate-300">Loading...</p> : (
+          <p className="text-slate-300">
             Choose a lab from{" "}
             {isStudent
-              ? <Link href="/lab-assessments" className="text-blue-600 hover:underline">Lab Assessments</Link>
-              : <><Link href="/instructor-my-lab-shifts" className="text-blue-600 hover:underline">My Lab Shifts</Link> to evaluate its students</>}.
+              ? <Link href="/lab-assessments" className="text-blue-300 hover:underline">Lab Assessments</Link>
+              : <><Link href="/instructor-my-lab-shifts" className="text-blue-300 hover:underline">My Lab Shifts</Link> to evaluate its students</>}.
           </p>
         )}
-      </div>
+      </FormPage>
     );
   }
 
@@ -263,33 +262,26 @@ export default function LabEvaluationForm() {
   const canEnter = inputAllowed && (isStudent ? students.some(student => student.id === user.id) : isTeaching);
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          <ClipboardCheck className="h-6 w-6 text-blue-600" />
-          {session.title} Evaluations
-        </h1>
-        <p className="text-muted-foreground">
-          {format(parseISO(session.date), "EEEE, MMMM d, yyyy")} • {session.startTime} - {session.endTime}
-        </p>
-      </div>
+    <FormPage
+      title={`${session.title} Evaluations`}
+      description={`${format(parseISO(session.date), "EEEE, MMMM d, yyyy")} • ${session.startTime} - ${session.endTime}`}
+    >
 
       {!inputAllowed && (
-        <p className="text-muted-foreground">
+        <p className="text-slate-300">
           {!policy.enabled ? "Your program isn't using lab assessments."
             : isStudent ? "Your program has instructors enter lab assessments."
             : "Your program has students enter their own lab assessments. Approve or decline them below."}
         </p>
       )}
       {!isStudent && !isTeaching && (
-        <p className="text-muted-foreground">Only instructors signed up for this lab can evaluate students in it.</p>
+        <p className="text-slate-300">Only instructors signed up for this lab can evaluate students in it.</p>
       )}
-      {students.length === 0 && <p className="text-muted-foreground">This cohort has no students yet.</p>}
+      {students.length === 0 && <p className="text-slate-300">This cohort has no students yet.</p>}
 
       {canEnter && students.length > 0 && (
-        <Card>
-          <CardHeader><CardTitle>{isStudent ? "Enter an Assessment" : "Evaluate a Student"}</CardTitle></CardHeader>
-          <CardContent className="space-y-6">
+        <>
+          <FormSection icon={User} color="blue" title={isStudent ? "Enter an Assessment" : "Evaluate a Student"} className="space-y-6">
             <div className="grid gap-4 md:grid-cols-3">
               <Picker
                 label="Evaluation Type"
@@ -322,9 +314,10 @@ export default function LabEvaluationForm() {
                 placeholder="Choose the type of medication given"
               />
             )}
+          </FormSection>
 
             {checklist.length > 0 && (
-              <div className="rounded-md border p-4 space-y-4">
+              <FormSection icon={ListChecks} color="purple" title="Checklist" className="space-y-4">
                 <div className="flex items-center gap-3 rounded-md bg-blue-50 p-3 dark:bg-blue-950">
                   <Checkbox
                     id="check-all"
@@ -388,12 +381,11 @@ export default function LabEvaluationForm() {
                     ))}
                   </div>
                 ))}
-              </div>
+              </FormSection>
             )}
 
             {type === "simulation" && requirement && (
-              <div className="rounded-md border p-4 space-y-3">
-                <h3 className="font-semibold">Skills Performed by Group Members (optional)</h3>
+              <FormSection icon={Users} color="orange" title="Skills Performed by Group Members" hint="Optional" className="space-y-3">
                 <div className="grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
                   <Picker
                     label="Skill Performed"
@@ -429,9 +421,10 @@ export default function LabEvaluationForm() {
                     </Button>
                   </div>
                 ))}
-              </div>
+              </FormSection>
             )}
 
+          <FormSection icon={ClipboardCheck} color="blue" title="Result" className="space-y-6">
             <div className="grid gap-4 md:grid-cols-3">
               <Picker
                 label="Result"
@@ -458,13 +451,14 @@ export default function LabEvaluationForm() {
                 {saveMutation.isPending ? "Saving..." : isStudent ? "Send for Review" : "Save Evaluation"}
               </Button>
             </div>
-          </CardContent>
-        </Card>
+          </FormSection>
+        </>
       )}
 
-      <Card>
-        <CardHeader><CardTitle>{isStudent ? "My Assessments in This Lab" : "Done in This Lab"} ({evaluations.length})</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
+      <FormSection
+        icon={CheckCircle} color="green" className="space-y-2"
+        title={`${isStudent ? "My Assessments in This Lab" : "Done in This Lab"} (${evaluations.length})`}
+      >
           {evaluations.length === 0 && <p className="text-muted-foreground">No evaluations yet.</p>}
           {evaluations.map(evaluation => {
             const steps = evaluation.stepCompletions ?? [];
@@ -518,8 +512,7 @@ export default function LabEvaluationForm() {
             </div>
             );
           })}
-        </CardContent>
-      </Card>
-    </div>
+      </FormSection>
+    </FormPage>
   );
 }

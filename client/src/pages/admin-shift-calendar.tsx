@@ -13,13 +13,16 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link } from "wouter";
-import { Calendar, CalendarClock, Plus, Clock, MapPin, Users, User, Filter, X, GraduationCap, UserCheck, Beaker, FlaskConical, Stethoscope, Building2, Settings, BarChart3, Eye } from "lucide-react";
+import { Calendar, CalendarClock, Plus, Clock, MapPin, Users, User, X, GraduationCap, UserCheck, Beaker, FlaskConical, Stethoscope, Building2, Settings, BarChart3, Eye } from "lucide-react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMonths, subMonths, isToday, isSameMonth } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShiftAssignments, type ShiftSignup } from "@/components/shifts/shift-assignments";
+import { CalendarFilterBar, shiftFilters, useCalendarFilters } from "@/components/calendar-filters";
 import { GoogleMapsLink } from "@/components/shifts/google-maps-link";
+import { useOpenFromLink } from "@/hooks/use-open-from-link";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { isShiftOpenTo, siteAssignsUnits } from "@shared/shiftPolicies";
 
 // Admin shift schema for comprehensive shift management
 const adminShiftSchema = z.object({
@@ -53,7 +56,6 @@ const adminShiftSchema = z.object({
   certificationLevels: z.array(z.enum(["all", "emr", "emt", "aemt", "paramedic"])).min(1, "At least one certification level is required").default(["all"]),
   // Preceptor Information
   preceptorName: z.string().optional(),
-  preceptorEmail: z.string().email("Valid email format required").optional().or(z.literal("")),
 }).superRefine((data, ctx) => {
   if (data.shiftType !== "lab") {
     if (!data.rotationId || data.rotationId.length === 0) {
@@ -124,7 +126,6 @@ const blankShift = (): AdminShiftFormData => ({
   sessionDescription: "",
   // Preceptor Information
   preceptorName: "",
-  preceptorEmail: "",
 });
 
 const blankRotation: RotationFormData = {
@@ -182,13 +183,6 @@ export default function AdminShiftCalendar() {
   const [editingShift, setEditingShift] = useState<any>(null);
 
   
-  // Filter states
-  const [locationFilter, setLocationFilter] = useState<string>("all");
-  const [shiftTypeFilter, setShiftTypeFilter] = useState<string>("all");
-  const [certLevelFilter, setCertLevelFilter] = useState<string>("all");
-  const [rotationFilter, setRotationFilter] = useState<string>("all");
-  const [showFilters, setShowFilters] = useState(false);
-  
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -211,9 +205,6 @@ export default function AdminShiftCalendar() {
     refetchInterval: 30_000,
   });
   
-  // Get unique locations from shifts for dynamic filter options
-  const uniqueLocations = Array.from(new Set((adminShifts as any[]).map((shift: any) => shift.location))).sort();
-
   // Fetch rotations for management
   const { data: rotations = [] } = useQuery({
     queryKey: ["/api/rotations"],
@@ -357,7 +348,6 @@ export default function AdminShiftCalendar() {
       sessionDescription: data.sessionDescription === "" ? undefined : data.sessionDescription,
       // Clean preceptor fields
       preceptorName: data.preceptorName === "" ? undefined : data.preceptorName,
-      preceptorEmail: data.preceptorEmail === "" ? undefined : data.preceptorEmail,
     };
     
     // Debug: Log the date value being sent
@@ -460,10 +450,15 @@ export default function AdminShiftCalendar() {
       sessionDescription: shift.sessionDescription || "",
       // Preceptor Information
       preceptorName: shift.preceptorName || "",
-      preceptorEmail: shift.preceptorEmail || "",
     });
     setIsEditShiftDialogOpen(true);
   };
+
+  // The dashboard links straight to one of today's shifts
+  useOpenFromLink("shift", isLoading ? undefined : adminShifts as any[], shift => {
+    setCurrentDate(new Date(`${shift.date.slice(0, 10)}T00:00`));
+    handleEditShift(shift);
+  });
 
   // Handle update shift
   const onUpdateShiftSubmit = (data: AdminShiftFormData) => {
@@ -482,11 +477,31 @@ export default function AdminShiftCalendar() {
         sessionDescription: data.sessionDescription === "" ? undefined : data.sessionDescription,
         // Clean preceptor fields
         preceptorName: data.preceptorName === "" ? undefined : data.preceptorName,
-        preceptorEmail: data.preceptorEmail === "" ? undefined : data.preceptorEmail,
       };
       updateShiftMutation.mutate({ id: editingShift.id, data: cleanedData });
     }
   };
+
+  const { matches, bar } = useCalendarFilters([
+    ...shiftFilters(adminShifts as any[]),
+    {
+      label: "Open to Cohort", all: "All Cohorts",
+      options: (cohorts as any[]).map(cohort => ({ value: cohort.id, label: cohort.name })),
+      matches: (shift: any, cohortId) =>
+        isShiftOpenTo(shift, { id: cohortId, level: (cohorts as any[]).find(cohort => cohort.id === cohortId)?.type }),
+    },
+    {
+      label: "Certification Level", all: "All Levels",
+      options: [
+        { value: "emr", label: "EMR" },
+        { value: "emt", label: "EMT" },
+        { value: "aemt", label: "AEMT" },
+        { value: "paramedic", label: "Paramedic" },
+      ],
+      matches: (shift: any, level) => isShiftOpenTo({ certificationLevels: shift.certificationLevels }, { level }),
+    },
+  ]);
+  const thisMonth = (adminShifts as any[]).filter(shift => shift.date?.startsWith(format(currentDate, "yyyy-MM")));
 
   // Generate calendar days for the current month
   const calendarDays = eachDayOfInterval({
@@ -517,12 +532,7 @@ export default function AdminShiftCalendar() {
         }
       }
       
-      const matchesLocation = locationFilter === "all" || shift.location === locationFilter;
-      const matchesShiftType = shiftTypeFilter === "all" || shift.shiftType === shiftTypeFilter;
-      const matchesCertLevel = certLevelFilter === "all" || shift.certificationLevel === certLevelFilter;
-      const matchesRotation = rotationFilter === "all" || shift.rotationId === rotationFilter;
-      
-      return sameDay && matchesLocation && matchesShiftType && matchesCertLevel && matchesRotation;
+      return sameDay && matches(shift);
     });
   };
 
@@ -641,108 +651,9 @@ export default function AdminShiftCalendar() {
                </Button>
             </div>
 
-            {/* Filters */}
-            <div className="flex items-center space-x-2">
-              <Button
-                variant="outline"
-                onClick={() => setShowFilters(!showFilters)}
-                className="flex items-center space-x-2"
-              >
-                <Filter className="w-4 h-4" />
-                Filters
-              </Button>
-            </div>
           </div>
 
-          {/* Filter Panel */}
-          {showFilters && (
-            <Card>
-              <CardContent className="p-4">
-                                 <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                  <div>
-                    <Label htmlFor="location-filter">Location</Label>
-                    <Select value={locationFilter} onValueChange={setLocationFilter}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="All Locations" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Locations</SelectItem>
-                        {uniqueLocations.map((location) => (
-                          <SelectItem key={location} value={location}>
-                            {location}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  
-                  <div>
-                    <Label htmlFor="shift-type-filter">Shift Type</Label>
-                    <Select value={shiftTypeFilter} onValueChange={setShiftTypeFilter}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="All Types" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Types</SelectItem>
-                        <SelectItem value="clinical">Clinical</SelectItem>
-                        <SelectItem value="field">Field</SelectItem>
-                        <SelectItem value="capstone">Capstone</SelectItem>
-                        <SelectItem value="lab">Lab</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  
-                  <div>
-                    <Label htmlFor="cert-level-filter">Certification Level</Label>
-                    <Select value={certLevelFilter} onValueChange={setCertLevelFilter}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="All Levels" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Levels</SelectItem>
-                        <SelectItem value="emr">EMR</SelectItem>
-                        <SelectItem value="emt">EMT</SelectItem>
-                        <SelectItem value="aemt">AEMT</SelectItem>
-                        <SelectItem value="paramedic">Paramedic</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  
-                                     <div>
-                     <Label htmlFor="rotation-filter">Rotation</Label>
-                     <Select value={rotationFilter} onValueChange={setRotationFilter}>
-                       <SelectTrigger>
-                         <SelectValue placeholder="All Rotations" />
-                       </SelectTrigger>
-                       <SelectContent>
-                         <SelectItem value="all">All Rotations</SelectItem>
-                         {rotations.map((rotation: any) => (
-                           <SelectItem key={rotation.id} value={rotation.id}>
-                             {rotation.rotationType} - {rotation.location}
-                           </SelectItem>
-                         ))}
-                       </SelectContent>
-                     </Select>
-                   </div>
-                   
-                   <div className="flex items-end">
-                     <Button
-                       variant="outline"
-                       onClick={() => {
-                         setLocationFilter("all");
-                         setShiftTypeFilter("all");
-                         setCertLevelFilter("all");
-                         setRotationFilter("all");
-                       }}
-                       className="w-full"
-                     >
-                       Clear Filters
-                     </Button>
-                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          <CalendarFilterBar bar={bar} shown={thisMonth.filter(matches).length} total={thisMonth.length} noun="shifts" month={format(currentDate, "MMMM")} />
 
                      {/* Calendar Grid */}
            <Card>
@@ -793,7 +704,7 @@ export default function AdminShiftCalendar() {
                           const isAssigned = (signup: ShiftSignup) => signup.unit && signup.startTime;
                           const names = signups.map(signup => signup.name);
                           const needApproval = signups.filter(signup => signup.needsApproval).length;
-                          const waiting = shift.shiftType === "lab" ? 0 : signups.filter(signup => !signup.needsApproval && !isAssigned(signup)).length;
+                          const waiting = siteAssignsUnits(shift.shiftType) ? signups.filter(signup => !signup.needsApproval && !isAssigned(signup)).length : 0;
                           return (
                             <div
                               key={shiftIndex}
@@ -1247,22 +1158,6 @@ export default function AdminShiftCalendar() {
                         </FormControl>
                         <p className="text-sm text-muted-foreground">
                           Name of the preceptor supervising this shift
-                        </p>
-                      </FormItem>
-                    )}
-                  />
-                  
-                  <FormField
-                    control={form.control}
-                    name="preceptorEmail"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Preceptor Email</FormLabel>
-                        <FormControl>
-                          <Input type="email" {...field} placeholder="preceptor@email.com" />
-                        </FormControl>
-                        <p className="text-sm text-muted-foreground">
-                          Email for preceptor communications
                         </p>
                       </FormItem>
                     )}
@@ -2154,22 +2049,6 @@ export default function AdminShiftCalendar() {
                         </FormControl>
                         <p className="text-sm text-muted-foreground">
                           Name of the preceptor supervising this shift
-                        </p>
-                      </FormItem>
-                    )}
-                  />
-                  
-                  <FormField
-                    control={form.control}
-                    name="preceptorEmail"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Preceptor Email</FormLabel>
-                        <FormControl>
-                          <Input type="email" {...field} placeholder="preceptor@email.com" />
-                        </FormControl>
-                        <p className="text-sm text-muted-foreground">
-                          Email for preceptor communications
                         </p>
                       </FormItem>
                     )}

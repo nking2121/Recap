@@ -12,7 +12,7 @@ import {
   Beaker
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import recapLogoPath from "@assets/image_1754934777619.png";
+import { RecapLogo } from "@/components/recap-logo";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { useLabPolicy } from "@/hooks/use-lab-policy";
@@ -58,7 +58,6 @@ export default function Sidebar({ portalType, isCollapsed = false, onToggleSideb
     { name: "Dashboard", href: "/instructor", icon: BookOpen },
     { name: "My Lab Shifts", href: "/instructor-my-lab-shifts", icon: Calendar },
     { name: "Lab Schedule", href: "/instructor-shift-signup", icon: Gauge },
-    { name: "Lab Session Scheduling", href: "/lab-session-scheduling", icon: Beaker },
   ];
 
   let navigation: typeof baseStudentNav = baseStudentNav;
@@ -88,7 +87,7 @@ export default function Sidebar({ portalType, isCollapsed = false, onToggleSideb
 
   return (
     <aside className={cn(
-      "bg-slate-800 text-white flex-shrink-0 transition-all duration-300 ease-in-out",
+      "border-r border-slate-600 bg-slate-800 text-white flex-shrink-0 transition-all duration-300 ease-in-out",
       isCollapsed ? "w-16" : "w-64"
     )}>
       <div className={cn(
@@ -117,12 +116,11 @@ export default function Sidebar({ portalType, isCollapsed = false, onToggleSideb
           )}
           
           <Link href="/">
-            <img 
-              src={recapLogoPath} 
-              alt="Recap Logo" 
+            <RecapLogo
+              markOnly={isCollapsed}
               className={cn(
-                "object-contain mx-auto mb-2 cursor-pointer hover:opacity-80 transition-all duration-300",
-                isCollapsed ? "w-8 h-8" : "w-40 h-20"
+                "mx-auto cursor-pointer hover:opacity-80 transition-all duration-300",
+                isCollapsed ? "w-8 h-8" : "w-36 mb-3"
               )}
             />
           </Link>

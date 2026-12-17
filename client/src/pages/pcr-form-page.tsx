@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { FormPage } from "@/components/forms/form-section";
 import PCRForm from "@/components/forms/pcr-form";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
@@ -20,7 +21,7 @@ export default function PCRFormPage() {
   const studentId = user?.id;
 
   // Fetch shift details
-  const { data: shift } = useQuery<{ id: string; title: string; location: string; cohortId?: string }>({
+  const { data: shift } = useQuery<{ id: string; title: string; location: string; shiftType: string }>({
     queryKey: ["/api/shifts", shiftId],
     enabled: !!shiftId
   });
@@ -125,23 +126,17 @@ export default function PCRFormPage() {
   }
 
   return (
-    <div className="container mx-auto py-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold">
-          {pcrId ? "Edit" : "New"} Patient Care Report
-        </h1>
-        {shift && (
-          <p className="text-muted-foreground">
-            {shift.title} • {shift.location}
-          </p>
-        )}
-      </div>
+    <FormPage
+      title={`${pcrId ? "Edit" : "New"} Patient Care Report`}
+      description={shift && `${shift.title} • ${shift.location}`}
+    >
       <PCRForm 
         onSubmit={handleSubmit}
         onCancel={handleCancel}
         initialData={existingPCR}
         isSubmitting={submitMutation.isPending}
+        shiftType={shift?.shiftType}
       />
-    </div>
+    </FormPage>
   );
 }

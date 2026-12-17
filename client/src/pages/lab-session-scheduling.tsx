@@ -11,7 +11,9 @@ import { z } from "zod";
 import { Calendar, Plus, Clock, X, Repeat, ChevronLeft, ChevronRight, Beaker, FlaskConical, UserPlus } from "lucide-react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, addMonths, subMonths, isToday, isSameMonth, getDay, parseISO } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useOpenFromLink } from "@/hooks/use-open-from-link";
 import { useToast } from "@/hooks/use-toast";
+import { CalendarFilterBar, labFilters, useCalendarFilters } from "@/components/calendar-filters";
 import { useLabSessions, type LabSession } from "@/hooks/use-lab-sessions";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 
@@ -56,7 +58,13 @@ export default function LabSessionScheduling() {
     },
   });
 
-  const { data: labSessions = [] } = useLabSessions();
+  const { data: labSessions = [], isLoading: labsLoading } = useLabSessions();
+  // The dashboard links straight to one of today's labs
+  useOpenFromLink("session", labsLoading ? undefined : labSessions, session => {
+    setCurrentDate(parseISO(session.date));
+    setSelectedSession(session);
+  });
+  const { matches, bar } = useCalendarFilters(labFilters(labSessions));
 
   const { data: cohorts = [] } = useQuery<any[]>({ queryKey: ["/api/cohorts"] });
   const currentCohorts = cohorts.filter(cohort =>
@@ -170,8 +178,10 @@ export default function LabSessionScheduling() {
   const monthEnd = endOfMonth(currentDate);
   const monthDays = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
+  const thisMonth = labSessions.filter(session => session.date.startsWith(format(currentDate, "yyyy-MM")));
+
   // Group sessions by date
-  const sessionsByDate = labSessions.reduce((acc: any, session: any) => {
+  const sessionsByDate = labSessions.filter(matches).reduce((acc: any, session: any) => {
     if (!acc[session.date]) acc[session.date] = [];
     acc[session.date].push(session);
     return acc;
@@ -210,6 +220,8 @@ export default function LabSessionScheduling() {
           </Button>
         </div>
       </div>
+
+      <CalendarFilterBar bar={bar} shown={thisMonth.filter(matches).length} total={thisMonth.length} noun="labs" month={format(currentDate, "MMMM")} />
 
       {/* Calendar Navigation */}
       <Card>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRoute, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +15,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { ResetPasswordButton } from "@/components/reset-password-button";
 import { useStateForm } from "@/hooks/use-state-form";
 import { FormSectionCard } from "@/components/progress/form-section";
-import { DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
+import { callTimeLabel, DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
 import { findShiftSkill } from "@shared/shiftSkills";
 import { readVitals } from "@shared/vitalSigns";
 import {
@@ -46,7 +46,7 @@ const fmtDate = (dateStr: string | null | undefined) => {
 
 // ── Full PCR Dialog ───────────────────────────────────────────────────────────
 
-function PCRDialog({ pcr, onClose }: { pcr: any; onClose: () => void }) {
+function PCRDialog({ pcr, shiftType, onClose }: { pcr: any; shiftType?: string; onClose: () => void }) {
   const vitalSets = readVitals(pcr.vitalSigns ?? pcr.vital_signs);
 
   // interventions is keyed by id: { "id": { category, type, details: {} } }
@@ -78,6 +78,9 @@ function PCRDialog({ pcr, onClose }: { pcr: any; onClose: () => void }) {
           <div>
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Patient</h4>
             <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              {pcr.callTime && (
+                <div className="col-span-2"><span className="text-muted-foreground">{callTimeLabel(shiftType)}:</span> {pcr.callTime}</div>
+              )}
               <div><span className="text-muted-foreground">Age:</span> {pcr.patientAge ?? pcr.patient_age ?? "—"}</div>
               <div><span className="text-muted-foreground">Gender:</span> {pcr.patientGender ?? pcr.patient_gender ?? "—"}</div>
               <div className="col-span-2"><span className="text-muted-foreground">Chief Complaint:</span> {pcr.chiefComplaint ?? pcr.chief_complaint ?? "—"}</div>
@@ -317,7 +320,9 @@ export default function AdminStudentView() {
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState("shifts");
-  const [expandedShiftId, setExpandedShiftId] = useState<string | null>(null);
+  // The dashboard's audit list links straight to one shift
+  const [shiftToAudit] = useState(() => new URLSearchParams(window.location.search).get("shift"));
+  const [expandedShiftId, setExpandedShiftId] = useState(shiftToAudit);
   const [editingShift, setEditingShift] = useState<any>(null);
   const [editHours, setEditHours] = useState("");
   const [viewingPCR, setViewingPCR] = useState<any>(null);
@@ -351,6 +356,9 @@ export default function AdminStudentView() {
     enabled: !!studentId,
     refetchOnMount: "always",
   });
+  useEffect(() => {
+    if (!shiftsLoading && shiftToAudit) document.getElementById(`shift-${shiftToAudit}`)?.scrollIntoView({ block: "center" });
+  }, [shiftsLoading, shiftToAudit]);
   const { data: pcrSettings } = useQuery<PcrPolicy>({ queryKey: ["/api/pcr-settings"], refetchOnMount: "always" });
 
   // Documentation for expanded shift
@@ -410,10 +418,7 @@ export default function AdminStudentView() {
 
   const auditMutation = useMutation({
     mutationFn: ({ scheduledShiftId, audited }: { scheduledShiftId: string; audited: boolean }) =>
-      apiRequest("PATCH", `/api/scheduled-shifts/${scheduledShiftId}`, {
-        documentationAudited: audited,
-        documentationAuditedAt: audited ? new Date().toISOString() : null,
-      }),
+      apiRequest("PATCH", `/api/scheduled-shifts/${scheduledShiftId}/audit`, { audited }),
     onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: ["/api/shifts/student", studentId] });
       toast({ title: vars.audited ? "Shift marked as audited" : "Audit mark removed" });
@@ -440,7 +445,7 @@ export default function AdminStudentView() {
     <div className="p-6 space-y-6">
       {/* Header */}
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="sm" onClick={() => setLocation("/manage-program?tab=cohorts")}>
+        <Button variant="ghost" size="sm" onClick={() => setLocation(shiftToAudit ? "/admin" : "/manage-program?tab=cohorts")}>
           <ArrowLeft className="h-4 w-4 mr-2" /> Back
         </Button>
         <div className="flex-1">
@@ -488,7 +493,7 @@ export default function AdminStudentView() {
             const docsLoading = pcrsLoading || skillsLoading;
 
             return (
-              <Card key={scheduledShiftId} className={`border-l-4 ${
+              <Card key={scheduledShiftId} id={`shift-${scheduledShiftId}`} className={`border-l-4 ${
                 docStatus.color === "purple" ? "border-l-purple-500" :
                 docStatus.color === "green" ? "border-l-green-500" :
                 docStatus.color === "blue" ? "border-l-blue-400" : "border-l-gray-300"
@@ -591,7 +596,7 @@ export default function AdminStudentView() {
                               <button key={i} onClick={() => setViewingPCR(pcr)}
                                 className="w-full text-left p-2 bg-gray-50 hover:bg-blue-50 rounded border hover:border-blue-300 transition-colors">
                                 <div className="text-xs font-medium">
-                                  {pcr.patientAge ?? pcr.patient_age ?? "?"} y/o {pcr.patientGender ?? pcr.patient_gender ?? ""}
+                                  {pcr.callTime && `${pcr.callTime} • `}{pcr.patientAge ?? pcr.patient_age ?? "?"} y/o {pcr.patientGender ?? pcr.patient_gender ?? ""}
                                 </div>
                                 <div className="text-xs text-muted-foreground truncate">{pcr.chiefComplaint ?? pcr.chief_complaint ?? "—"}</div>
                                 <div className="text-xs text-muted-foreground mt-0.5">
@@ -717,7 +722,7 @@ export default function AdminStudentView() {
       </Dialog>
 
       {/* Full Doc Dialogs */}
-      {viewingPCR && <PCRDialog pcr={viewingPCR} onClose={() => setViewingPCR(null)} />}
+      {viewingPCR && <PCRDialog pcr={viewingPCR} shiftType={(expandedEnrollment as any)?.shift?.shiftType} onClose={() => setViewingPCR(null)} />}
       {viewingEval && <EvaluationReviewDialog evaluation={viewingEval} studentName={student?.name} onClose={() => setViewingEval(null)} />}
       {requestingEval && <EvaluationRequestDialog shift={requestingEval} onClose={() => setRequestingEval(null)} />}
       {viewingSkill && <SkillDialog skill={viewingSkill} onClose={() => setViewingSkill(null)} />}

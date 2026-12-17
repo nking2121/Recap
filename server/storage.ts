@@ -1,12 +1,12 @@
 import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type SignupWindow, type InsertSignupWindow, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, loginSessions, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, signupWindows, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
 import { PATIENT_CARE_SHIFT_TYPES, preceptorEvaluationLinks } from "@shared/schema";
 import type { EvaluationRequest, PreceptorEvaluationFormData, SubmittedVia, UnevaluatedShift } from "@shared/preceptorEvaluation";
-import { DEFAULT_LAB_POLICY, DEFAULT_PCR_POLICY, documentationDeadline, dropProblem, findSignupWindow, type LabPolicy, type PcrPolicy } from "@shared/shiftPolicies";
+import { DEFAULT_LAB_POLICY, DEFAULT_PCR_POLICY, documentationDeadline, documentationStatus, dropProblem, findSignupWindow, siteAssignsUnits, sortByCallTime, type LabPolicy, type PcrPolicy, type ShiftToAudit } from "@shared/shiftPolicies";
 import { shiftEnd } from "@shared/shiftTimes";
 import { isolatedSkillCredits, pcrCredits, type ShiftCredit } from "./services/shiftCredits";
 import { randomBytes, randomUUID } from "crypto";
 import { db } from "./db";
-import { eq, and, desc, inArray, isNull, lte, notInArray } from "drizzle-orm";
+import { eq, and, desc, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { sendCohortInvitationEmail } from "./services/email";
 
 interface AssignedTimes {
@@ -18,7 +18,6 @@ export interface ShiftAssignment extends AssignedTimes {
   scheduledShiftId: string;
   unit: string | null;
   preceptorName: string | null;
-  preceptorEmail: string | null;
 }
 
 export interface ShiftSignup extends ShiftAssignment {
@@ -190,6 +189,7 @@ export interface IStorage {
   getPreceptorEvaluationsByStudent(studentId: string): Promise<PreceptorEvaluation[]>;
   getPreceptorEvaluationsToReview(): Promise<(PreceptorEvaluation & { studentName: string; site: string; shiftDate: string })[]>;
   getUnevaluatedShifts(throughDate: string): Promise<UnevaluatedShift[]>;
+  getShiftsToAudit(): Promise<ShiftToAudit[]>;
   getPreceptorEvaluationToken(scheduledShiftId: string): Promise<string>;
   getPreceptorEvaluationRequest(token: string): Promise<EvaluationRequest | undefined>;
   submitPreceptorEvaluation(token: string, form: PreceptorEvaluationFormData, submittedVia: SubmittedVia): Promise<"submitted" | "already-submitted" | "not-found">;
@@ -711,6 +711,12 @@ export class DatabaseStorage implements IStorage {
 
   async updateShift(id: string, shiftUpdate: Partial<Shift>): Promise<Shift | undefined> {
     const [shift] = await db.update(shifts).set(shiftUpdate).where(eq(shifts.id, id)).returning();
+    // Nothing on screen could clear these once it is no longer an ambulance shift
+    if (shift && !siteAssignsUnits(shift.shiftType)) {
+      await db.update(scheduledShifts)
+        .set({ assignedUnit: null, assignedStartTime: null, assignedEndTime: null })
+        .where(eq(scheduledShifts.shiftId, id));
+    }
     return shift || undefined;
   }
 
@@ -863,7 +869,6 @@ export class DatabaseStorage implements IStorage {
         startTime: scheduledShifts.assignedStartTime,
         endTime: scheduledShifts.assignedEndTime,
         preceptorName: scheduledShifts.assignedPreceptorName,
-        preceptorEmail: scheduledShifts.assignedPreceptorEmail,
         firstName: users.firstName,
         lastName: users.lastName,
         name: users.name,
@@ -974,7 +979,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Saves every student's unit, times and preceptor together. Returns false if any of them is not on this shift.
-  async assignShiftStudents(shiftId: string, assignments: ShiftAssignment[]): Promise<boolean> {
+  async assignShiftStudents(shiftId: string, requested: ShiftAssignment[]): Promise<boolean> {
+    const shift = await this.getShift(shiftId);
+    if (!shift) return false;
+    const assignments = siteAssignsUnits(shift.shiftType)
+      ? requested
+      : requested.map(assignment => ({ ...assignment, unit: null, startTime: null, endTime: null }));
     const signups = await this.getScheduledShiftsByShift(shiftId);
     if (assignments.some(a => !signups.some(signup => signup.id === a.scheduledShiftId))) return false;
 
@@ -988,7 +998,6 @@ export class DatabaseStorage implements IStorage {
             assignedStartTime: assignment.startTime,
             assignedEndTime: assignment.endTime,
             assignedPreceptorName: assignment.preceptorName,
-            assignedPreceptorEmail: assignment.preceptorEmail,
             updatedAt: new Date(),
           })
           .where(eq(scheduledShifts.id, assignment.scheduledShiftId))
@@ -1240,10 +1249,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getPatientCareReportsByShiftAndStudent(shiftId: string, studentId: string): Promise<PatientCareReport[]> {
-    return await db.select().from(patientCareReports).where(and(
+    const [shift] = await db.select({ startTime: shifts.startTime }).from(shifts).where(eq(shifts.id, shiftId));
+    const reports = await db.select().from(patientCareReports).where(and(
       eq(patientCareReports.shiftId, shiftId),
       eq(patientCareReports.studentId, studentId)
-    ));
+    )).orderBy(patientCareReports.createdAt);
+    return sortByCallTime(reports, shift?.startTime);
   }
 
   async createPatientCareReport(insertReport: InsertPatientCareReport): Promise<PatientCareReport> {
@@ -1434,6 +1445,51 @@ export class DatabaseStorage implements IStorage {
       endTime: scheduled.assignedEndTime ?? shift.endTime,
       ...this.shiftPreceptor(scheduled, shift),
     }));
+  }
+
+  async getShiftsToAudit(): Promise<ShiftToAudit[]> {
+    const countFor = (table: typeof patientCareReports | typeof isolatedSkillsReports) => sql<number>`(
+      select count(*)::int from ${table}
+      where ${table.shiftId} = ${scheduledShifts.shiftId} and ${table.studentId} = ${scheduledShifts.studentId}
+    )`;
+    const [policy, rows] = await Promise.all([
+      this.getPcrSettings(),
+      db
+        .select({
+          scheduled: scheduledShifts, shift: shifts, studentName: users.name,
+          pcrCount: countFor(patientCareReports), isolatedSkillCount: countFor(isolatedSkillsReports),
+        })
+        .from(scheduledShifts)
+        .innerJoin(shifts, eq(shifts.id, scheduledShifts.shiftId))
+        .innerJoin(users, eq(users.id, scheduledShifts.studentId))
+        .where(and(
+          eq(scheduledShifts.documentationAudited, false),
+          notInArray(scheduledShifts.status, ["pending", "absent", "cancelled"]),
+        ))
+        .orderBy(desc(shifts.date), users.name),
+    ]);
+    const now = new Date();
+    return rows.flatMap(({ scheduled, shift, studentName, pcrCount, isolatedSkillCount }) => {
+      const times = {
+        date: shift.date,
+        startTime: scheduled.assignedStartTime ?? shift.startTime,
+        endTime: scheduled.assignedEndTime ?? shift.endTime,
+      };
+      if (now < shiftEnd(times)) return [];
+      const { state, deadline } = documentationStatus(policy, times, scheduled, now);
+      return [{
+        scheduledShiftId: scheduled.id,
+        studentId: scheduled.studentId,
+        studentName,
+        shiftTitle: shift.title,
+        site: shift.location,
+        shiftDate: shift.date,
+        pcrCount,
+        isolatedSkillCount,
+        documentationOpen: state === "open",
+        deadline,
+      }];
+    });
   }
 
   // Taken together, so one preceptor's name never appears with another's email

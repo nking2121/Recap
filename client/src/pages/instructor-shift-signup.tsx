@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CalendarFilterBar, labFilters, useCalendarFilters } from "@/components/calendar-filters";
 import { isPastLab, useLabSessions, useLabSignup, type LabSession } from "@/hooks/use-lab-sessions";
 import { Clock, Beaker, GraduationCap } from "lucide-react";
 import { format, parseISO, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isToday, getDay } from "date-fns";
@@ -10,9 +10,9 @@ import { format, parseISO, addMonths, subMonths, startOfMonth, endOfMonth, eachD
 export default function InstructorShiftSignup() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [cohortFilter, setCohortFilter] = useState("all");
 
   const { data: labSessions = [] } = useLabSessions();
+  const { matches, bar } = useCalendarFilters(labFilters(labSessions));
   const { isMine, signUp, drop } = useLabSignup(() => setSelectedId(null));
   const selectedSession = labSessions.find(session => session.id === selectedId);
 
@@ -25,11 +25,8 @@ export default function InstructorShiftSignup() {
   calendarEnd.setDate(calendarEnd.getDate() + (6 - getDay(monthEnd)));
   const monthDays = eachDayOfInterval({ start: calendarStart, end: calendarEnd });
 
-  // Filter sessions by cohort
-  const filteredSessions = labSessions.filter(session => {
-    const matchesCohort = cohortFilter === "all" || session.certificationLevel === cohortFilter;
-    return matchesCohort;
-  });
+  const filteredSessions = labSessions.filter(matches);
+  const thisMonth = labSessions.filter(session => session.date.startsWith(format(currentDate, "yyyy-MM")));
 
   // Group sessions by date
   const sessionsByDate = filteredSessions.reduce<Record<string, LabSession[]>>((acc, session) => {
@@ -72,21 +69,9 @@ export default function InstructorShiftSignup() {
             Next
           </Button>
         </div>
-        <div className="flex items-center space-x-2">
-          <Select value={cohortFilter} onValueChange={setCohortFilter}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="All Cohorts" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Cohorts</SelectItem>
-              <SelectItem value="emr">EMR</SelectItem>
-              <SelectItem value="emt">EMT</SelectItem>
-              <SelectItem value="aemt">AEMT</SelectItem>
-              <SelectItem value="paramedic">Paramedic</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
       </div>
+
+      <CalendarFilterBar bar={bar} shown={thisMonth.filter(matches).length} total={thisMonth.length} noun="labs" month={format(currentDate, "MMMM")} />
 
       {/* Lab Sessions Calendar Grid */}
       <div className="bg-white rounded-lg border overflow-hidden">

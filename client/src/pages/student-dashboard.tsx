@@ -27,13 +27,13 @@ import { format, differenceInMinutes } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
-import { DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
+import { DEFAULT_PCR_POLICY, documentationStatus, siteAssignsUnits, type PcrPolicy } from "@shared/shiftPolicies";
 import { formatMoment, shiftEnd } from "@shared/shiftTimes";
 import PCRForm from "@/components/forms/pcr-form";
 import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 
 export default function StudentDashboard() {
-  const [pcrModalShiftId, setPcrModalShiftId] = useState<string | null>(null);
+  const [pcrModalShift, setPcrModalShift] = useState<{ id: string; shiftType: string } | null>(null);
   const [evalModalScheduledShiftId, setEvalModalScheduledShiftId] = useState<string | null>(null);
 
   const { user } = useAuth();
@@ -338,7 +338,7 @@ export default function StudentDashboard() {
           </div>
         ) : (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => setPcrModalShiftId(shift.id)}>
+            <Button size="sm" variant="outline" className="flex-1" onClick={() => setPcrModalShift(shift)}>
               <FileText className="h-3 w-3 mr-1.5" />
               Add PCR
             </Button>
@@ -365,7 +365,7 @@ export default function StudentDashboard() {
   // PCR submit mutation
   const pcrSubmitMutation = useMutation({
     mutationFn: async (data: any) => {
-      const payload = { ...data, studentId, shiftId: pcrModalShiftId };
+      const payload = { ...data, studentId, shiftId: pcrModalShift?.id };
       return apiRequest("POST", "/api/patient-care-reports", payload);
     },
     onSuccess: () => {
@@ -374,7 +374,7 @@ export default function StudentDashboard() {
         queryClient.invalidateQueries({ queryKey: ["/api/students", studentId, "completions"] });
       }
       toast({ title: "Success", description: "PCR submitted successfully" });
-      setPcrModalShiftId(null);
+      setPcrModalShift(null);
     },
     onError: (error: Error) => {
       toast({ title: "PCR Not Saved", description: errorMessage(error), variant: "destructive" });
@@ -398,16 +398,17 @@ export default function StudentDashboard() {
   return (
     <>
       {/* PCR Modal */}
-      <Dialog open={!!pcrModalShiftId} onOpenChange={(open) => { if (!open) setPcrModalShiftId(null); }}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <Dialog open={!!pcrModalShift} onOpenChange={(open) => { if (!open) setPcrModalShift(null); }}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto border-slate-700 bg-slate-800 [&>button]:text-white">
           <DialogHeader>
-            <DialogTitle>Patient Care Report</DialogTitle>
+            <DialogTitle className="text-white">New Patient Care Report</DialogTitle>
           </DialogHeader>
-          {pcrModalShiftId && (
+          {pcrModalShift && (
             <PCRForm
               onSubmit={(data) => pcrSubmitMutation.mutate(data)}
-              onCancel={() => setPcrModalShiftId(null)}
+              onCancel={() => setPcrModalShift(null)}
               isSubmitting={pcrSubmitMutation.isPending}
+              shiftType={pcrModalShift.shiftType}
             />
           )}
         </DialogContent>
@@ -539,7 +540,7 @@ export default function StudentDashboard() {
                               <p className="text-sm text-amber-700 mt-0.5">Waiting for approval</p>
                             ) : item.assignedUnit ? (
                               <p className="text-sm font-medium mt-0.5">Unit: {item.assignedUnit}</p>
-                            ) : shift.shiftType !== "lab" && (
+                            ) : siteAssignsUnits(shift.shiftType) && (
                               <p className="text-sm text-amber-700 mt-0.5">Unit not confirmed yet</p>
                             )}
                             {shift.location && (

@@ -3,9 +3,9 @@ import { useRoute } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle, Loader2, Send } from "lucide-react";
+import { CheckCircle, Clock, HeartHandshake, Loader2, MessageSquare, PenLine, Phone, Send, Stethoscope, User, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormPage, FormSection } from "@/components/forms/form-section";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -88,8 +88,8 @@ export default function PreceptorEvaluation() {
 
 function Message({ icon, title, children }: { icon?: ReactNode; title?: string; children: ReactNode }) {
   return (
-    <div className="min-h-screen flex items-center justify-center p-6">
-      <div className="max-w-md text-center space-y-4">
+    <div className="min-h-screen flex items-center justify-center bg-slate-800 p-6">
+      <div className="max-w-md rounded-xl bg-card p-8 text-center shadow-lg space-y-4">
         {icon}
         {title && <h1 className="text-xl font-semibold">{title}</h1>}
         <div className="text-muted-foreground space-y-4">{children}</div>
@@ -181,30 +181,18 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
   );
 
   return (
-    <div className="min-h-screen bg-muted/40">
+    <FormPage title="Preceptor Evaluation" description="RECAP">
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(data => submit.mutate(data))} className="max-w-2xl mx-auto p-4 space-y-4" noValidate>
-          <div className="pt-2">
-            <p className="text-sm font-semibold text-blue-600">RECAP</p>
-            <h1 className="text-2xl font-bold">Preceptor Evaluation</h1>
-          </div>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardDescription>You are evaluating</CardDescription>
-              <CardTitle>{request.studentName}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm space-y-1">
+        <form onSubmit={form.handleSubmit(data => submit.mutate(data))} className="space-y-6" noValidate>
+          <FormSection icon={User} color="blue" title="You are evaluating" className="text-sm space-y-1">
+              <p className="text-xl font-semibold">{request.studentName}</p>
               {request.level && <p>{LEVEL_NAMES[request.level] ?? request.level} student</p>}
               <p>{request.shiftTitle}</p>
               {request.site !== request.shiftTitle && <p>{request.site}</p>}
               <p>{formatShiftDate(request.shiftDate)}</p>
-            </CardContent>
-          </Card>
+          </FormSection>
 
-          <Card>
-            <CardHeader><CardTitle className="text-lg">Your Information</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
+          <FormSection icon={UserCheck} color="blue" title="Your Information" className="space-y-4">
               <FormField control={form.control} name="preceptorName" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Preceptor Name *</FormLabel>
@@ -226,49 +214,27 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
                   <FormMessage />
                 </FormItem>
               )} />
-            </CardContent>
-          </Card>
+          </FormSection>
 
-          <Card>
-            <CardHeader><CardTitle className="text-lg">Punctuality & Shift Commitment *</CardTitle></CardHeader>
-            <CardContent>{choiceField("punctualityComplete", PUNCTUALITY_STATEMENT, TRUE_FALSE)}</CardContent>
-          </Card>
+          <FormSection icon={Clock} color="orange" title="Punctuality & Shift Commitment" required>
+            {choiceField("punctualityComplete", PUNCTUALITY_STATEMENT, TRUE_FALSE)}
+          </FormSection>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Clinical Performance *</CardTitle>
-              <CardDescription>Rate the student in each area</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
+          <FormSection icon={Stethoscope} color="purple" title="Clinical Performance" required hint="Rate the student in each area" className="space-y-6">
               {CLINICAL_AREAS.map(area => choiceField(area.name, area.label, CLINICAL_RATINGS, area.description))}
-            </CardContent>
-          </Card>
+          </FormSection>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Professional Conduct *</CardTitle>
-              <CardDescription>Is each statement true or false?</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
+          <FormSection icon={HeartHandshake} color="orange" title="Professional Conduct" required hint="Is each statement true or false?" className="space-y-6">
               {CONDUCT_AREAS.map(area => choiceField(area.name, area.label, TRUE_FALSE, area.description))}
-            </CardContent>
-          </Card>
+          </FormSection>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Comments</CardTitle>
-              <CardDescription>Optional</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <FormSection icon={MessageSquare} color="blue" title="Comments" hint="Optional" className="space-y-4">
               {commentField("strengths", "Student Strengths", "Key strengths you saw during this shift")}
               {commentField("areasForImprovement", "Areas for Improvement", "Where the student can improve, and how")}
               {commentField("additionalComments", "Additional Comments", "Anything else about the student's performance")}
-            </CardContent>
-          </Card>
+          </FormSection>
 
-          <Card>
-            <CardHeader><CardTitle className="text-lg">Clinical Coordinator Contact</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
+          <FormSection icon={Phone} color="purple" title="Clinical Coordinator Contact" className="space-y-4">
               <FormField control={form.control} name="contactCoordinator" render={({ field }) => (
                 <FormItem className="flex items-start gap-3 space-y-0">
                   <FormControl><Checkbox checked={field.value} onCheckedChange={checked => field.onChange(checked === true)} /></FormControl>
@@ -287,12 +253,9 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
                   </FormItem>
                 )} />
               )}
-            </CardContent>
-          </Card>
+          </FormSection>
 
-          <Card>
-            <CardHeader><CardTitle className="text-lg">Signature *</CardTitle></CardHeader>
-            <CardContent>
+          <FormSection icon={PenLine} color="blue" title="Signature" required>
               <FormField control={form.control} name="preceptorSignature" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Type your full name</FormLabel>
@@ -301,14 +264,13 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
                   <FormMessage />
                 </FormItem>
               )} />
-            </CardContent>
-          </Card>
+          </FormSection>
 
           <div className="space-y-3 pb-8">
             {needsAttention && (
-              <p role="alert" className="text-sm font-medium text-destructive">Some answers still need your attention. They are marked in red above.</p>
+              <p role="alert" className="text-sm font-medium text-red-300">Some answers still need your attention. They are marked in red above.</p>
             )}
-            {submit.error && <p role="alert" className="text-sm font-medium text-destructive">{errorMessage(submit.error)}</p>}
+            {submit.error && <p role="alert" className="text-sm font-medium text-red-300">{errorMessage(submit.error)}</p>}
             <Button type="submit" size="lg" className="w-full" disabled={submit.isPending}>
               <Send className="h-4 w-4 mr-2" />
               {submit.isPending ? "Submitting..." : "Submit Evaluation"}
@@ -316,6 +278,6 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
           </div>
         </form>
       </Form>
-    </div>
+    </FormPage>
   );
 }

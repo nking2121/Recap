@@ -644,8 +644,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/cohort-students/student/:studentId", async (req, res) => {
     try {
       const enrollments = await storage.getCurrentEnrollmentsByStatus('active');
+      const cohorts = await storage.getAllCohorts();
       const studentEnrollments = enrollments.filter((e: any) => e.studentId === req.params.studentId);
-      res.json(studentEnrollments);
+      res.json(studentEnrollments.map(enrollment => ({
+        ...enrollment,
+        certificationLevel: cohorts.find(cohort => cohort.id === enrollment.cohortId)?.type ?? null,
+      })));
     } catch (error) {
       res.status(500).json({ message: "Error fetching student cohorts", error });
     }
@@ -731,6 +735,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Lab dates are saved as midnight UTC; send just the day so it reads the same in every time zone
   const labSessionDay = (session: { date: Date }) => session.date.toISOString().slice(0, 10);
 
+  // The place a shift is at, by name. Shifts made from a rotation may hold the street address as their location.
+  const siteNames = async () => {
+    const names = new Map((await storage.getAllRotations()).map(rotation => [rotation.id, rotation.location]));
+    return (shift: { rotationId: string | null; location: string }) => names.get(shift.rotationId ?? "") ?? shift.location;
+  };
+
   app.get("/api/unified-shifts", async (req, res) => {
     try {
       const shifts = await storage.getAllShifts();
@@ -745,6 +755,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         id: session.id,
         title: session.title,
         location: session.location,
+        site: session.location,
         date: labSessionDay(session),
         startTime: session.startTime,
         endTime: session.endTime,
@@ -767,8 +778,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isLabSession: true,
       }));
       
+      const siteOf = await siteNames();
       const shiftsWithCounts = shifts.map((shift: any) => ({
         ...shift,
+        site: siteOf(shift),
         currentStudents: signupCounts.get(shift.id) ?? 0,
       }));
       
@@ -856,12 +869,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Admin Shifts - Admin-specific shift management
   app.get("/api/admin/shifts", async (req, res) => {
     try {
-      const [shifts, signups] = await Promise.all([storage.getAllShifts(), storage.getShiftSignups()]);
+      const [shifts, signups, siteOf] = await Promise.all([storage.getAllShifts(), storage.getShiftSignups(), siteNames()]);
       const signupsByShift = new Map<string, typeof signups>();
       for (const signup of signups) {
         signupsByShift.set(signup.shiftId, [...(signupsByShift.get(signup.shiftId) ?? []), signup]);
       }
-      res.json(shifts.map(shift => ({ ...shift, signups: signupsByShift.get(shift.id) ?? [] })));
+      res.json(shifts.map(shift => ({ ...shift, site: siteOf(shift), signups: signupsByShift.get(shift.id) ?? [] })));
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch admin shifts", error });
     }
@@ -874,7 +887,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       scheduledShiftId: z.string(),
       unit: z.string().trim().transform(value => value || null),
       preceptorName: z.string().trim().transform(value => value || null),
-      preceptorEmail: z.string().trim().email("Enter a valid preceptor email").or(z.literal("")).transform(value => value || null),
       startTime: optionalTime,
       endTime: optionalTime,
     }).refine(a => Boolean(a.startTime) === Boolean(a.endTime), "Enter both a start and an end time")).min(1),
@@ -1114,6 +1126,34 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       res.json(scheduledShift);
     } catch (error) {
       res.status(400).json({ message: "Failed to update scheduled shift", error });
+    }
+  });
+
+  app.get("/api/admin/shifts-to-audit", async (_req, res) => {
+    try {
+      res.json(await storage.getShiftsToAudit());
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch shifts to audit", error });
+    }
+  });
+
+  app.patch("/api/scheduled-shifts/:id/audit", async (req, res) => {
+    try {
+      const { audited } = req.body;
+      if (typeof audited !== "boolean") {
+        return res.status(400).json({ message: "audited (boolean) is required" });
+      }
+      const scheduledShift = await storage.updateScheduledShift(req.params.id, {
+        documentationAudited: audited,
+        documentationAuditedAt: audited ? new Date() : null,
+        documentationAuditedBy: audited ? req.user!.id : null,
+      });
+      if (!scheduledShift) {
+        return res.status(404).json({ message: "Scheduled shift not found" });
+      }
+      res.json(scheduledShift);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update audit status", error });
     }
   });
 

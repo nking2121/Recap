@@ -13,13 +13,14 @@ import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Calendar, Plus, Clock, MapPin, Users, User, Filter, X, GraduationCap, UserCheck, Beaker, FlaskConical, Stethoscope, Building2, Settings } from "lucide-react";
+import { Calendar, Plus, Clock, MapPin, Users, User, X, GraduationCap, UserCheck, Beaker, FlaskConical, Stethoscope, Building2, Settings } from "lucide-react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMonths, subMonths, isToday, isSameMonth, getDay } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import type { SignupWindow } from "@shared/schema";
-import { findSignupWindow } from "@shared/shiftPolicies";
+import { findSignupWindow, isShiftOpenTo, siteAssignsUnits } from "@shared/shiftPolicies";
+import { CalendarFilterBar, shiftFilters, useCalendarFilters } from "@/components/calendar-filters";
 import { useAuth } from "@/contexts/AuthContext";
 
 // Unified shift schema that handles both types
@@ -108,12 +109,6 @@ export default function UnifiedShiftCalendar() {
   const [selectedShift, setSelectedShift] = useState<any>(null);
   const [editingRotation, setEditingRotation] = useState<any>(null);
   
-  // Filter states
-  const [locationFilter, setLocationFilter] = useState<string>("all");
-  const [shiftTypeFilter, setShiftTypeFilter] = useState<string>("all");
-  const [certLevelFilter, setCertLevelFilter] = useState<string>("all");
-  const [showFilters, setShowFilters] = useState(false);
-  
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -160,9 +155,6 @@ export default function UnifiedShiftCalendar() {
 
 
   
-  // Get unique locations from shifts for dynamic filter options
-  const uniqueLocations = Array.from(new Set(unifiedShifts.map((shift: any) => shift.location))).sort();
-
   // Student-specific data fetching
   const { data: studentCohorts = [] } = useQuery({
     queryKey: ["/api/cohort-students/student", studentId],
@@ -435,6 +427,11 @@ export default function UnifiedShiftCalendar() {
     }
   };
 
+  // Whether a shift was set up for this student's cohort and level
+  const activeCohort = (studentCohorts as any[]).find((sc: any) => sc.status === "active");
+  const isForThisStudent = (shift: any) =>
+    isShiftOpenTo(shift, { id: activeCohort?.cohortId, level: activeCohort?.certificationLevel ?? user?.studentLevel });
+
   const isShiftAvailableForStudent = (shift: any) => {
     if (!isStudent || !studentId) return true; // Admins can see all shifts, or if no student ID
     
@@ -448,28 +445,19 @@ export default function UnifiedShiftCalendar() {
     const capacity = getShiftCapacity(shift);
     if (capacity.available <= 0) return false;
     
-    // Check if shift is for student's cohort or certification level
-    const activeCohort = (studentCohorts as any[]).find((sc: any) => sc.status === "active");
-    if (activeCohort) {
-      // Check if shift is for student's cohort
-      if (shift.cohortId && shift.cohortId !== activeCohort.cohortId) {
-        return false;
-      }
-    }
-
-    // Check certification level compatibility
-    if (shift.certificationLevels && shift.certificationLevels.length > 0) {
-      const studentLevel = activeCohort?.certificationLevel || "emt"; // Default fallback
-      if (!shift.certificationLevels.includes(studentLevel) && !shift.certificationLevels.includes("all")) {
-        return false;
-      }
-    }
-    
-    return true;
+    return isForThisStudent(shift);
   };
 
+  // Students see field and clinical shifts for them, past ones included; instructors see labs; admins see everything
+  const visibleShifts = (unifiedShifts as any[]).filter(shift =>
+    isStudent ? shift.shiftType !== "lab" && isForThisStudent(shift)
+      : isInstructor ? shift.shiftType === "lab"
+      : true);
+  const { matches, bar } = useCalendarFilters(shiftFilters(visibleShifts));
+  const thisMonth = visibleShifts.filter(shift => isSameMonth(parseShiftDate(shift.date), currentDate));
+
   // Group shifts by date
-  const shiftsByDate = unifiedShifts.reduce((acc: any, shift: any) => {
+  const shiftsByDate = visibleShifts.filter(matches).reduce((acc: any, shift: any) => {
     const shiftDate = parseShiftDate(shift.date);
     
     const dateKey = format(shiftDate, "yyyy-MM-dd");
@@ -482,47 +470,6 @@ export default function UnifiedShiftCalendar() {
   const getShiftsForDay = (day: Date) => {
     const dateKey = format(day, "yyyy-MM-dd");
     return shiftsByDate[dateKey] || [];
-  };
-
-  // Filter shifts based on current filters
-  const filteredShifts = (shift: any) => {
-    // Role-based shift type restriction
-    if (isStudent) {
-      // Students only see field and clinical shifts
-      if (shift.shiftType === "lab") return false;
-    } else if (isInstructor) {
-      // Instructors only see lab shifts
-      if (shift.shiftType !== "lab") return false;
-    }
-    // Admins see everything
-
-    if (locationFilter !== "all" && shift.location !== locationFilter) return false;
-    if (shiftTypeFilter !== "all" && shift.shiftType !== shiftTypeFilter) return false;
-    if (certLevelFilter !== "all" && shift.certificationLevel !== certLevelFilter) return false;
-
-    // For students, show all shifts but mark them as available/unavailable
-    // Don't filter out past shifts - let them render with "Past" status
-    if (isStudent && studentId) {
-      // Only filter out shifts that are completely unavailable (wrong cohort/cert level)
-      // But keep past shifts to show their "Past" status
-      const activeCohort = (studentCohorts as any[]).find((sc: any) => sc.status === "active");
-      if (activeCohort) {
-        // Check if shift is for student's cohort
-        if (shift.cohortId && shift.cohortId !== activeCohort.cohortId) {
-          return false;
-        }
-      }
-
-      // Check certification level compatibility
-      if (shift.certificationLevels && shift.certificationLevels.length > 0) {
-        const studentLevel = activeCohort?.certificationLevel || "emt"; // Default fallback
-        if (!shift.certificationLevels.includes(studentLevel) && !shift.certificationLevels.includes("all")) {
-          return false;
-        }
-      }
-    }
-    
-    return true;
   };
 
   // Get shift color based on type
@@ -639,78 +586,9 @@ export default function UnifiedShiftCalendar() {
 
         </div>
 
-                 {/* Filters - Admin only */}
-         {isAdminPortal && (
-           <div className="flex items-center space-x-2">
-             <Button
-               variant="outline"
-               onClick={() => setShowFilters(!showFilters)}
-               className="flex items-center space-x-2"
-             >
-               <Filter className="w-4 h-4" />
-               Filters
-             </Button>
-           </div>
-         )}
       </div>
 
-             {/* Filter Panel - Admin only */}
-       {isAdminPortal && showFilters && (
-         <Card>
-           <CardContent className="p-4">
-             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-               <div>
-                 <Label htmlFor="location-filter" className="text-sm font-medium">Location</Label>
-                                  <Select value={locationFilter} onValueChange={setLocationFilter}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="All Locations" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Locations</SelectItem>
-                      {Array.from(new Set(unifiedShifts.map((shift: any) => shift.location))).sort().map(location => (
-                        <SelectItem key={location} value={location}>
-                          {location}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-               </div>
-               
-               <div>
-                 <Label htmlFor="shift-type-filter" className="text-sm font-medium">Shift Type</Label>
-                 <Select value={shiftTypeFilter} onValueChange={setShiftTypeFilter}>
-                   <SelectTrigger>
-                     <SelectValue placeholder="All Types" />
-                   </SelectTrigger>
-                   <SelectContent>
-                     <SelectItem value="all">All Types</SelectItem>
-                     <SelectItem value="clinical">Clinical</SelectItem>
-                     <SelectItem value="field">Field</SelectItem>
-                     <SelectItem value="capstone">Capstone</SelectItem>
-                     <SelectItem value="lab">Lab</SelectItem>
-                   </SelectContent>
-                 </Select>
-               </div>
-               
-               <div>
-                 <Label htmlFor="cert-level-filter" className="text-sm font-medium">Certification Level</Label>
-                 <Select value={certLevelFilter} onValueChange={setCertLevelFilter}>
-                   <SelectTrigger>
-                     <SelectValue placeholder="All Levels" />
-                   </SelectTrigger>
-                   <SelectContent>
-                     <SelectItem value="all">All Levels</SelectItem>
-                     <SelectItem value="emr">EMR</SelectItem>
-                     <SelectItem value="emt">EMT</SelectItem>
-                     <SelectItem value="aemt">AEMT</SelectItem>
-                     <SelectItem value="paramedic">Paramedic</SelectItem>
-                   </SelectContent>
-                 </Select>
-               </div>
-             </div>
-           </CardContent>
-         </Card>
-       )}
+      <CalendarFilterBar bar={bar} shown={thisMonth.filter(matches).length} total={thisMonth.length} noun="shifts" month={format(currentDate, "MMMM")} />
 
                     {/* Calendar Grid */}
        <Card>
@@ -738,7 +616,7 @@ export default function UnifiedShiftCalendar() {
                  {/* Empty cells so the 1st lands on the right weekday */}
                  {Array.from({ length: getDay(monthStart) }, (_, i) => <div key={`empty-${i}`} />)}
                  {monthDays.map(day => {
-                   const dayShifts = getShiftsForDay(day).filter(filteredShifts);
+                   const dayShifts = getShiftsForDay(day);
                    
                    return (
                      <div 
@@ -1079,7 +957,7 @@ export default function UnifiedShiftCalendar() {
                     {getShiftTimes(selectedShift)}
                   </p>
                 </div>
-                {getEnrollment(selectedShift.id) && selectedShift.shiftType !== "lab" && (
+                {getEnrollment(selectedShift.id) && siteAssignsUnits(selectedShift.shiftType) && (
                   <div>
                     <Label className="text-sm font-medium text-muted-foreground">Unit</Label>
                     <p className="font-medium">{getEnrollment(selectedShift.id).assignedUnit || "Not confirmed yet"}</p>

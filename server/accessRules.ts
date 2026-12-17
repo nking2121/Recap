@@ -101,9 +101,6 @@ accessRules.put("/ekg-images", allow(signedIn));
 accessRules.get("/users", allow(staff)); // instructors are only sent the list of instructors
 accessRules.get("/cohorts", allow(staff));
 accessRules.get("/lab-sessions", allow(staff));
-accessRules.post("/lab-sessions", allow(staff));
-accessRules.put("/lab-sessions/:id", allow(staff));
-accessRules.delete("/lab-sessions/:id", allow(staff));
 accessRules.post("/lab-sessions/:sessionId/instructor-signup", allow(instructor));
 accessRules.delete("/lab-sessions/:sessionId/instructor-signup", allow(instructor));
 accessRules.get("/lab-sessions/:id/evaluations", allow(signedIn));

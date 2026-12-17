@@ -30,12 +30,13 @@ import {
 } from "lucide-react";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { EvaluationDetails } from "@/components/evaluations/evaluation-details";
+import { SectionBar } from "@/components/shifts/section-bar";
 import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 import { queryClient } from "@/lib/queryClient";
 import { format, isAfter, isBefore, startOfDay } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { isolatedSkillsAllowed } from "@shared/schema";
-import { DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
+import { DEFAULT_PCR_POLICY, documentationStatus, siteAssignsUnits, type PcrPolicy } from "@shared/shiftPolicies";
 import { formatMoment } from "@shared/shiftTimes";
 import { findShiftSkill } from "@shared/shiftSkills";
 
@@ -299,9 +300,7 @@ export default function StudentMyShifts() {
         shiftId: shift.id,
         title: shift.title,
         preceptorName: shift.preceptorName,
-        preceptorEmail: shift.preceptorEmail,
         hasPreceptorName: !!shift.preceptorName,
-        hasPreceptorEmail: !!shift.preceptorEmail
       });
       
       // Ensure shift has required fields
@@ -338,9 +337,7 @@ export default function StudentMyShifts() {
         assignedStartTime: enrollment.assignedStartTime,
         status: status,
         preceptor: shift.preceptorName || "Not assigned", // Use actual preceptor name from database
-        preceptorEmail: shift.preceptorEmail || "Not provided", // Use actual preceptor email from database
         notes: shift.notes || "",
-        skills: [], // Will need to be added to shift data
         pcrs: [], // Will need to be added to shift data
         isolatedSkills: [], // Will need to be added to shift data
         preceptorEvaluation: null, // Will need to be added to shift data
@@ -351,9 +348,7 @@ export default function StudentMyShifts() {
       console.log('Transformed shift preceptor info:', {
         shiftId: shift.id,
         originalPreceptorName: shift.preceptorName,
-        originalPreceptorEmail: shift.preceptorEmail,
         transformedPreceptor: transformedShift.preceptor,
-        transformedPreceptorEmail: transformedShift.preceptorEmail
       });
       
       acc[status].push({
@@ -398,10 +393,10 @@ export default function StudentMyShifts() {
 
   // The student's unit, or a reminder that the site has not confirmed it yet
   const ShiftAssignmentNote = ({ shift }: { shift: any }) => {
-    if (shift.type === "lab") return null;
     if (shift.signupStatus === "pending") {
       return <p className="text-sm mb-4 -mt-2 text-amber-700 dark:text-amber-400">Waiting for your program to approve this signup</p>;
     }
+    if (!siteAssignsUnits(shift.shiftType)) return null;
     const notConfirmed = !shift.assignedUnit && !shift.assignedStartTime ? "Unit and start time"
       : !shift.assignedUnit ? "Unit"
       : !shift.assignedStartTime ? "Start time"
@@ -552,9 +547,7 @@ export default function StudentMyShifts() {
     console.log('ShiftDetailDialog preceptor info:', {
       shiftId: shift.id,
       preceptor: shift.preceptor,
-      preceptorEmail: shift.preceptorEmail,
       originalPreceptorName: shift.preceptorName,
-      originalPreceptorEmail: shift.preceptorEmail
     });
 
     const docStatus = getShiftDocumentationStatus(shift);
@@ -616,23 +609,10 @@ export default function StudentMyShifts() {
 
           <div className="space-y-6">
             {/* Shift Info */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <h4 className="font-medium mb-2">Preceptor Information</h4>
-                <div className="space-y-1 text-sm">
-                  <div>Name: {shift.preceptor}</div>
-                  <div>Email: {shift.preceptorEmail}</div>
-                </div>
-              </div>
-              <div>
-                <h4 className="font-medium mb-2">Skills Focus</h4>
-                <div className="flex flex-wrap gap-1">
-                  {shift.skills.map((skill: string, index: number) => (
-                    <Badge key={index} variant="outline" className="text-xs">
-                      {skill}
-                    </Badge>
-                  ))}
-                </div>
+            <div>
+              <h4 className="font-medium mb-2">Preceptor Information</h4>
+              <div className="space-y-1 text-sm">
+                <div>Name: {shift.preceptor}</div>
               </div>
             </div>
 
@@ -646,11 +626,7 @@ export default function StudentMyShifts() {
             {/* Leadership Call Evaluation Section - Only for Leadership Shifts */}
             {shift.type === 'leadership_shift' && (
               <div>
-                <div className="flex items-center justify-between mb-4">
-                  <h4 className="font-medium flex items-center gap-2">
-                    <ClipboardCheck className="h-4 w-4 text-orange-600" />
-                    Leadership Call Evaluation
-                  </h4>
+                <SectionBar icon={ClipboardCheck} title="Leadership Call Evaluation" color="orange">
                   {!shift.leadershipEvaluation && (docOpen) && (
                     <Button 
                       size="sm" 
@@ -681,7 +657,7 @@ export default function StudentMyShifts() {
                       Available During Shift
                     </Button>
                   )}
-                </div>
+                </SectionBar>
                 
                 {shift.leadershipEvaluations && shift.leadershipEvaluations.length > 0 ? (
                   <div className="space-y-2">
@@ -740,11 +716,7 @@ export default function StudentMyShifts() {
 
             {/* Preceptor Evaluation Section */}
             <div>
-              <div className="flex items-center justify-between mb-4">
-                <h4 className="font-medium flex items-center gap-2">
-                  <Stethoscope className="h-4 w-4" />
-                  Preceptor Evaluation
-                </h4>
+              <SectionBar icon={Stethoscope} title="Preceptor Evaluation" color="green">
                 <div className="flex gap-2">
                   {/* Never closes: a missed evaluation can still be collected later */}
                   {!getShiftEvaluation(shift.id) && docStatus.status !== "upcoming" && docStatus.status !== "awaiting-approval" && (
@@ -758,7 +730,7 @@ export default function StudentMyShifts() {
                     </Button>
                   )}
                 </div>
-              </div>
+              </SectionBar>
               
               {(() => {
                 const evaluation = getShiftEvaluation(shift.id);
@@ -805,11 +777,7 @@ export default function StudentMyShifts() {
 
             {/* PCRs Section */}
             <div>
-              <div className="flex items-center justify-between mb-4">
-                <h4 className="font-medium flex items-center gap-2">
-                  <FileText className="h-4 w-4" />
-                  Patient Care Reports (PCRs)
-                </h4>
+              <SectionBar icon={FileText} title="Patient Care Reports (PCRs)" color="blue">
                 {(docOpen) && (
                   <Button 
                     size="sm"
@@ -831,16 +799,10 @@ export default function StudentMyShifts() {
                 {shift.status === "upcoming" && (
                   <Button size="sm" disabled className="cursor-not-allowed">
                     <Clock className="h-4 w-4 mr-2" />
-                    Shift Not Started
-                  </Button>
-                )}
-                {shift.status === "upcoming" && (
-                  <Button size="sm" disabled className="cursor-not-allowed">
-                    <Clock className="h-4 w-4 mr-2" />
                     Available After Shift
                   </Button>
                 )}
-              </div>
+              </SectionBar>
               
               {shiftPCRs && Array.isArray(shiftPCRs) && shiftPCRs.length > 0 ? (
                 <div className="space-y-2">
@@ -850,7 +812,7 @@ export default function StudentMyShifts() {
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="font-medium text-sm">
-                              {pcr.patientAge}yr {pcr.patientGender}
+                              {pcr.callTime && `${pcr.callTime} • `}{pcr.patientAge}yr {pcr.patientGender}
                             </div>
                             <Badge variant="outline" className="text-xs">
                               {Array.isArray(pcr.chiefComplaint) ? pcr.chiefComplaint.join(", ") : pcr.chiefComplaint}
@@ -900,15 +862,11 @@ export default function StudentMyShifts() {
             {/* Isolated Skills Section - only where the policy allows it, or where skills were already documented */}
             {(skillsAllowed || shiftIsolatedSkills.length > 0) && (
             <div>
-              <div className="flex items-center justify-between mb-4">
-                <h4 className="font-medium flex items-center gap-2">
-                  <ClipboardList className="h-4 w-4" />
-                  Isolated Skills
-                </h4>
+              <SectionBar icon={ClipboardList} title="Isolated Skills" color="purple">
                 {docOpen && skillsAllowed && (
                   <Button 
                     size="sm" 
-                    variant="outline"
+                    className="bg-purple-600 text-white hover:bg-purple-700"
                     onClick={() => {
                       // Navigate directly to the isolated skills form
                       window.location.href = `/isolated-skills-form?shiftId=${shift.id}`;
@@ -930,7 +888,7 @@ export default function StudentMyShifts() {
                     Available After Shift Starts
                   </Button>
                 )}
-              </div>
+              </SectionBar>
               
               {shiftIsolatedSkills && Array.isArray(shiftIsolatedSkills) && shiftIsolatedSkills.length > 0 ? (
                 <div className="space-y-2">

@@ -43,10 +43,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Raised on every sign-in and sign-out, so a slower check that started before one can't undo it
   const changes = useRef(0);
 
-  // Everything already loaded belongs to the last person, so it goes when the person changes
+  // Everything already loaded belongs to the last person, so it goes when the person changes.
+  // With nobody before them there is nothing to remove, and a public page may be waiting on what it just asked for.
   const change = useCallback((next: User | null) => {
     changes.current += 1;
-    if ((next?.id ?? null) !== currentId.current) queryClient.clear();
+    if (currentId.current && next?.id !== currentId.current) queryClient.clear();
     currentId.current = next?.id ?? null;
     setUser(next);
   }, []);

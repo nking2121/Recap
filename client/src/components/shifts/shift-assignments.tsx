@@ -4,6 +4,7 @@ import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { siteAssignsUnits } from "@shared/shiftPolicies";
 
 export interface ShiftSignup {
   scheduledShiftId: string;
@@ -15,10 +16,9 @@ export interface ShiftSignup {
   startTime: string | null;
   endTime: string | null;
   preceptorName: string | null;
-  preceptorEmail: string | null;
 }
 
-type Assignment = { unit: string; startTime: string; endTime: string; preceptorName: string; preceptorEmail: string };
+type Assignment = { unit: string; startTime: string; endTime: string; preceptorName: string };
 
 const toMinutes = (time: string) => {
   const [hours, minutes] = time.split(":").map(Number);
@@ -36,6 +36,7 @@ function endTimeFor(startTime: string, shift: { startTime: string; endTime: stri
 export function ShiftAssignments({ shift, signups, slots }: { shift: any; signups: ShiftSignup[]; slots: number }) {
   // Only unsaved edits live here, so a background refresh never wipes what is being typed
   const [edits, setEdits] = useState<Record<string, Partial<Assignment>>>({});
+  const assignsUnits = siteAssignsUnits(shift.shiftType);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -44,7 +45,6 @@ export function ShiftAssignments({ shift, signups, slots }: { shift: any; signup
     startTime: signup.startTime ?? "",
     endTime: signup.endTime ?? "",
     preceptorName: signup.preceptorName ?? "",
-    preceptorEmail: signup.preceptorEmail ?? "",
     ...edits[signup.scheduledShiftId],
   });
   const edit = (signup: ShiftSignup, change: Partial<Assignment>) =>
@@ -54,11 +54,6 @@ export function ShiftAssignments({ shift, signups, slots }: { shift: any; signup
   const incomplete = changed.some(signup => {
     const { startTime, endTime } = valueOf(signup);
     return Boolean(startTime) !== Boolean(endTime);
-  });
-
-  const badEmail = changed.some(signup => {
-    const email = valueOf(signup).preceptorEmail.trim();
-    return email !== "" && !/^\S+@\S+\.\S+$/.test(email);
   });
 
   const saveMutation = useMutation({
@@ -98,7 +93,9 @@ export function ShiftAssignments({ shift, signups, slots }: { shift: any; signup
       ) : (
         <>
           <p className="mt-1 text-muted-foreground">
-            Enter the unit, times and preceptor the site assigned to each student.
+            {assignsUnits
+              ? "Enter the unit, times and preceptor the site assigned to each student."
+              : `Everyone works ${shift.startTime} - ${shift.endTime}. Enter the preceptor the site assigned to each student.`}
           </p>
           <div className="mt-3 space-y-3">
             {signups.map(signup => {
@@ -127,7 +124,7 @@ export function ShiftAssignments({ shift, signups, slots }: { shift: any; signup
               return (
                 <fieldset key={signup.scheduledShiftId} className="rounded-md border bg-background p-3">
                   <legend className="px-1 font-medium">{signup.name}</legend>
-                  <div className="grid grid-cols-3 gap-2">
+                  {assignsUnits && <div className="mb-2 grid grid-cols-3 gap-2">
                     <label className="space-y-1 text-xs text-muted-foreground">
                       Unit
                       <Input
@@ -160,40 +157,27 @@ export function ShiftAssignments({ shift, signups, slots }: { shift: any; signup
                         onChange={e => edit(signup, { endTime: e.target.value })}
                       />
                     </label>
-                  </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <label className="space-y-1 text-xs text-muted-foreground">
-                      Preceptor name
-                      <Input
-                        aria-label={`Preceptor name for ${signup.name}`}
-                        className="text-foreground"
-                        value={value.preceptorName}
-                        onChange={e => edit(signup, { preceptorName: e.target.value })}
-                      />
-                    </label>
-                    <label className="space-y-1 text-xs text-muted-foreground">
-                      Preceptor email
-                      <Input
-                        aria-label={`Preceptor email for ${signup.name}`}
-                        className="text-foreground"
-                        type="email"
-                        value={value.preceptorEmail}
-                        onChange={e => edit(signup, { preceptorEmail: e.target.value })}
-                      />
-                    </label>
-                  </div>
+                  </div>}
+                  <label className="block space-y-1 text-xs text-muted-foreground">
+                    Preceptor name
+                    <Input
+                      aria-label={`Preceptor name for ${signup.name}`}
+                      className="text-foreground"
+                      value={value.preceptorName}
+                      onChange={e => edit(signup, { preceptorName: e.target.value })}
+                    />
+                  </label>
                 </fieldset>
               );
             })}
           </div>
           <div className="mt-3 flex items-center justify-end gap-3">
             {incomplete && <span className="text-destructive">Enter both a start and an end time.</span>}
-            {badEmail && <span className="text-destructive">Enter a valid preceptor email.</span>}
             <Button
               type="button"
               size="sm"
               onClick={() => saveMutation.mutate()}
-              disabled={changed.length === 0 || incomplete || badEmail || saveMutation.isPending}
+              disabled={changed.length === 0 || incomplete || saveMutation.isPending}
             >
               {saveMutation.isPending ? "Saving..." : "Save Assignments"}
             </Button>

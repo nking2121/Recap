@@ -457,6 +457,7 @@ export const patientCareReports = pgTable("patient_care_reports", {
   studentId: varchar("student_id").notNull().references(() => users.id),
   shiftId: varchar("shift_id").notNull().references(() => shifts.id),
   cohortId: varchar("cohort_id").references(() => cohorts.id),
+  callTime: text("call_time"), // HH:MM; null on PCRs from before it was asked
   patientAge: integer("patient_age"),
   patientGender: text("patient_gender"),
   chiefComplaint: text("chief_complaint").notNull(),
@@ -692,6 +693,8 @@ export const insertPatientCareReportSchema = createInsertSchema(patientCareRepor
   reviewedAt: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  callTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter the time as HH:MM"),
 });
 
 export const insertIsolatedSkillsReportSchema = createInsertSchema(isolatedSkillsReports).omit({

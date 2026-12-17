@@ -1,6 +1,6 @@
 import { Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormSection } from "@/components/forms/form-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { hasReading, sortVitals, VITAL_READINGS, type VitalReadings, type VitalSet } from "@shared/vitalSigns";
@@ -8,9 +8,8 @@ import { hasReading, sortVitals, VITAL_READINGS, type VitalReadings, type VitalS
 /** A set being typed. It has an id when it changes one that was already added. */
 export type VitalDraft = VitalReadings & { id?: string; time: string };
 
-export const newVitalDraft = (): VitalDraft => ({
-  time: new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
-});
+/** The time starts blank: PCRs are often written hours after the call, so the time now would be wrong. */
+export const EMPTY_VITALS: VitalDraft = { time: "" };
 
 const describe = (vitals: VitalSet) => {
   const { bp_systolic, bp_diastolic } = vitals;
@@ -54,12 +53,12 @@ export function VitalSignsCard({ isAdding, vitals, draft, unsavedWarning, onDraf
   return (
     <>
       {isAdding && (
-        <Card className="mt-6" id="vital-signs-entry">
-          <CardHeader>
-            <CardTitle>{draft.id ? "Change Vital Signs" : "Add Vital Signs"}</CardTitle>
-            <CardDescription>Fill in what you measured and the time you took it. Add each set on its own.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
+        <FormSection
+          id="vital-signs-entry" icon={Activity} color="blue"
+          title={draft.id ? "Change Vital Signs" : "Add Vital Signs"}
+          hint="Fill in what you measured and the time you took it. Add each set on its own."
+        >
+          <div className="space-y-4">
             <div className="grid grid-cols-2 items-end gap-4 md:grid-cols-5">
               <div className="space-y-1">
                 <Label htmlFor="vital-time">Time Taken <span className="text-destructive">*</span></Label>
@@ -90,18 +89,18 @@ export function VitalSignsCard({ isAdding, vitals, draft, unsavedWarning, onDraf
             <div className="flex flex-wrap items-center justify-end gap-2">
               {missing && <p className="mr-auto text-sm text-muted-foreground">{missing}</p>}
               {(draft.id || hasReading(draft)) && (
-                <Button type="button" variant="outline" onClick={() => onDraftChange(newVitalDraft())}>
+                <Button type="button" variant="outline" onClick={() => onDraftChange(EMPTY_VITALS)}>
                   {draft.id ? "Cancel Changes" : "Clear"}
                 </Button>
               )}
               <Button type="button" disabled={!!missing} onClick={save}>{draft.id ? "Save Changes" : "Add Set"}</Button>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </FormSection>
       )}
 
       {vitals.length > 0 && (
-        <div className="mt-6 space-y-3 rounded-lg border border-green-200 bg-green-50 p-4">
+        <div className="space-y-3 rounded-xl border-2 border-green-500 shadow-lg bg-green-50 p-4">
           <h3 className="text-lg font-medium text-green-800">Recorded Vital Signs ({vitals.length})</h3>
           {vitals.map(set => (
             <div key={set.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white p-3">

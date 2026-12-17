@@ -30,7 +30,6 @@ const PAGE_ROLES: Record<string, Role[]> = {
   "/instructor-my-lab-shifts": ["instructor"],
   "/instructor-shift-signup": ["instructor"],
   "/instructor-lab-form": ["instructor", "admin"],
-  "/lab-session-scheduling": ["instructor", "admin"],
 };
 
 /** Sends people who aren't signed in to the login page, and everyone else to a page meant for them */

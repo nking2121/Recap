@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { CheckCircle, XCircle } from "lucide-react";
+import { CheckCircle, Syringe, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormSection } from "@/components/forms/form-section";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +12,7 @@ import { SkillPicker } from "./skill-picker";
 export type AddedIntervention = PcrIntervention & { id: string };
 
 /** The details a student filled in, with their labels. Older PCRs may hold some the form no longer asks for. */
-const describeDetails = ({ type, details }: PcrIntervention) =>
+export const describeDetails = ({ type, details }: Pick<PcrIntervention, "type" | "details">) =>
   Object.entries(details).filter(([, value]) => value).map(([key, value]) => {
     const label = findShiftSkill(type)?.fields.find(field => field.key === key)?.label
       ?? key.replace(/-/g, " ").replace(/^./, letter => letter.toUpperCase());
@@ -42,19 +42,16 @@ export function InterventionsCard({ isAdding, interventions, onChange }: {
   return (
     <>
       {isAdding && (
-        <Card className="mt-6">
-          <CardHeader>
-            <CardTitle>Add Interventions</CardTitle>
-            <CardDescription>Tap each skill you did. If you did one twice, add it twice.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <SkillPicker counts={counts} onPick={skill => setOpen({ skill })} />
-          </CardContent>
-        </Card>
+        <FormSection
+          icon={Syringe} color="blue" title="Add Interventions"
+          hint="Tap each skill you did. If you did one twice, add it twice."
+        >
+          <SkillPicker counts={counts} onPick={skill => setOpen({ skill })} />
+        </FormSection>
       )}
 
       {interventions.length > 0 && (
-        <div className="mt-6 space-y-3 rounded-lg border border-green-200 bg-green-50 p-4">
+        <div className="space-y-3 rounded-xl border-2 border-green-500 shadow-lg bg-green-50 p-4">
           <h3 className="text-lg font-medium text-green-800">Performed on this patient ({interventions.length})</h3>
           {interventions.map(item => {
             const skill = findShiftSkill(item.type);
