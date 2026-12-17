@@ -17,6 +17,7 @@ import { useStateForm } from "@/hooks/use-state-form";
 import { FormSectionCard } from "@/components/progress/form-section";
 import { DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
 import { findShiftSkill } from "@shared/shiftSkills";
+import { readVitals } from "@shared/vitalSigns";
 import {
   ArrowLeft, User, Calendar, Clock, Lock, Unlock, Edit, MapPin,
   Activity, GraduationCap, ChevronDown, ChevronRight,
@@ -46,9 +47,7 @@ const fmtDate = (dateStr: string | null | undefined) => {
 // ── Full PCR Dialog ───────────────────────────────────────────────────────────
 
 function PCRDialog({ pcr, onClose }: { pcr: any; onClose: () => void }) {
-  // vitalSigns is keyed by time: { "13:48": { hr, bp_systolic, bp_diastolic, rr, spo2, etco2, bgl, temp, gcs } }
-  const vitalsObj = pcr.vitalSigns ?? pcr.vital_signs ?? {};
-  const vitalsEntries = Object.entries(vitalsObj) as [string, any][];
+  const vitalSets = readVitals(pcr.vitalSigns ?? pcr.vital_signs);
 
   // interventions is keyed by id: { "id": { category, type, details: {} } }
   const interventionsObj = pcr.interventions ?? {};
@@ -58,7 +57,7 @@ function PCRDialog({ pcr, onClose }: { pcr: any; onClose: () => void }) {
   const medicationsObj = pcr.medications ?? {};
   const medicationList = Object.values(medicationsObj) as any[];
 
-  const hasVitals = vitalsEntries.length > 0;
+  const hasVitals = vitalSets.length > 0;
   const hasInterventions = interventionList.length > 0;
   const hasMedications = medicationList.length > 0;
 
@@ -114,11 +113,11 @@ function PCRDialog({ pcr, onClose }: { pcr: any; onClose: () => void }) {
             </h4>
             {hasVitals ? (
               <div className="space-y-3">
-                {vitalsEntries.map(([time, v]) => {
+                {vitalSets.map(v => {
                   const val = (x: any) => (x !== undefined && x !== null && x !== "") ? x : "—";
                   return (
-                    <div key={time} className="bg-gray-50 rounded p-3 border">
-                      <div className="text-xs font-semibold text-blue-700 mb-2">@ {time}</div>
+                    <div key={v.id} className="bg-gray-50 rounded p-3 border">
+                      <div className="text-xs font-semibold text-blue-700 mb-2">@ {v.time}</div>
                       <div className="grid grid-cols-4 gap-x-4 gap-y-2 text-sm">
                         <div><span className="text-xs text-muted-foreground block">HR</span>{val(v.hr)}</div>
                         <div><span className="text-xs text-muted-foreground block">BP</span>{val(v.bp_systolic)}/{val(v.bp_diastolic)}</div>

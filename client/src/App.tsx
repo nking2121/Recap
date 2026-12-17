@@ -40,7 +40,6 @@ import PaymentDetails from "@/pages/payment-details";
 import PCRFormPage from "@/pages/pcr-form-page";
 import StudentShiftScheduling from "@/pages/student-shift-scheduling";
 import AdminShiftCalendar from "@/pages/admin-shift-calendar";
-import InstructorShiftCalendar from "@/pages/instructor-shift-calendar";
 import UnifiedShiftCalendar from "@/pages/unified-shift-calendar";
 import ProgramRegistration from "@/pages/program-registration";
 import LeadershipCallFormPage from "@/pages/leadership-call-form-page";
@@ -99,7 +98,6 @@ function Router() {
             <Route path="/manage-instructors" component={ManageInstructors} />
 
             <Route path="/admin-shift-calendar" component={AdminShiftCalendar} />
-            <Route path="/instructor-shift-calendar" component={InstructorShiftCalendar} />
             <Route path="/unified-shift-calendar" component={UnifiedShiftCalendar} />
             <Route path="/student-shift-scheduling" component={StudentShiftScheduling} />
             <Route path="/lab-session-scheduling" component={LabSessionScheduling} />

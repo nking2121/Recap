@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,7 +60,10 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
   const queryClient = useQueryClient();
 
   const form = useForm<InsertSiteEvaluation>({
-    resolver: zodResolver(insertSiteEvaluationSchema),
+    resolver: zodResolver(insertSiteEvaluationSchema.extend({
+      siteName: z.string().min(1, "Choose a site"),
+      evaluatorName: z.string().trim().min(1, "Enter your name"),
+    })),
     defaultValues: {
       siteName: "",
       evaluatorName: "",
@@ -78,10 +82,7 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
 
   const submitMutation = useMutation({
     mutationFn: async (data: InsertSiteEvaluation) => {
-      return apiRequest("/api/site-evaluations", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
+      return apiRequest("POST", "/api/site-evaluations", data);
     },
     onSuccess: () => {
       toast({
@@ -95,7 +96,7 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
     onError: (error: Error) => {
       toast({
         title: "Submission Failed",
-        description: error.message || "Failed to submit site evaluation. Please try again.",
+        description: errorMessage(error),
         variant: "destructive",
       });
     },
@@ -167,7 +168,7 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Site Name *</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select a clinical site" />

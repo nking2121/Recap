@@ -59,7 +59,6 @@ export default function Sidebar({ portalType, isCollapsed = false, onToggleSideb
     { name: "My Lab Shifts", href: "/instructor-my-lab-shifts", icon: Calendar },
     { name: "Lab Schedule", href: "/instructor-shift-signup", icon: Gauge },
     { name: "Lab Session Scheduling", href: "/lab-session-scheduling", icon: Beaker },
-    { name: "Instructor Calendar", href: "/instructor-shift-calendar", icon: Calendar },
   ];
 
   let navigation: typeof baseStudentNav = baseStudentNav;

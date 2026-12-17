@@ -14,7 +14,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Calendar, Plus, Clock, MapPin, Users, User, Filter, X, GraduationCap, UserCheck, Beaker, FlaskConical, Stethoscope, Building2, Settings } from "lucide-react";
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMonths, subMonths, isToday, isSameMonth } from "date-fns";
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMonths, subMonths, isToday, isSameMonth, getDay } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
@@ -735,6 +735,8 @@ export default function UnifiedShiftCalendar() {
                
                {/* Calendar Days */}
                <div className="grid grid-cols-7 gap-1">
+                 {/* Empty cells so the 1st lands on the right weekday */}
+                 {Array.from({ length: getDay(monthStart) }, (_, i) => <div key={`empty-${i}`} />)}
                  {monthDays.map(day => {
                    const dayShifts = getShiftsForDay(day).filter(filteredShifts);
                    

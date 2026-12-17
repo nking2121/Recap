@@ -7,17 +7,17 @@ import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { OutcomeChoice } from "@/components/forms/outcome-choice";
+import { SkillPicker } from "@/components/forms/skill-picker";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { ClipboardList, Send, ArrowLeft } from "lucide-react";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
-import { findShiftSkill, SHIFT_SKILL_GROUPS, SHIFT_SKILLS } from "@shared/shiftSkills";
+import { findShiftSkill } from "@shared/shiftSkills";
 
 const schema = z.object({
-  skillName: z.string().min(1, "Skill name is required"),
+  skillName: z.string().min(1, "Choose a skill"),
   competencyLevel: z.enum(["successful", "unsuccessful"], { required_error: "Please choose whether the skill was successful" }),
 });
 
@@ -34,6 +34,7 @@ export default function IsolatedSkillsForm() {
   const reportId = urlParams.get("reportId");
   const studentId = user?.id;
 
+  const [isChangingSkill, setIsChangingSkill] = useState(false);
   const [skillDetails, setSkillDetails] = useState<Record<string, string>>({});
 
   const { data: shift } = useQuery({
@@ -154,39 +155,31 @@ export default function IsolatedSkillsForm() {
               <FormField
                 control={form.control}
                 name="skillName"
-                render={({ field }) => (
+                render={() => (
                   <FormItem>
-                    <FormLabel>Skill</FormLabel>
-                    <Select
-                      onValueChange={(value) => {
-                        field.onChange(value);
-                        setSkillDetails({});
-                      }}
-                      value={field.value}
-                    >
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select a skill" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {SHIFT_SKILL_GROUPS.map((cat) => (
-                          <SelectGroup key={cat}>
-                            <SelectLabel>{cat}</SelectLabel>
-                            {SHIFT_SKILLS.filter(skill => skill.group === cat).map(skill => (
-                              <SelectItem key={skill.value} value={skill.value}>{skill.label}</SelectItem>
-                            ))}
-                          </SelectGroup>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <p className="text-sm font-medium">Skill</p>
+                    {selectedSkillDef && !isChangingSkill ? (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-blue-600 bg-blue-50 px-3 py-2">
+                        <span className="font-medium text-blue-800">{selectedSkillDef.label}</span>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setIsChangingSkill(true)}>Change</Button>
+                      </div>
+                    ) : (
+                      <SkillPicker
+                        selected={selectedSkillDef?.value ?? ""}
+                        onPick={skill => {
+                          if (skill.value !== selectedSkillDef?.value) setSkillDetails({});
+                          form.setValue("skillName", skill.value, { shouldDirty: true, shouldValidate: true });
+                          setIsChangingSkill(false);
+                        }}
+                      />
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}
               />
 
               {/* Dynamic skill detail fields */}
-              {selectedSkillDef && (
+              {selectedSkillDef && selectedSkillDef.fields.length > 0 && !isChangingSkill && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t">
                   <p className="col-span-full text-sm font-medium text-muted-foreground">
                     {selectedSkillDef.label} Details:

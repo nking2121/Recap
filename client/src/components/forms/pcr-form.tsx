@@ -14,9 +14,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import type { UploadResult } from "@uppy/core";
-import { InterventionPicker, type InterventionDrafts } from "@/components/forms/intervention-picker";
-import { Upload } from "lucide-react";
-import { SHIFT_SKILLS } from "@shared/shiftSkills";
+import { InterventionsCard } from "@/components/forms/interventions-card";
+import { newVitalDraft, VitalSignsCard } from "@/components/forms/vital-signs-card";
+import { hasReading, readVitals, writeVitals } from "@shared/vitalSigns";
+import { Activity, ChevronDown, Syringe, Upload } from "lucide-react";
 
 // Schema that works with both complex tracking and server requirements
 const pcrSchema = z.object({
@@ -88,36 +89,17 @@ interface PCRFormProps {
 
 export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting }: PCRFormProps) {
   const [activeTab, setActiveTab] = useState("patient");
-  const [showInterventions, setShowInterventions] = useState(false);
   const [showVitalSigns, setShowVitalSigns] = useState(false);
-  const [interventionDrafts, setInterventionDrafts] = useState<InterventionDrafts>({});
-  const unaddedSkills = SHIFT_SKILLS.filter(skill => skill.value in interventionDrafts);
+  const [showInterventions, setShowInterventions] = useState(false);
   const [medicationCounter, setMedicationCounter] = useState(0);
-  const [vitalSignsCounter, setVitalSignsCounter] = useState(0);
+  const [vitalDraft, setVitalDraft] = useState(newVitalDraft);
+  const [unsavedVitals, setUnsavedVitals] = useState(false);
 
   // Process initialData to ensure proper format for form
   const processedInitialData = useMemo(() => {
     if (!initialData) return {};
     
     // Convert database JSONB fields to form instances
-    const convertVitalSignsToInstances = (vitalSigns: any) => {
-      if (!vitalSigns || typeof vitalSigns !== 'object') return [];
-      
-      return Object.entries(vitalSigns).map(([time, vitals]: [string, any]) => ({
-        id: `vitals-${time}`,
-        time: time,
-        hr: vitals.hr || "",
-        bp_systolic: vitals.bp_systolic || "",
-        bp_diastolic: vitals.bp_diastolic || "",
-        rr: vitals.rr || "",
-        spo2: vitals.spo2 || "",
-        etco2: vitals.etco2 || "",
-        bgl: vitals.bgl || "",
-        temp: vitals.temp || "",
-        gcs: vitals.gcs || ""
-      }));
-    };
-
     const convertInterventionsToInstances = (interventions: any) => {
       if (!interventions || typeof interventions !== 'object') return [];
       
@@ -166,7 +148,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting 
         : [],
       
       // Complex tracking fields - convert from database JSONB to form instances
-      vitalSignsInstances: convertVitalSignsToInstances(initialData.vitalSigns || initialData.vital_signs),
+      vitalSignsInstances: readVitals(initialData.vitalSigns || initialData.vital_signs),
       interventionInstances: convertInterventionsToInstances(initialData.interventions),
       medicationInstances: convertMedicationsToInstances(initialData.medications),
       
@@ -180,9 +162,6 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting 
 
   // Update counters based on existing data
   useEffect(() => {
-    if (processedInitialData.vitalSignsInstances?.length) {
-      setVitalSignsCounter(processedInitialData.vitalSignsInstances.length);
-    }
     if (processedInitialData.medicationInstances?.length) {
       setMedicationCounter(processedInitialData.medicationInstances.length);
     }
@@ -222,6 +201,17 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting 
     }
   }, [processedInitialData, form]);
 
+  const changeVitalDraft = (draft: typeof vitalDraft) => {
+    setVitalDraft(draft);
+    setUnsavedVitals(false);
+  };
+
+  const toggleVitalSigns = () => {
+    // Start from the time now, unless a set is already being typed
+    if (!showVitalSigns && !vitalDraft.id && !hasReading(vitalDraft)) changeVitalDraft(newVitalDraft());
+    setShowVitalSigns(!showVitalSigns);
+  };
+
   const handleSubmit = (data: PCRFormData) => {
     // Additional validation check
     if (!data.chiefComplaintArray || data.chiefComplaintArray.length === 0) {
@@ -232,12 +222,14 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting 
       return;
     }
 
-    // A ticked skill that was never added would be left off the PCR, so it has to be finished or unticked first
-    if (unaddedSkills.length > 0) {
-      setShowInterventions(true);
+    // Don't lose a set of vital signs that was typed but never added
+    if (hasReading(vitalDraft)) {
+      setShowVitalSigns(true);
+      setUnsavedVitals(true);
+      setTimeout(() => document.getElementById("vital-signs-entry")?.scrollIntoView({ behavior: "smooth", block: "center" }));
       return;
     }
-    
+
     // Convert complex tracking data to server format
     const serverData = {
       ...data,
@@ -248,20 +240,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting 
       pathologyAssessment: data.pathologyAssessment || [],
       
       // Convert vital signs instances to JSON
-      vitalSigns: data.vitalSignsInstances?.reduce((acc, vitals) => {
-        acc[vitals.time] = {
-          hr: vitals.hr,
-          bp_systolic: vitals.bp_systolic,
-          bp_diastolic: vitals.bp_diastolic,
-          rr: vitals.rr,
-          spo2: vitals.spo2,
-          etco2: vitals.etco2,
-          bgl: vitals.bgl,
-          temp: vitals.temp,
-          gcs: vitals.gcs
-        };
-        return acc;
-      }, {} as Record<string, any>) || {},
+      vitalSigns: writeVitals(data.vitalSignsInstances ?? []),
       
       // Convert intervention instances to JSON
       interventions: data.interventionInstances?.reduce((acc, intervention) => {
@@ -519,224 +498,45 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting 
             </CardContent>
           </Card>
 
-          {/* Add Vital Signs and Interventions Buttons */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-            <div className="space-y-2">
-              <Button
+            {[
+              { label: "Vital Signs", icon: Activity, isOpen: showVitalSigns, toggle: toggleVitalSigns },
+              { label: "Interventions", icon: Syringe, isOpen: showInterventions, toggle: () => setShowInterventions(!showInterventions) },
+            ].map(({ label, icon: Icon, isOpen, toggle }) => (
+              <button
+                key={label}
                 type="button"
-                variant="outline"
-                className="w-full h-20 flex flex-col items-center justify-center gap-2 border-2 border-dashed hover:border-solid hover:bg-gray-50"
-                onClick={() => {
-                  setShowVitalSigns(!showVitalSigns);
-                }}
+                aria-expanded={isOpen}
+                onClick={toggle}
+                className={`flex items-center gap-3 rounded-xl border p-4 text-left font-medium transition-all hover:border-blue-300 hover:shadow-sm ${
+                  isOpen ? "border-blue-300 bg-blue-50 text-blue-900" : "border-gray-200 bg-white text-gray-800"
+                }`}
               >
-                <span className="text-lg">📊</span>
-                <span>{showVitalSigns ? "Hide Vital Signs Form" : "Add Vital Signs"}</span>
-              </Button>
-            </div>
-            <div className="space-y-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full h-20 flex flex-col items-center justify-center gap-2 border-2 border-dashed hover:border-solid hover:bg-gray-50"
-                onClick={() => setShowInterventions(!showInterventions)}
-              >
-                <span className="text-lg">🩺</span>
-                <span>{showInterventions ? "Hide Interventions" : "Add Interventions"}</span>
-              </Button>
-            </div>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span className="flex-1">{isOpen ? "Hide" : "Add"} {label}</span>
+                <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} />
+              </button>
+            ))}
           </div>
 
+          <VitalSignsCard
+            isAdding={showVitalSigns}
+            vitals={form.watch("vitalSignsInstances") ?? []}
+            draft={vitalDraft}
+            unsavedWarning={unsavedVitals}
+            onDraftChange={changeVitalDraft}
+            onEdit={vitals => { changeVitalDraft(vitals); setShowVitalSigns(true); }}
+            onChange={vitals => form.setValue("vitalSignsInstances", vitals, { shouldDirty: true })}
+            onSaved={() => { changeVitalDraft(newVitalDraft()); setShowVitalSigns(false); }}
+          />
 
-
-          {/* Vital Signs Form - Shown when button is clicked */}
-          {showVitalSigns && (
-            <div className="mt-6 p-4 bg-blue-50 border-2 border-blue-300 rounded-lg space-y-4">
-              <div className="flex justify-between items-center">
-                <h3 className="text-lg font-medium text-gray-800">Add New Vital Signs</h3>
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={() => {
-                    const currentTime = new Date().toLocaleTimeString('en-US', { 
-                      hour12: false, 
-                      hour: '2-digit', 
-                      minute: '2-digit' 
-                    });
-
-                    const newVitalSigns = {
-                      id: `vitals-${vitalSignsCounter}`,
-                      time: currentTime,
-                      hr: (document.getElementById('temp-hr') as HTMLInputElement)?.value || "",
-                      bp_systolic: (document.getElementById('temp-bp-sys') as HTMLInputElement)?.value || "",
-                      bp_diastolic: (document.getElementById('temp-bp-dia') as HTMLInputElement)?.value || "",
-                      rr: (document.getElementById('temp-rr') as HTMLInputElement)?.value || "",
-                      spo2: (document.getElementById('temp-spo2') as HTMLInputElement)?.value || "",
-                      etco2: (document.getElementById('temp-etco2') as HTMLInputElement)?.value || "",
-                      bgl: (document.getElementById('temp-bgl') as HTMLInputElement)?.value || "",
-                      temp: (document.getElementById('temp-temp') as HTMLInputElement)?.value || "",
-                      gcs: (document.getElementById('temp-gcs') as HTMLInputElement)?.value || ""
-                    };
-
-                    const currentInstances = form.getValues("vitalSignsInstances") || [];
-                    form.setValue("vitalSignsInstances", [...currentInstances, newVitalSigns]);
-                    setVitalSignsCounter(vitalSignsCounter + 1);
-
-                    // Clear the input fields
-                    ['temp-hr', 'temp-bp-sys', 'temp-bp-dia', 'temp-rr', 'temp-spo2', 'temp-etco2', 'temp-bgl', 'temp-temp', 'temp-gcs'].forEach(id => {
-                      const element = document.getElementById(id) as HTMLInputElement;
-                      if (element) element.value = '';
-                    });
-
-                    setShowVitalSigns(false);
-                  }}
-                  className="text-xs"
-                >
-                  Save Vital Signs
-                </Button>
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-sm font-medium text-gray-700">Heart Rate (HR)</label>
-                  <Input id="temp-hr" placeholder="80 bpm" className="text-sm" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700">BP Systolic</label>
-                  <Input id="temp-bp-sys" placeholder="120" className="text-sm" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700">BP Diastolic</label>
-                  <Input id="temp-bp-dia" placeholder="80" className="text-sm" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700">Respiratory Rate (RR)</label>
-                  <Input id="temp-rr" placeholder="16 /min" className="text-sm" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700">SpO2</label>
-                  <Input id="temp-spo2" placeholder="98%" className="text-sm" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700">EtCO2</label>
-                  <Input id="temp-etco2" placeholder="35 mmHg" className="text-sm" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700">Blood Glucose (BGL)</label>
-                  <Input id="temp-bgl" placeholder="100 mg/dL" className="text-sm" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700">Temperature</label>
-                  <Input id="temp-temp" placeholder="98.6°F" className="text-sm" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-700">Glasgow Coma Scale (GCS)</label>
-                  <Input id="temp-gcs" placeholder="15" className="text-sm" />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Display all recorded vital signs */}
-          {(form.watch("vitalSignsInstances")?.length ?? 0) > 0 && (
-            <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg">
-              <h3 className="text-lg font-medium text-green-800 mb-3">Recorded Vital Signs</h3>
-              <div className="space-y-3">
-                {form.watch("vitalSignsInstances")?.map((vitals) => (
-                  <div key={vitals.id} className="p-3 bg-white border rounded-lg">
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <div className="text-sm font-medium text-green-800 mb-2">
-                          Time: {vitals.time || "Not specified"}
-                        </div>
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm text-green-700">
-                          {vitals.hr && <div>HR: {vitals.hr} bpm</div>}
-                          {(vitals.bp_systolic || vitals.bp_diastolic) && (
-                            <div>BP: {vitals.bp_systolic || "?"}/{vitals.bp_systolic || "?"} mmHg</div>
-                          )}
-                          {vitals.rr && <div>RR: {vitals.rr} /min</div>}
-                          {vitals.spo2 && <div>SpO2: {vitals.spo2}%</div>}
-                          {vitals.etco2 && <div>EtCO2: {vitals.etco2} mmHg</div>}
-                          {vitals.bgl && <div>BGL: {vitals.bgl} mg/dL</div>}
-                          {vitals.temp && <div>Temp: {vitals.temp}°F</div>}
-                          {vitals.gcs && <div>GCS: {vitals.gcs}</div>}
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          const currentInstances = form.getValues("vitalSignsInstances") || [];
-                          const updatedInstances = currentInstances.filter(inst => inst.id !== vitals.id);
-                          form.setValue("vitalSignsInstances", updatedInstances);
-                        }}
-                        className="text-red-600 hover:text-red-800 hover:bg-red-100"
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Display all recorded interventions */}
-          {(form.watch("interventionInstances")?.length ?? 0) > 0 && (
-            <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-              <h3 className="text-lg font-medium text-blue-800 mb-3">Recorded Interventions</h3>
-              <div className="space-y-3">
-                {form.watch("interventionInstances")?.map((intervention) => (
-                  <div key={intervention.id} className="p-3 bg-white border rounded-lg">
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <div className="text-sm font-medium text-blue-800 mb-2">
-                          {intervention.category}: {intervention.type}
-                          {intervention.successful === false && <span className="ml-2 text-red-600">(Unsuccessful)</span>}
-                        </div>
-                        {Object.keys(intervention.details).length > 0 && (
-                          <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm text-blue-700">
-                            {Object.entries(intervention.details).map(([key, value]) => (
-                              <div key={key}>{key}: {value}</div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          const currentInstances = form.getValues("interventionInstances") || [];
-                          const updatedInstances = currentInstances.filter(inst => inst.id !== intervention.id);
-                          form.setValue("interventionInstances", updatedInstances, {
-                            shouldValidate: true,
-                            shouldDirty: true,
-                            shouldTouch: true
-                          });
-                        }}
-                        className="text-red-600 hover:text-red-800 hover:bg-red-100"
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {showInterventions && (
-            <InterventionPicker
-              drafts={interventionDrafts}
-              onDraftsChange={setInterventionDrafts}
-              onAdd={(skill, intervention) => {
-                const added = form.getValues("interventionInstances") ?? [];
-                form.setValue("interventionInstances", [...added, { id: `${skill.value}-${Date.now()}`, ...intervention }], { shouldDirty: true });
-              }}
-            />
-          )}
+          <InterventionsCard
+            isAdding={showInterventions}
+            interventions={form.watch("interventionInstances") ?? []}
+            onChange={interventions => form.setValue("interventionInstances", interventions, { shouldDirty: true })}
+          />
 
           {/* Patient Disposition */}
           <Card>
@@ -820,11 +620,6 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting 
           </Card>
 
           {/* Action Buttons */}
-          {unaddedSkills.length > 0 && (
-            <p role="alert" className="text-sm font-medium text-destructive text-right">
-              Not added yet: {unaddedSkills.map(skill => skill.label).join(", ")}. Select Add Intervention for each, or untick it, before submitting.
-            </p>
-          )}
           <div className="flex justify-end space-x-4 pt-4">
             <Button type="button" variant="outline" onClick={onCancel}>
               Cancel

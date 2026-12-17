@@ -46,7 +46,6 @@ export const SHIFT_SKILLS: ShiftSkill[] = [
   { value: "endotracheal-intubation", label: "Endotracheal Intubation", group: "Airway Skills", credit: "endotracheal_intubation", fields: [
     field("size", "Tube Size", "6.0, 7.0, 8.0, etc."),
     field("depth", "Depth (cm)", "21, 23, 25, etc."),
-    field("attempts", "# of Attempts", "1, 2, 3, etc."),
   ] },
   { value: "supraglottic-airway", label: "Supraglottic Airway", group: "Airway Skills", credit: "supraglottic_airway", fields: [
     field("type", "Type", "King LT, i-gel, etc."),
@@ -67,7 +66,6 @@ export const SHIFT_SKILLS: ShiftSkill[] = [
   { value: "iv-access", label: "IV Access", group: "IV/IO/Blood Draw Skills", credit: "iv_access", fields: [
     field("gauge", "Gauge", "18, 20, 22, etc."),
     field("location", "Location", "AC, hand, etc."),
-    field("attempts", "# of Attempts", "1, 2, 3, etc."),
   ] },
   { value: "io-access", label: "IO Access", group: "IV/IO/Blood Draw Skills", credit: "io_access", fields: [
     field("location", "Location", "Tibia, humerus, etc."),

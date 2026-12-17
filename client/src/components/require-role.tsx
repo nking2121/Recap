@@ -29,7 +29,6 @@ const PAGE_ROLES: Record<string, Role[]> = {
   "/instructor-dashboard": ["instructor"],
   "/instructor-my-lab-shifts": ["instructor"],
   "/instructor-shift-signup": ["instructor"],
-  "/instructor-shift-calendar": ["instructor"],
   "/instructor-lab-form": ["instructor", "admin"],
   "/lab-session-scheduling": ["instructor", "admin"],
 };
