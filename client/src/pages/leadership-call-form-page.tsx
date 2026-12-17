@@ -1,6 +1,6 @@
 import { useLocation } from "wouter";
 import { LeadershipCallForm } from "@/components/forms/leadership-call-form";
-import { FormPage } from "@/components/forms/form-section";
+import { ColorPage } from "@/components/layout/color-page";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -17,7 +17,7 @@ export default function LeadershipCallFormPage() {
   };
 
   return (
-    <FormPage
+    <ColorPage
       title="Leadership Call Evaluation"
       description="CoAEMSP Leadership Competency Assessment for Paramedic Students"
       action={
@@ -28,6 +28,6 @@ export default function LeadershipCallFormPage() {
       }
     >
       <LeadershipCallForm onSubmit={handleFormSubmit} onCancel={handleCancel} />
-    </FormPage>
+    </ColorPage>
   );
 }

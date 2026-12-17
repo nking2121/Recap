@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { FormPage } from "@/components/forms/form-section";
+import { ColorPage } from "@/components/layout/color-page";
 import PCRForm from "@/components/forms/pcr-form";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
@@ -126,7 +126,7 @@ export default function PCRFormPage() {
   }
 
   return (
-    <FormPage
+    <ColorPage
       title={`${pcrId ? "Edit" : "New"} Patient Care Report`}
       description={shift && `${shift.title} • ${shift.location}`}
     >
@@ -137,6 +137,6 @@ export default function PCRFormPage() {
         isSubmitting={submitMutation.isPending}
         shiftType={shift?.shiftType}
       />
-    </FormPage>
+    </ColorPage>
   );
 }

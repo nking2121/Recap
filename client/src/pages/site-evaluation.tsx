@@ -1,4 +1,4 @@
-import { FormPage } from "@/components/forms/form-section";
+import { ColorPage } from "@/components/layout/color-page";
 import SiteEvaluationForm from "@/components/forms/site-evaluation-form";
 import { ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 
 export default function SiteEvaluation() {
   return (
-    <FormPage
+    <ColorPage
       title="Site Evaluation"
       description="Help us improve clinical sites by giving honest feedback about your experience"
       action={
@@ -19,6 +19,6 @@ export default function SiteEvaluation() {
       }
     >
       <SiteEvaluationForm />
-    </FormPage>
+    </ColorPage>
   );
 }

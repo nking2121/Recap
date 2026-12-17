@@ -1,3 +1,4 @@
+import { describeAge } from "@shared/patientAge";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -974,7 +975,7 @@ export default function ManageCohorts() {
                   <CardContent className="space-y-3">
                     <div>
                       <span className="font-medium text-gray-600">Age:</span>
-                      <div className="mt-1">{selectedPCR.patientAge} years old</div>
+                      <div className="mt-1">{describeAge(selectedPCR)}</div>
                     </div>
                     <div>
                       <span className="font-medium text-gray-600">Gender:</span>

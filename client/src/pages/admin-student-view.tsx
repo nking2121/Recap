@@ -16,6 +16,7 @@ import { ResetPasswordButton } from "@/components/reset-password-button";
 import { useStateForm } from "@/hooks/use-state-form";
 import { FormSectionCard } from "@/components/progress/form-section";
 import { callTimeLabel, DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
+import { describeAge } from "@shared/patientAge";
 import { findShiftSkill } from "@shared/shiftSkills";
 import { readVitals } from "@shared/vitalSigns";
 import {
@@ -81,7 +82,7 @@ function PCRDialog({ pcr, shiftType, onClose }: { pcr: any; shiftType?: string; 
               {pcr.callTime && (
                 <div className="col-span-2"><span className="text-muted-foreground">{callTimeLabel(shiftType)}:</span> {pcr.callTime}</div>
               )}
-              <div><span className="text-muted-foreground">Age:</span> {pcr.patientAge ?? pcr.patient_age ?? "—"}</div>
+              <div><span className="text-muted-foreground">Age:</span> {describeAge(pcr)}</div>
               <div><span className="text-muted-foreground">Gender:</span> {pcr.patientGender ?? pcr.patient_gender ?? "—"}</div>
               <div className="col-span-2"><span className="text-muted-foreground">Chief Complaint:</span> {pcr.chiefComplaint ?? pcr.chief_complaint ?? "—"}</div>
               {(pcr.patientDisposition ?? pcr.patient_disposition) && (
@@ -596,7 +597,7 @@ export default function AdminStudentView() {
                               <button key={i} onClick={() => setViewingPCR(pcr)}
                                 className="w-full text-left p-2 bg-gray-50 hover:bg-blue-50 rounded border hover:border-blue-300 transition-colors">
                                 <div className="text-xs font-medium">
-                                  {pcr.callTime && `${pcr.callTime} • `}{pcr.patientAge ?? pcr.patient_age ?? "?"} y/o {pcr.patientGender ?? pcr.patient_gender ?? ""}
+                                  {pcr.callTime && `${pcr.callTime} • `}{describeAge(pcr)} {pcr.patientGender ?? pcr.patient_gender ?? ""}
                                 </div>
                                 <div className="text-xs text-muted-foreground truncate">{pcr.chiefComplaint ?? pcr.chief_complaint ?? "—"}</div>
                                 <div className="text-xs text-muted-foreground mt-0.5">

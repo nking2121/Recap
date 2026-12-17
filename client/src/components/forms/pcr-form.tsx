@@ -9,9 +9,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { InterventionsCard } from "@/components/forms/interventions-card";
-import { FormSection } from "@/components/forms/form-section";
+import { PageSection } from "@/components/layout/color-page";
 import { EMPTY_VITALS, VitalSignsCard } from "@/components/forms/vital-signs-card";
 import { callTimeLabel } from "@shared/shiftPolicies";
+import { AGE_UNITS, patientAgeProblem } from "@shared/patientAge";
 import { hasReading, readVitals, writeVitals } from "@shared/vitalSigns";
 import { Activity, Ambulance, ChevronDown, ClipboardList, NotebookPen, Stethoscope, Syringe, User } from "lucide-react";
 
@@ -19,7 +20,8 @@ import { Activity, Ambulance, ChevronDown, ClipboardList, NotebookPen, Stethosco
 const pcrSchema = z.object({
   // Required fields for EMS documentation
   callTime: z.string({ message: "Enter the time" }).min(1, "Enter the time"),
-  patientAge: z.coerce.number().min(0, "Patient age must be a positive number"),
+  patientAge: z.number({ message: "Enter the age" }),
+  patientAgeUnit: z.enum(AGE_UNITS).optional(), // years unless months is chosen
   patientGender: z.string().min(1, "Patient gender is required"),
   chiefComplaint: z.string().optional(), // This will be populated from chiefComplaintArray
   patientDisposition: z.string().min(1, "Patient disposition is required"),
@@ -130,7 +132,8 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
     return {
       // Basic fields - handle database underscore naming vs JavaScript camelCase
       callTime: initialData.callTime || "",
-      patientAge: initialData.patientAge || initialData.patient_age || 0,
+      patientAge: initialData.patientAge ?? initialData.patient_age ?? undefined,
+      patientAgeUnit: initialData.patientAgeUnit,
       patientGender: initialData.patientGender || initialData.patient_gender || "",
       patientDisposition: initialData.patientDisposition || initialData.patient_disposition || "",
       transportDestination: initialData.transportDestination || initialData.transport_destination || "",
@@ -170,7 +173,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
     resolver: zodResolver(pcrSchema),
     defaultValues: {
       callTime: "",
-      patientAge: 0,
+      patientAge: undefined,
       patientGender: "",
       chiefComplaint: "",
       vitalSigns: {},
@@ -201,12 +204,21 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
     }
   }, [processedInitialData, form]);
 
+  const age = form.watch("patientAge");
+  const ageUnit = form.watch("patientAgeUnit") ?? "years";
+  const ageProblem = age === undefined ? "" : patientAgeProblem(age, ageUnit);
+
   const changeVitalDraft = (draft: typeof vitalDraft) => {
     setVitalDraft(draft);
     setUnsavedVitals(false);
   };
 
   const handleSubmit = (data: PCRFormData) => {
+    if (patientAgeProblem(data.patientAge, data.patientAgeUnit ?? "years")) {
+      form.setFocus("patientAge");
+      return;
+    }
+
     // Additional validation check
     if (!data.chiefComplaintArray || data.chiefComplaintArray.length === 0) {
       return;
@@ -274,7 +286,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
       <Form {...form}>
         <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
           {/* Patient Demographics */}
-          <FormSection icon={User} color="blue" title="Patient Information">
+          <PageSection icon={User} color="blue" title="Patient Information">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <FormField
                   control={form.control}
@@ -296,14 +308,32 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Age *</FormLabel>
-                      <FormControl>
-                        <Input 
-                          type="number" 
-                          placeholder="25" 
-                          {...field}
-                          onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
-                        />
-                      </FormControl>
+                      <div className="flex gap-2">
+                        <FormControl>
+                          <Input
+                            type="number"
+                            {...field}
+                            value={field.value ?? ""}
+                            onChange={(e) => field.onChange(e.target.value === "" ? undefined : parseInt(e.target.value))}
+                          />
+                        </FormControl>
+                        <div className="flex shrink-0 overflow-hidden rounded-md border" role="group" aria-label="Age in">
+                          {AGE_UNITS.map(unit => (
+                            <button
+                              key={unit}
+                              type="button"
+                              aria-pressed={unit === ageUnit}
+                              onClick={() => form.setValue("patientAgeUnit", unit, { shouldDirty: true })}
+                              className={`px-3 text-sm font-medium capitalize transition-colors ${
+                                unit === ageUnit ? "bg-blue-600 text-white" : "bg-background hover:bg-muted"
+                              }`}
+                            >
+                              {unit}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {ageProblem && <p role="alert" className="text-sm font-medium text-destructive">{ageProblem}</p>}
                       <FormMessage />
                     </FormItem>
                   )}
@@ -331,10 +361,10 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                   )}
                 />
               </div>
-          </FormSection>
+          </PageSection>
 
           {/* Chief Complaint - Checkbox Selection */}
-          <FormSection icon={Stethoscope} color="orange" title="Chief Complaint" hint="Select up to 2" required>
+          <PageSection icon={Stethoscope} color="orange" title="Chief Complaint" hint="Select up to 2" required>
               <FormField
                 control={form.control}
                 name="chiefComplaintArray"
@@ -411,12 +441,12 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                   </FormItem>
                 )}
               />
-          </FormSection>
+          </PageSection>
 
 
 
           {/* Patient Assessment by Pathology */}
-          <FormSection icon={ClipboardList} color="purple" title="Patient Assessment by Pathology" hint="Select up to 2" required>
+          <PageSection icon={ClipboardList} color="purple" title="Patient Assessment by Pathology" hint="Select up to 2" required>
               <div className="space-y-4">
                 <FormField
                   control={form.control}
@@ -473,7 +503,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                   )}
                 />
               </div>
-          </FormSection>
+          </PageSection>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[
@@ -516,7 +546,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
           />
 
           {/* Disposition and Transport */}
-          <FormSection icon={Ambulance} color="blue" title="Disposition and Transport">
+          <PageSection icon={Ambulance} color="blue" title="Disposition and Transport">
             <div className="space-y-4">
               <FormField
                 control={form.control}
@@ -556,10 +586,10 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                 )}
               />
             </div>
-          </FormSection>
+          </PageSection>
 
           {/* Narrative */}
-          <FormSection icon={NotebookPen} color="purple" title="Narrative" required>
+          <PageSection icon={NotebookPen} color="purple" title="Narrative" required>
               <FormField
                 control={form.control}
                 name="narrative"
@@ -577,7 +607,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                   </FormItem>
                 )}
               />
-          </FormSection>
+          </PageSection>
 
           {/* Action Buttons */}
           <div className="flex justify-end space-x-4 pt-4">

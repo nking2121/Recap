@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { AGE_UNITS } from "./patientAge";
 import { pgTable, text, varchar, timestamp, integer, decimal, jsonb, boolean, date, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -459,6 +460,7 @@ export const patientCareReports = pgTable("patient_care_reports", {
   cohortId: varchar("cohort_id").references(() => cohorts.id),
   callTime: text("call_time"), // HH:MM; null on PCRs from before it was asked
   patientAge: integer("patient_age"),
+  patientAgeUnit: text("patient_age_unit", { enum: AGE_UNITS }).notNull().default("years"),
   patientGender: text("patient_gender"),
   chiefComplaint: text("chief_complaint").notNull(),
   // Additional fields for frontend compatibility
@@ -695,6 +697,7 @@ export const insertPatientCareReportSchema = createInsertSchema(patientCareRepor
   updatedAt: true,
 }).extend({
   callTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter the time as HH:MM"),
+  patientAge: z.number().int().min(0).max(120),
 });
 
 export const insertIsolatedSkillsReportSchema = createInsertSchema(isolatedSkillsReports).omit({

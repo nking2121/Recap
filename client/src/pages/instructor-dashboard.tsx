@@ -1,12 +1,11 @@
 import { isPastLab, useLabSessions, useLabSignup } from "@/hooks/use-lab-sessions";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ColorPage, PageSection } from "@/components/layout/color-page";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { 
   Calendar, 
   Clock,
   Users,
-  GraduationCap,
   CheckCircle
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
@@ -51,32 +50,12 @@ export default function InstructorDashboard() {
   ];
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Instructor Dashboard</h1>
-          <p className="text-muted-foreground">
-            Manage your upcoming shifts and track student progress
-          </p>
-        </div>
-      </div>
-
+    <ColorPage dashboard title="Instructor Dashboard" description="Manage your upcoming shifts and track student progress">
       {/* Three Main Sections */}
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
         
         {/* 1. Upcoming Shifts */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-blue-600" />
-              Upcoming Shifts
-            </CardTitle>
-            <CardDescription>
-              Your scheduled lab sessions
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+        <PageSection icon={Calendar} color="blue" title="Upcoming Shifts" hint="Your scheduled lab sessions">
             <div className="space-y-3">
               {upcomingShifts.length > 0 ? (
                 upcomingShifts.slice(0, 3).map((shift) => (
@@ -99,21 +78,10 @@ export default function InstructorDashboard() {
                 <p className="text-sm text-muted-foreground py-4">No upcoming shifts scheduled</p>
               )}
             </div>
-          </CardContent>
-        </Card>
+        </PageSection>
 
         {/* 2. Open Shifts That Need Instructors */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-orange-600" />
-              Open Shifts
-            </CardTitle>
-            <CardDescription>
-              Lab sessions needing instructors
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+        <PageSection icon={Users} color="orange" title="Open Shifts" hint="Lab sessions needing instructors">
             <div className="space-y-3">
               {shiftsNeedingInstructors.length > 0 ? (
                 shiftsNeedingInstructors.slice(0, 3).map((shift) => (
@@ -141,21 +109,10 @@ export default function InstructorDashboard() {
                 </p>
               )}
             </div>
-          </CardContent>
-        </Card>
+        </PageSection>
 
         {/* 3. Recently Completed Assessments */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CheckCircle className="h-5 w-5 text-green-600" />
-              Recent Assessments
-            </CardTitle>
-            <CardDescription>
-              Recently completed student evaluations
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+        <PageSection icon={CheckCircle} color="green" title="Recent Assessments" hint="Recently completed student evaluations">
             <div className="space-y-3">
               {recentAssessments.map((assessment) => (
                 <div key={assessment.id} className="p-3 border rounded-lg hover:bg-muted/50 transition-colors">
@@ -180,9 +137,8 @@ export default function InstructorDashboard() {
                 </div>
               ))}
             </div>
-          </CardContent>
-        </Card>
+        </PageSection>
       </div>
-    </div>
+    </ColorPage>
   );
 }

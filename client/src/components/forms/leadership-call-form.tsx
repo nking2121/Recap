@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FormSection } from "@/components/forms/form-section";
+import { PageSection } from "@/components/layout/color-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -208,7 +208,7 @@ export function LeadershipCallForm({
       <form onSubmit={form.handleSubmit(handleFormSubmit)} className="space-y-6">
         
         {/* Basic Information */}
-        <FormSection icon={User} color="blue" title="Basic Information" className="space-y-4">
+        <PageSection icon={User} color="blue" title="Basic Information" className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <FormField
                 control={form.control}
@@ -264,10 +264,10 @@ export function LeadershipCallForm({
                 </FormItem>
               )}
             />
-        </FormSection>
+        </PageSection>
 
         {/* Call Information */}
-        <FormSection icon={Ambulance} color="orange" title="Call Information" className="space-y-4">
+        <PageSection icon={Ambulance} color="orange" title="Call Information" className="space-y-4">
             <FormField
               control={form.control}
               name="callType"
@@ -334,10 +334,10 @@ export function LeadershipCallForm({
                 </FormItem>
               )}
             />
-        </FormSection>
+        </PageSection>
 
         {/* CoAEMSP Leadership Competency Questions */}
-        <FormSection
+        <PageSection
           icon={ClipboardCheck} color="purple" title="CoAEMSP Leadership Competency Questions"
           hint={'All questions must be answered with "Yes" for a successful leadership call evaluation'}
           className="space-y-6"
@@ -405,10 +405,10 @@ export function LeadershipCallForm({
                 )}
               />
             ))}
-        </FormSection>
+        </PageSection>
 
         {/* Digital Signature */}
-        <FormSection icon={Signature} color="blue" title="Digital Signature">
+        <PageSection icon={Signature} color="blue" title="Digital Signature">
             <FormField
               control={form.control}
               name="preceptorSignature"
@@ -426,7 +426,7 @@ export function LeadershipCallForm({
                 </FormItem>
               )}
             />
-        </FormSection>
+        </PageSection>
 
         {/* Result Display */}
         {showResult && (

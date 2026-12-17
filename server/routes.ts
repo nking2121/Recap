@@ -17,6 +17,7 @@ import { describeUser, hashPassword, loadUser, signIn, signOut } from "./auth";
 import { accessRules } from "./accessRules";
 import { canEnterLabAssessments, documentationStatus, LAB_INPUT_METHODS, PCR_TIME_LIMITS } from "@shared/shiftPolicies";
 import { formatMoment, shiftStart } from "@shared/shiftTimes";
+import { patientAgeProblem } from "@shared/patientAge";
 import { preceptorEvaluationFormSchema, SUBMITTED_VIA } from "@shared/preceptorEvaluation";
 import { getLabRequirements, getStateForm, type FormLevel, type LabRequirement, type StateForm } from "@shared/stateForms";
 
@@ -1344,6 +1345,8 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     try {
       // The cohort comes from the student's enrollment, so it is never taken from the form
       const { cohortId, ...report } = insertPatientCareReportSchema.omit(reviewFields).parse(req.body);
+      const ageProblem = patientAgeProblem(report.patientAge, report.patientAgeUnit ?? "years");
+      if (ageProblem) return res.status(400).json({ message: ageProblem });
       const problem = await documentationProblem(report.shiftId, report.studentId);
       if (problem) return res.status(403).json({ message: problem });
       res.status(201).json(await storage.createPatientCareReport(report));
@@ -1359,6 +1362,11 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       const existing = await storage.getPatientCareReport(req.params.id);
       if (!existing) {
         return res.status(404).json({ message: "PCR report not found" });
+      }
+      if (changes.patientAge !== undefined || changes.patientAgeUnit !== undefined) {
+        const { patientAge, patientAgeUnit } = { ...existing, ...changes };
+        const ageProblem = patientAge === null ? "" : patientAgeProblem(patientAge, patientAgeUnit);
+        if (ageProblem) return res.status(400).json({ message: ageProblem });
       }
       const problem = await documentationProblem(existing.shiftId, existing.studentId);
       if (problem) return res.status(403).json({ message: problem });

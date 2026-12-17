@@ -3,7 +3,7 @@ import { FileText } from "lucide-react";
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageSection } from "@/components/layout/color-page";
 import { formatShiftDate } from "@/lib/shift-dates";
 import type { ShiftToAudit } from "@shared/shiftPolicies";
 import { formatMoment } from "@shared/shiftTimes";
@@ -19,17 +19,10 @@ export function ShiftsToAuditCard() {
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-          <span className="flex items-center">
-            <FileText className="w-5 h-5 mr-2 text-orange-600" />
-            Completed Student Shifts
-          </span>
-          {shifts && <Badge variant="secondary" className="text-orange-600">{shifts.length} Need Audit</Badge>}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <PageSection
+      icon={FileText} color="orange" title="Completed Student Shifts"
+      badge={shifts && <Badge className="shrink-0 bg-orange-600 hover:bg-orange-600">{shifts.length} Need Audit</Badge>}
+    >
         {isError && <p className="text-sm text-destructive">Completed shifts could not be loaded.</p>}
         {shifts?.length === 0 && <p className="text-sm text-muted-foreground">Every finished shift has been audited</p>}
         <div className="space-y-3 max-h-96 overflow-y-auto">
@@ -53,7 +46,6 @@ export function ShiftsToAuditCard() {
             </div>
           ))}
         </div>
-      </CardContent>
-    </Card>
+    </PageSection>
   );
 }

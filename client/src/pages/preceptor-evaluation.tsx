@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle, Clock, HeartHandshake, Loader2, MessageSquare, PenLine, Phone, Send, Stethoscope, User, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FormPage, FormSection } from "@/components/forms/form-section";
+import { ColorPage, PageSection } from "@/components/layout/color-page";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -181,18 +181,18 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
   );
 
   return (
-    <FormPage title="Preceptor Evaluation" description="RECAP">
+    <ColorPage title="Preceptor Evaluation" description="RECAP">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(data => submit.mutate(data))} className="space-y-6" noValidate>
-          <FormSection icon={User} color="blue" title="You are evaluating" className="text-sm space-y-1">
+          <PageSection icon={User} color="blue" title="You are evaluating" className="text-sm space-y-1">
               <p className="text-xl font-semibold">{request.studentName}</p>
               {request.level && <p>{LEVEL_NAMES[request.level] ?? request.level} student</p>}
               <p>{request.shiftTitle}</p>
               {request.site !== request.shiftTitle && <p>{request.site}</p>}
               <p>{formatShiftDate(request.shiftDate)}</p>
-          </FormSection>
+          </PageSection>
 
-          <FormSection icon={UserCheck} color="blue" title="Your Information" className="space-y-4">
+          <PageSection icon={UserCheck} color="blue" title="Your Information" className="space-y-4">
               <FormField control={form.control} name="preceptorName" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Preceptor Name *</FormLabel>
@@ -214,27 +214,27 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
                   <FormMessage />
                 </FormItem>
               )} />
-          </FormSection>
+          </PageSection>
 
-          <FormSection icon={Clock} color="orange" title="Punctuality & Shift Commitment" required>
+          <PageSection icon={Clock} color="orange" title="Punctuality & Shift Commitment" required>
             {choiceField("punctualityComplete", PUNCTUALITY_STATEMENT, TRUE_FALSE)}
-          </FormSection>
+          </PageSection>
 
-          <FormSection icon={Stethoscope} color="purple" title="Clinical Performance" required hint="Rate the student in each area" className="space-y-6">
+          <PageSection icon={Stethoscope} color="purple" title="Clinical Performance" required hint="Rate the student in each area" className="space-y-6">
               {CLINICAL_AREAS.map(area => choiceField(area.name, area.label, CLINICAL_RATINGS, area.description))}
-          </FormSection>
+          </PageSection>
 
-          <FormSection icon={HeartHandshake} color="orange" title="Professional Conduct" required hint="Is each statement true or false?" className="space-y-6">
+          <PageSection icon={HeartHandshake} color="orange" title="Professional Conduct" required hint="Is each statement true or false?" className="space-y-6">
               {CONDUCT_AREAS.map(area => choiceField(area.name, area.label, TRUE_FALSE, area.description))}
-          </FormSection>
+          </PageSection>
 
-          <FormSection icon={MessageSquare} color="blue" title="Comments" hint="Optional" className="space-y-4">
+          <PageSection icon={MessageSquare} color="blue" title="Comments" hint="Optional" className="space-y-4">
               {commentField("strengths", "Student Strengths", "Key strengths you saw during this shift")}
               {commentField("areasForImprovement", "Areas for Improvement", "Where the student can improve, and how")}
               {commentField("additionalComments", "Additional Comments", "Anything else about the student's performance")}
-          </FormSection>
+          </PageSection>
 
-          <FormSection icon={Phone} color="purple" title="Clinical Coordinator Contact" className="space-y-4">
+          <PageSection icon={Phone} color="purple" title="Clinical Coordinator Contact" className="space-y-4">
               <FormField control={form.control} name="contactCoordinator" render={({ field }) => (
                 <FormItem className="flex items-start gap-3 space-y-0">
                   <FormControl><Checkbox checked={field.value} onCheckedChange={checked => field.onChange(checked === true)} /></FormControl>
@@ -253,9 +253,9 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
                   </FormItem>
                 )} />
               )}
-          </FormSection>
+          </PageSection>
 
-          <FormSection icon={PenLine} color="blue" title="Signature" required>
+          <PageSection icon={PenLine} color="blue" title="Signature" required>
               <FormField control={form.control} name="preceptorSignature" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Type your full name</FormLabel>
@@ -264,7 +264,7 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
                   <FormMessage />
                 </FormItem>
               )} />
-          </FormSection>
+          </PageSection>
 
           <div className="space-y-3 pb-8">
             {needsAttention && (
@@ -278,6 +278,6 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
           </div>
         </form>
       </Form>
-    </FormPage>
+    </ColorPage>
   );
 }

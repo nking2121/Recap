@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { Calendar, ChevronRight, ClipboardCheck, type LucideIcon } from "lucide-react";
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageSection } from "@/components/layout/color-page";
 import type { ShiftSignup } from "@/components/shifts/shift-assignments";
 import { useLabSessions } from "@/hooks/use-lab-sessions";
 
@@ -37,7 +37,7 @@ export function TodaysSchedule() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <ScheduleCard title="Student Schedule" icon={Calendar} iconClass="text-blue-600" noun="shift" count={shiftsToday?.length} failed={shifts.isError}>
+      <ScheduleCard title="Student Schedule" icon={Calendar} color="blue" noun="shift" count={shiftsToday?.length} failed={shifts.isError}>
         {shiftsToday?.map(({ signups, ...shift }) => {
           const slots = shift.studentSlots || 1;
           return (
@@ -63,7 +63,7 @@ export function TodaysSchedule() {
         })}
       </ScheduleCard>
 
-      <ScheduleCard title="Lab Shift Schedule" icon={ClipboardCheck} iconClass="text-green-600" noun="lab" count={labsToday?.length} failed={labs.isError}>
+      <ScheduleCard title="Lab Shift Schedule" icon={ClipboardCheck} color="green" noun="lab" count={labsToday?.length} failed={labs.isError}>
         {labsToday?.map(lab => (
           <ScheduleRow key={lab.id} href={`/lab-session-scheduling?session=${lab.id}`} look="border-green-500 bg-green-50 hover:bg-green-100">
             <div className="min-w-0 flex-1">
@@ -77,10 +77,10 @@ export function TodaysSchedule() {
   );
 }
 
-function ScheduleCard({ title, icon: Icon, iconClass, noun, count, failed, children }: {
+function ScheduleCard({ title, icon: Icon, color, noun, count, failed, children }: {
   title: string;
   icon: LucideIcon;
-  iconClass: string;
+  color: "blue" | "green";
   noun: string;
   /** Undefined until loaded */
   count: number | undefined;
@@ -88,11 +88,7 @@ function ScheduleCard({ title, icon: Icon, iconClass, noun, count, failed, child
   children: ReactNode;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center"><Icon className={`w-5 h-5 mr-2 ${iconClass}`} />{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <PageSection icon={Icon} color={color} title={title} className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-semibold text-lg">{format(new Date(), "EEEE, MMMM d, yyyy")}</h3>
           {count !== undefined && <span className="text-xs text-muted-foreground">{count} {noun}{count === 1 ? "" : "s"} today</span>}
@@ -107,8 +103,7 @@ function ScheduleCard({ title, icon: Icon, iconClass, noun, count, failed, child
             </div>
           )}
         </div>
-      </CardContent>
-    </Card>
+    </PageSection>
   );
 }
 

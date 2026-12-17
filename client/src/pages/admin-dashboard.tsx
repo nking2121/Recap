@@ -1,21 +1,8 @@
-import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { 
-  Users, 
-  GraduationCap, 
-  Calendar, 
-  BarChart3, 
-  TrendingUp, 
-  Clock,
-  CheckCircle,
-  ArrowRight,
-  UserCheck,
-  Target,
-} from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowRight, BarChart3, Calendar, GraduationCap, Users, Zap } from "lucide-react";
+import { ColorPage, PageSection, StatCard } from "@/components/layout/color-page";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { AdminEvaluationsCard } from "@/components/evaluations/admin-evaluations-card";
 import { TodaysSchedule } from "@/components/todays-schedule";
 import { ShiftsToAuditCard } from "@/components/shifts-to-audit-card";
@@ -34,84 +21,18 @@ export default function AdminDashboard() {
   // Calculate metrics
   const totalStudents = Array.isArray(currentEnrollments) ? currentEnrollments.filter((enrollment: any) => enrollment.status === 'active').length : 0;
   const activeCohorts = Array.isArray(cohorts) ? cohorts.filter((cohort: any) => cohort.status === 'active').length : 0;
-  
-
-
-  // Debug: Log data for troubleshooting
-  useEffect(() => {
-    console.log("Admin Dashboard Data:", {
-      cohorts: cohorts?.length || 0,
-      currentEnrollments: currentEnrollments?.length || 0,
-      totalStudents
-    });
-  }, [cohorts, currentEnrollments, totalStudents]);
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Welcome Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground mb-2">Admin Dashboard</h1>
-        <p className="text-lg text-muted-foreground">Manage EMS training programs and track student progress</p>
-        
-
-      </div>
-
-      {/* Key Metrics */}
+    <ColorPage dashboard title="Admin Dashboard" description="Manage EMS training programs and track student progress">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <p className="text-sm font-medium text-muted-foreground">Total Students</p>
-                <p className="text-3xl font-bold text-foreground">{totalStudents}</p>
-                <p className="text-sm text-blue-600 font-medium mt-1 flex items-center">
-                  <TrendingUp className="w-4 h-4 mr-1" />
-                  Active learners
-                </p>
-              </div>
-              <div className="flex flex-col items-end space-y-2">
-                <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                  <Users className="text-blue-600 w-6 h-6" />
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <p className="text-sm font-medium text-muted-foreground">Active Cohorts</p>
-                <p className="text-3xl font-bold text-foreground">{activeCohorts}</p>
-                <p className="text-sm text-green-600 font-medium mt-1 flex items-center">
-                  <GraduationCap className="w-4 h-4 mr-1" />
-                  Training programs
-                </p>
-              </div>
-              <div className="flex flex-col items-end space-y-2">
-                <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                  <GraduationCap className="text-green-600 w-6 h-6" />
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <StatCard icon={Users} label="Total Students" value={totalStudents} color="blue" />
+        <StatCard icon={GraduationCap} label="Active Cohorts" value={activeCohorts} color="green" />
       </div>
-
-
 
       <TodaysSchedule />
 
       {/* Quick Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <UserCheck className="w-5 h-5 mr-2 text-blue-600" />
-            Quick Actions
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+      <PageSection icon={Zap} color="purple" title="Quick Actions" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           <Button 
             variant="outline" 
             className="w-full justify-between h-auto p-3"
@@ -159,12 +80,11 @@ export default function AdminDashboard() {
             </div>
             <ArrowRight className="w-4 h-4 text-muted-foreground" />
             </Button>
-        </CardContent>
-      </Card>
+      </PageSection>
 
       <AdminEvaluationsCard />
 
       <ShiftsToAuditCard />
-    </div>
+    </ColorPage>
   );
 }

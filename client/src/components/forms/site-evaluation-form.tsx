@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import { FormSection } from "@/components/forms/form-section";
+import { PageSection } from "@/components/layout/color-page";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -142,7 +142,7 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         {/* Site Information */}
-        <FormSection icon={MapPin} color="blue" title="Site Information">
+        <PageSection icon={MapPin} color="blue" title="Site Information">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <FormField
               control={form.control}
@@ -169,10 +169,10 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
               )}
             />
           </div>
-        </FormSection>
+        </PageSection>
 
         {/* Evaluator Information */}
-        <FormSection icon={User} color="blue" title="Evaluator Information">
+        <PageSection icon={User} color="blue" title="Evaluator Information">
           <div className="grid grid-cols-1 gap-4">
             <FormField
               control={form.control}
@@ -188,10 +188,10 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
               )}
             />
           </div>
-        </FormSection>
+        </PageSection>
 
         {/* Evaluation Ratings */}
-        <FormSection icon={Star} color="orange" title="Ratings" hint="1 = Poor, 5 = Excellent">
+        <PageSection icon={Star} color="orange" title="Ratings" hint="1 = Poor, 5 = Excellent">
           <div className="space-y-6">
             <RatingField name="overallRating" label="Overall Site Rating" />
             <RatingField name="learningOpportunities" label="Quality of Learning Opportunities" />
@@ -200,10 +200,10 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
             <RatingField name="staffSupport" label="Staff Support & Cooperation" />
             <RatingField name="clinicalExposure" label="Variety of Clinical Exposure" />
           </div>
-        </FormSection>
+        </PageSection>
 
         {/* Comments and Recommendations */}
-        <FormSection icon={MessageSquare} color="purple" title="Additional Feedback" className="space-y-4">
+        <PageSection icon={MessageSquare} color="purple" title="Additional Feedback" className="space-y-4">
           <FormField
             control={form.control}
             name="comments"
@@ -266,7 +266,7 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
               </FormItem>
             )}
           />
-        </FormSection>
+        </PageSection>
 
         <div className="flex gap-4">
           <Button

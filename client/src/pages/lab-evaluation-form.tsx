@@ -13,7 +13,7 @@ import { DEBRIEFING_QUESTIONS, SIMULATION_CRITERIA, SKILL_STEPS } from "@/lib/la
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FormPage, FormSection } from "@/components/forms/form-section";
+import { ColorPage, PageSection } from "@/components/layout/color-page";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -241,7 +241,7 @@ export default function LabEvaluationForm() {
 
   if (!data || !policy) {
     return (
-      <FormPage title="Lab Evaluations">
+      <ColorPage title="Lab Evaluations">
         {isLoading ? <p className="text-slate-300">Loading...</p> : (
           <p className="text-slate-300">
             Choose a lab from{" "}
@@ -250,7 +250,7 @@ export default function LabEvaluationForm() {
               : <><Link href="/instructor-my-lab-shifts" className="text-blue-300 hover:underline">My Lab Shifts</Link> to evaluate its students</>}.
           </p>
         )}
-      </FormPage>
+      </ColorPage>
     );
   }
 
@@ -262,7 +262,7 @@ export default function LabEvaluationForm() {
   const canEnter = inputAllowed && (isStudent ? students.some(student => student.id === user.id) : isTeaching);
 
   return (
-    <FormPage
+    <ColorPage
       title={`${session.title} Evaluations`}
       description={`${format(parseISO(session.date), "EEEE, MMMM d, yyyy")} • ${session.startTime} - ${session.endTime}`}
     >
@@ -281,7 +281,7 @@ export default function LabEvaluationForm() {
 
       {canEnter && students.length > 0 && (
         <>
-          <FormSection icon={User} color="blue" title={isStudent ? "Enter an Assessment" : "Evaluate a Student"} className="space-y-6">
+          <PageSection icon={User} color="blue" title={isStudent ? "Enter an Assessment" : "Evaluate a Student"} className="space-y-6">
             <div className="grid gap-4 md:grid-cols-3">
               <Picker
                 label="Evaluation Type"
@@ -314,10 +314,10 @@ export default function LabEvaluationForm() {
                 placeholder="Choose the type of medication given"
               />
             )}
-          </FormSection>
+          </PageSection>
 
             {checklist.length > 0 && (
-              <FormSection icon={ListChecks} color="purple" title="Checklist" className="space-y-4">
+              <PageSection icon={ListChecks} color="purple" title="Checklist" className="space-y-4">
                 <div className="flex items-center gap-3 rounded-md bg-blue-50 p-3 dark:bg-blue-950">
                   <Checkbox
                     id="check-all"
@@ -381,11 +381,11 @@ export default function LabEvaluationForm() {
                     ))}
                   </div>
                 ))}
-              </FormSection>
+              </PageSection>
             )}
 
             {type === "simulation" && requirement && (
-              <FormSection icon={Users} color="orange" title="Skills Performed by Group Members" hint="Optional" className="space-y-3">
+              <PageSection icon={Users} color="orange" title="Skills Performed by Group Members" hint="Optional" className="space-y-3">
                 <div className="grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
                   <Picker
                     label="Skill Performed"
@@ -421,10 +421,10 @@ export default function LabEvaluationForm() {
                     </Button>
                   </div>
                 ))}
-              </FormSection>
+              </PageSection>
             )}
 
-          <FormSection icon={ClipboardCheck} color="blue" title="Result" className="space-y-6">
+          <PageSection icon={ClipboardCheck} color="blue" title="Result" className="space-y-6">
             <div className="grid gap-4 md:grid-cols-3">
               <Picker
                 label="Result"
@@ -451,11 +451,11 @@ export default function LabEvaluationForm() {
                 {saveMutation.isPending ? "Saving..." : isStudent ? "Send for Review" : "Save Evaluation"}
               </Button>
             </div>
-          </FormSection>
+          </PageSection>
         </>
       )}
 
-      <FormSection
+      <PageSection
         icon={CheckCircle} color="green" className="space-y-2"
         title={`${isStudent ? "My Assessments in This Lab" : "Done in This Lab"} (${evaluations.length})`}
       >
@@ -512,7 +512,7 @@ export default function LabEvaluationForm() {
             </div>
             );
           })}
-      </FormSection>
-    </FormPage>
+      </PageSection>
+    </ColorPage>
   );
 }

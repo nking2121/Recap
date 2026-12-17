@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FormPage, FormSection } from "@/components/forms/form-section";
+import { ColorPage, PageSection } from "@/components/layout/color-page";
 import { Button } from "@/components/ui/button";
 import { OutcomeChoice } from "@/components/forms/outcome-choice";
 import { SkillPicker } from "@/components/forms/skill-picker";
@@ -142,12 +142,12 @@ export default function IsolatedSkillsForm() {
     );
   }
 
-  if (isLoadingReport) return <FormPage title="Edit Isolated Skill" description="Loading..." />;
+  if (isLoadingReport) return <ColorPage title="Edit Isolated Skill" description="Loading..." />;
 
   const competency = form.watch("competencyLevel");
 
   return (
-    <FormPage
+    <ColorPage
       title={`${reportId ? "Edit" : "New"} Isolated Skill`}
       description={shift && `${shift.title} • ${shift.location}`}
       action={
@@ -186,7 +186,7 @@ export default function IsolatedSkillsForm() {
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           {/* Skill Selection */}
-          <FormSection icon={ClipboardList} color="purple" title="Skill" required className="space-y-6">
+          <PageSection icon={ClipboardList} color="purple" title="Skill" required className="space-y-6">
               {/* Skill Name */}
               <FormField
                 control={form.control}
@@ -233,10 +233,10 @@ export default function IsolatedSkillsForm() {
                   ))}
                 </div>
               )}
-          </FormSection>
+          </PageSection>
 
           {/* Outcome */}
-          <FormSection icon={CheckCircle} color="blue" title="Outcome" required>
+          <PageSection icon={CheckCircle} color="blue" title="Outcome" required>
               <FormField
                 control={form.control}
                 name="competencyLevel"
@@ -250,7 +250,7 @@ export default function IsolatedSkillsForm() {
                   </FormItem>
                 )}
               />
-          </FormSection>
+          </PageSection>
 
           {/* Actions */}
           <div className="flex justify-between">
@@ -264,6 +264,6 @@ export default function IsolatedSkillsForm() {
           </div>
         </form>
       </Form>
-    </FormPage>
+    </ColorPage>
   );
 }

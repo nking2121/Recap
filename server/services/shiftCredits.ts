@@ -1,3 +1,4 @@
+import { ageGroup } from "@shared/patientAge";
 import { findShiftSkill, type PcrIntervention } from "@shared/shiftSkills";
 import type { IsolatedSkillsReport, PatientCareReport } from "@shared/schema";
 
@@ -21,27 +22,16 @@ const PATHOLOGY_CREDITS: Record<string, string> = {
   "trauma": "trauma",
 };
 
-function ageCategory(age: number): string {
-  if (age <= 0.25) return "neonate_0_30_days";
-  if (age <= 1) return "infant_1month_1year";
-  if (age <= 2) return "toddler_1_2_years";
-  if (age <= 5) return "preschool_3_5_years";
-  if (age <= 12) return "school_aged_6_12_years";
-  if (age <= 18) return "adolescent_13_18_years";
-  if (age <= 64) return "adult_19_64_years";
-  return "geriatric_65_plus";
-}
-
 function skillCredit(name: string): ShiftCredit[] {
   const credit = findShiftSkill(name)?.credit;
   return credit ? [{ category: "skills", subcategory: credit }] : [];
 }
 
 /** The patient's age and pathologies, and every successful skill. Doing a skill twice counts twice. */
-export function pcrCredits(pcr: Pick<PatientCareReport, "patientAge" | "pathologyAssessment" | "interventions">): ShiftCredit[] {
+export function pcrCredits(pcr: Pick<PatientCareReport, "patientAge" | "patientAgeUnit" | "pathologyAssessment" | "interventions">): ShiftCredit[] {
   const interventions = Object.values((pcr.interventions ?? {}) as Record<string, PcrIntervention>);
   return [
-    ...(pcr.patientAge === null ? [] : [{ category: "patient_assessment_age" as const, subcategory: ageCategory(pcr.patientAge) }]),
+    ...(pcr.patientAge === null ? [] : [{ category: "patient_assessment_age" as const, subcategory: ageGroup(pcr.patientAge, pcr.patientAgeUnit) }]),
     ...(pcr.pathologyAssessment ?? [])
       .filter(pathology => pathology in PATHOLOGY_CREDITS)
       .map(pathology => ({ category: "patient_assessment_pathology" as const, subcategory: PATHOLOGY_CREDITS[pathology] })),

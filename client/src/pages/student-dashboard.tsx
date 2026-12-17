@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ColorPage, PageSection, StatCard } from "@/components/layout/color-page";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -337,12 +337,12 @@ export default function StudentDashboard() {
             <span className="font-medium">Documentation locked — contact instructor to unlock</span>
           </div>
         ) : (
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => setPcrModalShift(shift)}>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" className="flex-1 gap-0 px-2" onClick={() => setPcrModalShift(shift)}>
               <FileText className="h-3 w-3 mr-1.5" />
               Add PCR
             </Button>
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => setEvalModalScheduledShiftId(scheduledShiftId)}>
+            <Button size="sm" variant="outline" className="flex-1 gap-0 px-2" onClick={() => setEvalModalScheduledShiftId(scheduledShiftId)}>
               <ClipboardCheck className="h-3 w-3 mr-1.5" />
               Get Evaluation
             </Button>
@@ -422,90 +422,48 @@ export default function StudentDashboard() {
         />
       )}
 
-      <div className="container mx-auto p-6 space-y-6">
-        {/* Welcome Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Avatar className="h-14 w-14">
-              <AvatarFallback className="text-lg font-semibold">{userInitials}</AvatarFallback>
-            </Avatar>
-            <div>
-              <h1 className="text-3xl font-bold">Welcome back, {user?.name || "Student"}!</h1>
-              <p className="text-muted-foreground text-sm mt-0.5">{cohortName} • {cohortPhase}</p>
-              <div className="flex gap-2 mt-1.5">
-                <Badge className="text-xs uppercase tracking-wide">{cohortLevel}</Badge>
-                <Badge variant="outline" className="text-xs">{activeCohort?.status || "active"}</Badge>
-              </div>
+      <ColorPage
+        dashboard
+        media={
+          <Avatar className="h-14 w-14">
+            <AvatarFallback className="text-lg font-semibold">{userInitials}</AvatarFallback>
+          </Avatar>
+        }
+        title={`Welcome back, ${user?.name || "Student"}!`}
+        description={
+          <>
+            <p className="text-sm mt-0.5">{cohortName} • {cohortPhase}</p>
+            <div className="flex gap-2 mt-1.5">
+              <Badge className="text-xs uppercase tracking-wide">{cohortLevel}</Badge>
+              <Badge variant="outline" className="text-xs border-slate-500 text-slate-800">{activeCohort?.status || "active"}</Badge>
             </div>
-          </div>
+          </>
+        }
+        action={
           <Button variant="outline" size="sm">
             <Bell className="h-4 w-4 mr-2" />
             Notifications
           </Button>
-        </div>
-
+        }
+      >
         {/* Stats Row */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Overall Progress */}
-          <Card>
-            <CardContent className="pt-5 pb-5">
-              <div className="flex justify-between items-start">
-                <div className="flex-1">
-                  <p className="text-sm text-muted-foreground mb-1">Overall Progress</p>
-                  <p className="text-4xl font-bold">{overallProgressPct}%</p>
-                  <Progress value={overallProgressPct} className="mt-3 h-2 w-36" />
-                </div>
-                <TrendingUp className="h-7 w-7 text-green-500 mt-1" />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Experience Hours */}
-          <Card>
-            <CardContent className="pt-5 pb-5">
-              <div className="flex justify-between items-start">
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">Experience Hours</p>
-                  <p className="text-4xl font-bold">{clinicalHoursCompleted}</p>
-                  {clinicalHoursRequired > 0 && (
-                    <p className="text-sm text-muted-foreground mt-1">of {clinicalHoursRequired} required</p>
-                  )}
-                </div>
-                <Clock className="h-7 w-7 text-blue-500 mt-1" />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Patient Contacts */}
-          <Card>
-            <CardContent className="pt-5 pb-5">
-              <div className="flex justify-between items-start">
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">Patient Contacts</p>
-                  <p className="text-4xl font-bold">{patientContactsCompleted}</p>
-                  {patientContactsRequired > 0 && (
-                    <p className="text-sm text-muted-foreground mt-1">of {patientContactsRequired} required</p>
-                  )}
-                </div>
-                <CheckCircle className="h-7 w-7 text-green-500 mt-1" />
-              </div>
-            </CardContent>
-          </Card>
+          <StatCard icon={TrendingUp} label="Overall Progress" value={`${overallProgressPct}%`} color="green">
+            <Progress value={overallProgressPct} className="mt-3 h-2 w-36" />
+          </StatCard>
+          <StatCard icon={Clock} label="Experience Hours" value={clinicalHoursCompleted} color="blue">
+            {clinicalHoursRequired > 0 && <p className="text-sm text-muted-foreground mt-1">of {clinicalHoursRequired} required</p>}
+          </StatCard>
+          <StatCard icon={CheckCircle} label="Patient Contacts" value={patientContactsCompleted} color="purple">
+            {patientContactsRequired > 0 && <p className="text-sm text-muted-foreground mt-1">of {patientContactsRequired} required</p>}
+          </StatCard>
         </div>
 
         {/* Two-column layout: Upcoming Shifts + Documentation Countdown */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
           {/* Upcoming Shifts — wider left column */}
           <div className="lg:col-span-3">
-            <Card className="h-full">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Calendar className="h-5 w-5" />
-                  Upcoming Shifts
-                </CardTitle>
-                <CardDescription>Your schedule for the next 7 days</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <PageSection icon={Calendar} color="blue" title="Upcoming Shifts" hint="Your schedule for the next 7 days" className="space-y-3">
                 {upcomingShiftsFiltered.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-8">
                     No upcoming shifts scheduled.{" "}
@@ -568,21 +526,12 @@ export default function StudentDashboard() {
                     </Button>
                   </Link>
                 )}
-              </CardContent>
-            </Card>
+            </PageSection>
           </div>
 
           {/* Documentation Countdown — narrower right column */}
           <div className="lg:col-span-2">
-            <Card className="h-full">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Timer className="h-5 w-5" />
-                  Documentation Countdown
-                </CardTitle>
-                <CardDescription>Time remaining to complete shift documentation</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <PageSection icon={Timer} color="orange" title="Documentation Countdown" hint="Time remaining to complete shift documentation" className="space-y-3">
                 {activeCountdowns.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-8">
                     No pending documentation.
@@ -592,11 +541,10 @@ export default function StudentDashboard() {
                     <DocumentationCountdownCard key={countdown.shift.id || index} countdown={countdown} />
                   ))
                 )}
-              </CardContent>
-            </Card>
+            </PageSection>
           </div>
         </div>
-      </div>
+      </ColorPage>
     </>
   );
 }

@@ -38,6 +38,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { isolatedSkillsAllowed } from "@shared/schema";
 import { DEFAULT_PCR_POLICY, documentationStatus, siteAssignsUnits, type PcrPolicy } from "@shared/shiftPolicies";
 import { formatMoment } from "@shared/shiftTimes";
+import { describeAge } from "@shared/patientAge";
 import { findShiftSkill } from "@shared/shiftSkills";
 
 export default function StudentMyShifts() {
@@ -812,7 +813,7 @@ export default function StudentMyShifts() {
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-2">
                             <div className="font-medium text-sm">
-                              {pcr.callTime && `${pcr.callTime} • `}{pcr.patientAge}yr {pcr.patientGender}
+                              {pcr.callTime && `${pcr.callTime} • `}{describeAge(pcr)} {pcr.patientGender}
                             </div>
                             <Badge variant="outline" className="text-xs">
                               {Array.isArray(pcr.chiefComplaint) ? pcr.chiefComplaint.join(", ") : pcr.chiefComplaint}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CheckCircle, Syringe, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FormSection } from "@/components/forms/form-section";
+import { PageSection } from "@/components/layout/color-page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,12 +42,12 @@ export function InterventionsCard({ isAdding, interventions, onChange }: {
   return (
     <>
       {isAdding && (
-        <FormSection
+        <PageSection
           icon={Syringe} color="blue" title="Add Interventions"
           hint="Tap each skill you did. If you did one twice, add it twice."
         >
           <SkillPicker counts={counts} onPick={skill => setOpen({ skill })} />
-        </FormSection>
+        </PageSection>
       )}
 
       {interventions.length > 0 && (

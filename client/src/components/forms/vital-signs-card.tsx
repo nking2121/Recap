@@ -1,6 +1,6 @@
 import { Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FormSection } from "@/components/forms/form-section";
+import { PageSection } from "@/components/layout/color-page";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { hasReading, sortVitals, VITAL_READINGS, type VitalReadings, type VitalSet } from "@shared/vitalSigns";
@@ -53,7 +53,7 @@ export function VitalSignsCard({ isAdding, vitals, draft, unsavedWarning, onDraf
   return (
     <>
       {isAdding && (
-        <FormSection
+        <PageSection
           id="vital-signs-entry" icon={Activity} color="blue"
           title={draft.id ? "Change Vital Signs" : "Add Vital Signs"}
           hint="Fill in what you measured and the time you took it. Add each set on its own."
@@ -96,7 +96,7 @@ export function VitalSignsCard({ isAdding, vitals, draft, unsavedWarning, onDraf
               <Button type="button" disabled={!!missing} onClick={save}>{draft.id ? "Save Changes" : "Add Set"}</Button>
             </div>
           </div>
-        </FormSection>
+        </PageSection>
       )}
 
       {vitals.length > 0 && (

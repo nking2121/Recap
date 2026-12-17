@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ClipboardCheck, Phone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageSection } from "@/components/layout/color-page";
 import { formatShiftDate, shiftHasEnded } from "@/lib/shift-dates";
 import type { UnevaluatedShift } from "@shared/preceptorEvaluation";
 import { EvaluationRequestDialog } from "./evaluation-request-dialog";
@@ -25,14 +25,7 @@ export function AdminEvaluationsCard() {
   const row = "flex items-center justify-between gap-3 p-3 border rounded";
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center">
-          <ClipboardCheck className="w-5 h-5 mr-2 text-blue-600" />
-          Preceptor Evaluations
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <PageSection icon={ClipboardCheck} color="blue" title="Preceptor Evaluations">
         {isError ? (
           <p className="text-sm text-destructive">Evaluations could not be loaded.</p>
         ) : data && (
@@ -72,9 +65,8 @@ export function AdminEvaluationsCard() {
             </section>
           </div>
         )}
-      </CardContent>
       {reviewing && <EvaluationReviewDialog evaluation={reviewing} studentName={reviewing.studentName} onClose={() => setReviewing(null)} />}
       {requesting && <EvaluationRequestDialog shift={requesting} onClose={() => setRequesting(null)} />}
-    </Card>
+    </PageSection>
   );
 }
