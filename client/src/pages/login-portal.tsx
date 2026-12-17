@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RecapLogo } from "@/components/recap-logo";
 import { useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -62,7 +63,7 @@ export default function LoginPortal() {
       <div className="w-full max-w-lg">
         {/* Header */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-white mb-2">Welcome to RECAP</h1>
+          <h1><RecapLogo className="mx-auto mb-4 w-72 max-w-full" /></h1>
           <p className="text-lg text-slate-300">
             Record of EMS Clinical and Performance
           </p>

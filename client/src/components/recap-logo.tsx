@@ -3,7 +3,7 @@ const STAR_PULSE = "M14 62H35L41 48L49 84L57 32L65 74L70 62H96";
 /** The RECAP logo drawn for dark backgrounds. It has no background of its own. `markOnly` shows just the star. */
 export function RecapLogo({ markOnly, className }: { markOnly?: boolean; className?: string }) {
   return (
-    <svg viewBox={markOnly ? "0 0 110 120" : "0 0 382 120"} role="img" aria-label="RECAP" className={className}>
+    <svg viewBox={markOnly ? "0 0 110 120" : "0 0 388 120"} role="img" aria-label="RECAP" className={className}>
       <g className="fill-white">
         {[0, 60, 120].map(angle => (
           <rect key={angle} x="38" y="5" width="34" height="110" rx="2" transform={`rotate(${angle} 55 60)`} />
@@ -23,7 +23,7 @@ export function RecapLogo({ markOnly, className }: { markOnly?: boolean; classNa
             d="M0 82L17 12H33L50 82H35L31.5 66H18.5L15 82ZM21 54H29L25 35Z"
           />
           <path
-            d="M128 102H248L255 92L263 114L271 102H380" fill="none" strokeWidth="5"
+            d="M128 102H248L255 92L263 114L271 102H381" fill="none" strokeWidth="5"
             strokeLinejoin="round" strokeLinecap="round" className="stroke-red-500"
           />
         </>
