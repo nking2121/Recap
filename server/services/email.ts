@@ -63,3 +63,25 @@ export async function sendCohortInvitationEmail(opts: {
 
   console.log(`[email] Invitation sent to ${opts.toEmail} for cohort ${opts.cohortName}`);
 }
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** Tells the RECAP team that a program asked to use RECAP. Needs SENDGRID_API_KEY and PROGRAM_REGISTRATION_EMAIL. */
+export async function sendProgramRegistrationEmail(details: { institutionName: string; rows: [string, string][] }): Promise<boolean> {
+  const to = process.env.PROGRAM_REGISTRATION_EMAIL;
+  if (!isConfigured() || !to) {
+    console.warn("[email] SENDGRID_API_KEY or PROGRAM_REGISTRATION_EMAIL not set — program registration saved without an email.");
+    return false;
+  }
+  const rows = details.rows
+    .map(([label, value]) => `<tr><td style="padding:4px 12px 4px 0;color:#64748b;vertical-align:top">${escapeHtml(label)}</td><td style="padding:4px 0">${escapeHtml(value || "—").replace(/\n/g, "<br>")}</td></tr>`)
+    .join("");
+  await sgMail.send({
+    to,
+    from: FROM_EMAIL,
+    subject: `New RECAP program registration: ${details.institutionName}`,
+    html: `<div style="font-family: Arial, sans-serif; max-width: 640px;"><h2 style="color:#2563eb">New program registration</h2><table style="font-size:14px">${rows}</table></div>`,
+  });
+  return true;
+}

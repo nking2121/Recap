@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { RecapLogo } from "@/components/recap-logo";
 import { useLocation } from "wouter";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LogIn, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, ClipboardCheck, Eye, EyeOff, FileText, GraduationCap, LockKeyhole, UserRound } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
@@ -59,135 +58,123 @@ export default function LoginPortal() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-800 flex items-center justify-center p-6">
-      <div className="w-full max-w-lg">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1><RecapLogo className="mx-auto mb-4 w-72 max-w-full" /></h1>
-          <p className="text-lg text-slate-300">
-            Record of EMS Clinical and Performance
+    <div className="min-h-screen bg-slate-800 flex flex-col">
+      <main className="flex-1 mx-auto grid w-full max-w-6xl items-center gap-12 px-6 py-10 lg:grid-cols-2 lg:gap-20">
+        {/* Brand and pitch */}
+        <div className="text-center lg:text-left">
+          <h1><RecapLogo className="mx-auto w-64 max-w-full sm:w-80 lg:mx-0" /></h1>
+          <p className="mt-6 text-xl font-semibold text-white sm:text-2xl">
+            <span className="sm:block">The EMS student tracking application</span>{" "}
+            <span className="sm:block">built for Georgia EMS programs</span>
           </p>
+          <ul className="mt-8 hidden space-y-4 lg:block">
+            {[
+              { icon: ClipboardCheck, text: "Progress measured against the Georgia OEMS state forms" },
+              { icon: FileText, text: "PCRs, preceptor evaluations and skills in one record" },
+              { icon: GraduationCap, text: "Built by Georgia EMS instructors" },
+            ].map(({ icon: Icon, text }) => (
+              <li key={text} className="flex items-center gap-3 text-slate-300">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-700 text-blue-300">
+                  <Icon className="h-4 w-4" />
+                </span>
+                {text}
+              </li>
+            ))}
+          </ul>
         </div>
 
-        {/* Single Login Card */}
-        <Card className="shadow-xl border-0">
-          <CardHeader className="text-center pb-6">
-            <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <LogIn className="w-8 h-8 text-blue-600" />
-            </div>
-            <CardTitle className="text-2xl text-slate-900">Sign In</CardTitle>
-            <CardDescription className="text-gray-600">
-              Enter your credentials to access your training portal
-            </CardDescription>
-          </CardHeader>
-          
-          <CardContent>
-            <form onSubmit={handleLogin} className="space-y-6">
+        {/* Sign in */}
+        <div className="mx-auto w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5">
+          <div className="h-1.5 bg-gradient-to-r from-red-600 via-red-500 to-blue-600" />
+          <div className="p-8 sm:p-10">
+            <h2 className="text-2xl font-bold text-slate-900">Welcome back</h2>
+            <p className="mt-1 text-sm text-slate-500">Sign in to your RECAP account.</p>
+
+            <form onSubmit={handleLogin} className="mt-8 space-y-5">
               <div className="space-y-2">
-                <Label htmlFor="username" className="text-slate-700 font-medium">
-                  Username
-                </Label>
-                <Input
-                  id="username"
-                  type="text"
-                  placeholder="Enter your username"
-                  value={credentials.username}
-                  onChange={(e) => setCredentials(prev => ({ ...prev, username: e.target.value }))}
-                  required
-                  disabled={loginMutation.isPending}
-                  className="h-12 text-base"
-                />
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="password" className="text-slate-700 font-medium">
-                  Password
-                </Label>
+                <Label htmlFor="username" className="font-medium text-slate-700">Username</Label>
                 <div className="relative">
+                  <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    id="username"
+                    type="text"
+                    autoComplete="username"
+                    value={credentials.username}
+                    onChange={(e) => setCredentials(prev => ({ ...prev, username: e.target.value }))}
+                    required
+                    disabled={loginMutation.isPending}
+                    className="h-12 pl-10 text-base"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password" className="font-medium text-slate-700">Password</Label>
+                  <button type="button" onClick={handleForgotPassword} disabled={loginMutation.isPending}
+                    className="text-sm font-medium text-blue-600 hover:text-blue-800">
+                    Forgot password?
+                  </button>
+                </div>
+                <div className="relative">
+                  <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <Input
                     id="password"
                     type={showPassword ? "text" : "password"}
-                    placeholder="Enter your password"
+                    autoComplete="current-password"
                     value={credentials.password}
                     onChange={(e) => setCredentials(prev => ({ ...prev, password: e.target.value }))}
                     required
                     disabled={loginMutation.isPending}
-                    className="h-12 text-base pr-12"
+                    className="h-12 pl-10 pr-12 text-base"
                   />
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="absolute right-2 top-1/2 transform -translate-y-1/2 h-8 w-8"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2 top-1/2 h-8 w-8 -translate-y-1/2"
                     onClick={() => setShowPassword(!showPassword)}
                     disabled={loginMutation.isPending}
                   >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4 text-gray-500" />
-                    ) : (
-                      <Eye className="h-4 w-4 text-gray-500" />
-                    )}
+                    {showPassword ? <EyeOff className="h-4 w-4 text-slate-500" /> : <Eye className="h-4 w-4 text-slate-500" />}
                   </Button>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between">
-                <Button
-                  type="button"
-                  variant="link"
-                  className="text-blue-600 hover:text-blue-800 p-0 h-auto text-sm"
-                  onClick={handleForgotPassword}
-                  disabled={loginMutation.isPending}
-                >
-                  Forgot Password?
-                </Button>
-              </div>
-
               <Button
                 type="submit"
-                className="w-full h-12 text-base bg-blue-600 hover:bg-blue-700 font-medium"
+                className="h-12 w-full bg-blue-600 text-base font-semibold hover:bg-blue-700"
                 disabled={loginMutation.isPending}
               >
                 {loginMutation.isPending ? (
-                  <div className="flex items-center space-x-2">
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    <span>Signing In...</span>
-                  </div>
+                  <span className="flex items-center gap-2">
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    Signing in...
+                  </span>
                 ) : (
-                  "Sign In"
+                  <span className="flex items-center gap-2">Sign In <ArrowRight className="h-4 w-4" /></span>
                 )}
               </Button>
             </form>
 
-            {/* Help Text */}
-            <div className="mt-6 p-4 bg-slate-50 rounded-lg">
-              <p className="text-sm text-gray-600 text-center mb-3">
-                <strong>Need Help Getting Started?</strong>
-              </p>
-              <div className="space-y-2 text-xs text-gray-600">
-                <p><strong>Students:</strong> Contact your program instructor for login credentials</p>
-                <p><strong>Instructors:</strong> Contact your program administrator for account setup</p>
-                <p><strong>Administrators:</strong> Need to set up a new program? 
-                  <Button
-                    variant="link"
-                    className="text-blue-600 hover:text-blue-800 p-0 h-auto text-xs ml-1"
-                    onClick={() => setLocation('/program-registration')}
-                  >
-                    Register here →
-                  </Button>
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Footer */}
-        <div className="text-center mt-8 text-slate-400">
-          <p className="text-sm">
-            Emergency Medical Services Clinical and Lab Tracking System
-          </p>
+            <p className="mt-6 text-center text-sm text-slate-500">
+              Students and instructors get their login from their program.
+            </p>
+          </div>
+          <div className="border-t bg-slate-50 px-8 py-4 text-center text-sm text-slate-600 sm:px-10">
+            New program?{" "}
+            <button type="button" onClick={() => setLocation('/program-registration')}
+              className="font-semibold text-blue-600 hover:text-blue-800">
+              Register your program →
+            </button>
+          </div>
         </div>
-      </div>
+      </main>
+
+      <footer className="pb-6 text-center text-slate-400">
+        <p className="text-xs uppercase tracking-widest">Record of EMS Clinical and Performance</p>
+      </footer>
     </div>
   );
 }

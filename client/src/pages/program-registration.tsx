@@ -1,422 +1,339 @@
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { useState, type ReactNode } from "react";
+import { Link } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { ArrowLeft, Building2, GraduationCap, Users, MapPin, Phone, Mail } from "lucide-react";
-import { Link } from "wouter";
 import { useMutation } from "@tanstack/react-query";
+import { RecapLogo } from "@/components/recap-logo";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import recapLogoPath from "@assets/Recap Logo_1754411365222.png";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
+import {
+  ArrowLeft, Building2, CalendarDays, Check, CheckCircle2, ClipboardCheck, FileText,
+  FlaskConical, LayoutGrid, MapPin, Send, ShieldCheck, UserRound,
+} from "lucide-react";
+import {
+  CERTIFICATION_LEVELS, PROGRAM_FEATURES, PROGRAM_TYPES, programRegistrationSchema,
+  type ProgramRegistration, type ProgramRegistrationInput,
+} from "@shared/programRegistration";
 
-const programRegistrationSchema = z.object({
-  // Program Information
-  institutionName: z.string().min(1, "Institution name is required"),
-  programType: z.enum(["community_college", "technical_school", "hospital_based", "fire_department", "private_training", "other"]),
-  
-  // Contact Information
-  primaryContactName: z.string().min(1, "Primary contact name is required"),
-  primaryContactTitle: z.string().min(1, "Primary contact title is required"),
-  primaryContactEmail: z.string().email("Valid email address is required"),
-  primaryContactPhone: z.string().min(1, "Phone number is required"),
-  
-  // Address Information
-  streetAddress: z.string().min(1, "Street address is required"),
-  city: z.string().min(1, "City is required"),
-  state: z.string().min(1, "State is required"),
-  zipCode: z.string().min(1, "ZIP code is required"),
-  
-  // Program Details
-  certificationLevels: z.array(z.enum(["emr", "emt", "aemt", "paramedic"])).min(1, "At least one certification level is required"),
-});
-
-type ProgramRegistrationData = z.infer<typeof programRegistrationSchema>;
-
-const programTypes = [
-  { value: "community_college", label: "Community College" },
-  { value: "technical_school", label: "Technical School" },
-  { value: "hospital_based", label: "Hospital-Based Program" },
-  { value: "fire_department", label: "Fire Department" },
-  { value: "private_training", label: "Private Training Institution" },
-  { value: "other", label: "Other" }
+const SELLING_POINTS = [
+  { icon: ClipboardCheck, title: "Built specifically for Georgia EMS programs, by Georgia instructors", text: "Every PCR, skill and lab counts toward the Georgia OEMS minimums for EMR, EMT, AEMT and Paramedic." },
+  { icon: FileText, title: "Clinical & field documentation", text: "PCRs, preceptor evaluations by QR code, isolated skills and narrative feedback." },
+  { icon: FlaskConical, title: "Labs & simulations", text: "Instructor skill sign-offs, group skills and scenario tracking." },
+  { icon: CalendarDays, title: "Shift scheduling", text: "Site calendars, student sign-ups and documentation deadlines." },
 ];
 
-const certificationOptions = [
-  { value: "emr", label: "EMR (Emergency Medical Responder)" },
-  { value: "emt", label: "EMT (Emergency Medical Technician)" },
-  { value: "aemt", label: "AEMT (Advanced Emergency Medical Technician)" },
-  { value: "paramedic", label: "Paramedic" }
-];
+const FEATURE_ICONS: Record<string, typeof FileText> = { clinical: FileText, labs: FlaskConical, scheduling: CalendarDays };
+
+/** A numbered part of the form */
+function Step({ n, icon: Icon, title, hint, children }: { n: number; icon: typeof FileText; title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">{n}</span>
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+            <Icon className="h-4 w-4 text-blue-600" /> {title}
+          </h2>
+          {hint && <p className="text-sm text-slate-500">{hint}</p>}
+        </div>
+      </div>
+      <div className="space-y-4 sm:pl-11">{children}</div>
+    </section>
+  );
+}
 
 export default function ProgramRegistration() {
   const { toast } = useToast();
-  
-  // Check if user came from admin portal login - in production this should be more robust
-  const referrer = document.referrer;
-  const isValidAccess = referrer.includes('admin') || window.location.search.includes('source=admin') || !import.meta.env.PROD;
-  
-  // Redirect if accessed inappropriately (except in development)
-  if (import.meta.env.PROD && !isValidAccess) {
-    window.location.href = '/';
-    return null;
-  }
-  
-  const form = useForm<ProgramRegistrationData>({
+  const [sentTo, setSentTo] = useState<{ program: string; email: string } | null>(null);
+
+  const form = useForm<ProgramRegistrationInput, unknown, ProgramRegistration>({
     resolver: zodResolver(programRegistrationSchema),
     defaultValues: {
       institutionName: "",
-      programType: "community_college",
-      primaryContactName: "",
-      primaryContactTitle: "",
-      primaryContactEmail: "",
-      primaryContactPhone: "",
+      programType: "",
+      certificationLevels: [],
+      studentsPerYear: "",
+      contactName: "",
+      contactTitle: "",
+      contactEmail: "",
+      contactPhone: "",
       streetAddress: "",
       city: "",
-      state: "",
+      state: "GA",
       zipCode: "",
-      certificationLevels: [],
+      features: ["clinical"],
+      notes: "",
+      website: "",
     },
   });
 
-  const submitRegistration = useMutation({
-    mutationFn: async (data: ProgramRegistrationData) => {
-      const response = await fetch("/api/program-registration", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(data),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to submit program registration");
-      }
-
-      return response.json();
+  const submit = useMutation({
+    mutationFn: async (data: ProgramRegistration) => (await apiRequest("POST", "/api/program-registration", data)).json(),
+    onSuccess: (_result, data) => {
+      setSentTo({ program: data.institutionName, email: data.contactEmail });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    onSuccess: () => {
-      toast({
-        title: "Registration Submitted",
-        description: "Your program registration has been submitted successfully. We'll contact you within 2 business days."
-      });
-      form.reset();
-    },
-    onError: (error) => {
-      toast({
-        title: "Registration Failed",
-        description: `Failed to submit registration: ${error.message}`,
-        variant: "destructive"
-      });
-    }
+    onError: (error: Error) => toast({ title: "Registration not sent", description: errorMessage(error), variant: "destructive" }),
   });
 
-  const onSubmit = (data: ProgramRegistrationData) => {
-    submitRegistration.mutate(data);
-  };
-
-  const handleCertificationLevelChange = (level: string, checked: boolean) => {
-    const currentLevels = form.getValues("certificationLevels") || [];
-    let newLevels;
-    
-    if (checked) {
-      newLevels = [...currentLevels, level as any];
-    } else {
-      newLevels = currentLevels.filter(l => l !== level);
-    }
-    
-    form.setValue("certificationLevels", newLevels);
-  };
+  const toggle = (list: string[] | undefined, value: string) =>
+    list?.includes(value) ? list.filter(v => v !== value) : [...(list ?? []), value];
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b shadow-sm">
-        <div className="max-w-4xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <img 
-                src={recapLogoPath} 
-                alt="Recap Logo" 
-                className="w-12 h-12 object-contain"
-              />
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">Program Registration</h1>
-                <p className="text-gray-600">Register your EMS training program with Recap</p>
-              </div>
-            </div>
-            <Link href="/">
-              <Button variant="outline">
-                <ArrowLeft className="w-4 h-4 mr-2" />
-                Back to Login
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
+    <div className="min-h-screen bg-slate-800">
+      {/* Top bar */}
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
+        <Link href="/" aria-label="RECAP sign in"><RecapLogo className="w-40" /></Link>
+        <Link href="/">
+          <Button variant="ghost" className="text-slate-200 hover:bg-slate-700 hover:text-white">
+            <ArrowLeft className="mr-2 h-4 w-4" /> Back to Sign In
+          </Button>
+        </Link>
+      </header>
 
-      {/* Main Content */}
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-            
-            {/* Program Information */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Building2 className="w-5 h-5 mr-2" />
-                  Program Information
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="institutionName"
-                    render={({ field }) => (
+      <main className="mx-auto grid max-w-6xl gap-10 px-6 pb-16 lg:grid-cols-5">
+        {/* The pitch */}
+        <aside className="space-y-8 lg:col-span-2 lg:sticky lg:top-8 lg:self-start">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-wider text-red-400">For Georgia EMS programs</p>
+            <h1 className="mt-2 text-3xl font-bold leading-tight text-white sm:text-4xl">Bring RECAP to your program</h1>
+            <p className="mt-3 text-lg text-slate-300">
+              One place for your students' clinical, field and lab records, measured against the Georgia state forms.
+            </p>
+          </div>
+          <ul className="space-y-5">
+            {SELLING_POINTS.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex gap-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-700 text-blue-300">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="font-semibold text-white">{title}</p>
+                  <p className="text-sm text-slate-400">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="rounded-xl border border-slate-600 bg-slate-700/50 p-5">
+            <p className="flex items-center gap-2 font-semibold text-white"><ShieldCheck className="h-4 w-4 text-green-400" /> What happens next</p>
+            <ol className="mt-3 space-y-2 text-sm text-slate-300">
+              <li><span className="font-semibold text-white">1.</span> Send this request.</li>
+              <li><span className="font-semibold text-white">2.</span> We contact you to walk through RECAP and answer questions.</li>
+              <li><span className="font-semibold text-white">3.</span> We set up your program and your admin login.</li>
+              <li><span className="font-semibold text-white">4.</span> Your admin adds your cohorts, clinical sites, instructors and students, with our support team answering questions within 24 hours.</li>
+            </ol>
+          </div>
+        </aside>
+
+        {/* The form, or the confirmation once it is sent */}
+        <div className="lg:col-span-3">
+          {sentTo ? (
+            <div className="rounded-2xl bg-white p-8 text-center shadow-xl sm:p-12">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
+                <CheckCircle2 className="h-9 w-9 text-green-600" />
+              </div>
+              <h2 className="mt-5 text-2xl font-bold text-slate-900">Request received</h2>
+              <p className="mt-2 text-slate-600">
+                Thank you. We have your request for <span className="font-semibold text-slate-900">{sentTo.program}</span> and
+                will contact you at <span className="font-semibold text-slate-900">{sentTo.email}</span>.
+              </p>
+              <Link href="/">
+                <Button className="mt-8 bg-blue-600 hover:bg-blue-700">Back to Sign In</Button>
+              </Link>
+            </div>
+          ) : (
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(data => submit.mutate(data))} noValidate
+                className="space-y-10 rounded-2xl bg-white p-6 shadow-xl sm:p-10">
+                <div>
+                  <h2 className="text-2xl font-bold text-slate-900">Program Registration</h2>
+                  <p className="mt-1 text-slate-500">Tell us about your program. It takes about two minutes.</p>
+                </div>
+
+                <Step n={1} icon={Building2} title="Your Program">
+                  <FormField control={form.control} name="institutionName" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Program or school name</FormLabel>
+                      <FormControl><Input {...field} placeholder="e.g., North Georgia Technical College" autoComplete="organization" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField control={form.control} name="programType" render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Institution Name *</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="e.g., Metro Community College" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  
-                  <FormField
-                    control={form.control}
-                    name="programType"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Program Type *</FormLabel>
+                        <FormLabel>Program type</FormLabel>
                         <Select onValueChange={field.onChange} value={field.value}>
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select program type" />
-                            </SelectTrigger>
-                          </FormControl>
+                          <FormControl><SelectTrigger><SelectValue placeholder="Choose one" /></SelectTrigger></FormControl>
                           <SelectContent>
-                            {programTypes.map(type => (
-                              <SelectItem key={type.value} value={type.value}>
-                                {type.label}
-                              </SelectItem>
-                            ))}
+                            {PROGRAM_TYPES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
                           </SelectContent>
                         </Select>
                         <FormMessage />
                       </FormItem>
-                    )}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Contact Information */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Users className="w-5 h-5 mr-2" />
-                  Primary Contact Information
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="primaryContactName"
-                    render={({ field }) => (
+                    )} />
+                    <FormField control={form.control} name="studentsPerYear" render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Instructor Name *</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="e.g., Dr. Sarah Johnson" />
-                        </FormControl>
+                        <FormLabel>Students per year <span className="font-normal text-slate-400">(about)</span></FormLabel>
+                        <FormControl><Input {...field} inputMode="numeric" placeholder="e.g., 40" /></FormControl>
                         <FormMessage />
                       </FormItem>
-                    )}
-                  />
-                  
-                  <FormField
-                    control={form.control}
-                    name="primaryContactTitle"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Title/Position *</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="e.g., Program Director" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="primaryContactEmail"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Email Address *</FormLabel>
-                        <FormControl>
-                          <Input {...field} type="email" placeholder="sarah.johnson@example.edu" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="primaryContactPhone"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Phone Number *</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="(555) 123-4567" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Address Information */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <MapPin className="w-5 h-5 mr-2" />
-                  Program Location
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="streetAddress"
-                  render={({ field }) => (
+                    )} />
+                  </div>
+                  <FormField control={form.control} name="certificationLevels" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Street Address *</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="123 Main Street" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="city"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>City *</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="Springfield" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="state"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>State *</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="IL" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="zipCode"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>ZIP Code *</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="62701" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Program Details */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <GraduationCap className="w-5 h-5 mr-2" />
-                  Program Details
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="certificationLevels"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Certification Levels Offered *</FormLabel>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-2">
-                        {certificationOptions.map((cert) => (
-                          <div key={cert.value} className="flex items-center space-x-2">
-                            <input
-                              type="checkbox"
-                              id={cert.value}
-                              checked={field.value?.includes(cert.value as any) || false}
-                              onChange={(e) => handleCertificationLevelChange(cert.value, e.target.checked)}
-                              className="rounded border-gray-300"
-                            />
-                            <label htmlFor={cert.value} className="text-sm">
-                              {cert.label}
-                            </label>
-                          </div>
-                        ))}
+                      <FormLabel>Levels you teach</FormLabel>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" aria-label="Levels you teach">
+                        {CERTIFICATION_LEVELS.map(level => {
+                          const on = field.value?.includes(level.value);
+                          return (
+                            <button key={level.value} type="button" aria-pressed={on}
+                              onClick={() => field.onChange(toggle(field.value, level.value))}
+                              className={cn("rounded-lg border-2 px-3 py-3 text-left transition-colors",
+                                on ? "border-blue-600 bg-blue-50" : "border-slate-200 hover:border-slate-300")}>
+                              <span className="flex items-center justify-between font-semibold text-slate-900">
+                                {level.label}
+                                {on && <Check className="h-4 w-4 text-blue-600" />}
+                              </span>
+                              <span className="block text-xs text-slate-500">{level.detail}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                       <FormMessage />
                     </FormItem>
-                  )}
-                />
+                  )} />
+                </Step>
 
+                <Step n={2} icon={LayoutGrid} title="What You Need" hint="Use all of RECAP, or only the parts your program needs.">
+                  <FormField control={form.control} name="features" render={({ field }) => (
+                    <FormItem>
+                      <div className="space-y-3">
+                        {PROGRAM_FEATURES.map(feature => {
+                          const Icon = FEATURE_ICONS[feature.value] ?? FileText;
+                          const on = feature.included || field.value?.includes(feature.value);
+                          return (
+                            <button key={feature.value} type="button" aria-pressed={on} disabled={feature.included}
+                              onClick={() => field.onChange(toggle(field.value, feature.value))}
+                              className={cn("flex w-full items-start gap-4 rounded-lg border-2 p-4 text-left transition-colors",
+                                on ? "border-blue-600 bg-blue-50" : "border-slate-200 hover:border-slate-300",
+                                feature.included && "cursor-default")}>
+                              <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
+                                on ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500")}>
+                                <Icon className="h-5 w-5" />
+                              </span>
+                              <span className="flex-1">
+                                <span className="flex items-center gap-2 font-semibold text-slate-900">
+                                  {feature.label}
+                                  {feature.included && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">Always included</span>}
+                                </span>
+                                <span className="block text-sm text-slate-500">{feature.detail}</span>
+                              </span>
+                              <span className={cn("mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded border-2",
+                                on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300")}>
+                                {on && <Check className="h-3.5 w-3.5" />}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </FormItem>
+                  )} />
+                </Step>
 
-              </CardContent>
-            </Card>
+                <Step n={3} icon={UserRound} title="Your Contact Information">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField control={form.control} name="contactName" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Your name</FormLabel>
+                        <FormControl><Input {...field} autoComplete="name" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="contactTitle" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Title</FormLabel>
+                        <FormControl><Input {...field} placeholder="e.g., Program Director" autoComplete="organization-title" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="contactEmail" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Email</FormLabel>
+                        <FormControl><Input {...field} type="email" autoComplete="email" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="contactPhone" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Phone</FormLabel>
+                        <FormControl><Input {...field} type="tel" placeholder="(770) 555-0123" autoComplete="tel" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                </Step>
 
+                <Step n={4} icon={MapPin} title="Program Location">
+                  <FormField control={form.control} name="streetAddress" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Street address</FormLabel>
+                      <FormControl><Input {...field} autoComplete="street-address" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <div className="grid gap-4 sm:grid-cols-6">
+                    <FormField control={form.control} name="city" render={({ field }) => (
+                      <FormItem className="sm:col-span-3">
+                        <FormLabel>City</FormLabel>
+                        <FormControl><Input {...field} autoComplete="address-level2" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="state" render={({ field }) => (
+                      <FormItem className="sm:col-span-1">
+                        <FormLabel>State</FormLabel>
+                        <FormControl><Input {...field} maxLength={2} className="uppercase" autoComplete="address-level1" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="zipCode" render={({ field }) => (
+                      <FormItem className="sm:col-span-2">
+                        <FormLabel>ZIP code</FormLabel>
+                        <FormControl><Input {...field} inputMode="numeric" autoComplete="postal-code" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                  <FormField control={form.control} name="notes" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Anything else we should know? <span className="font-normal text-slate-400">(optional)</span></FormLabel>
+                      <FormControl><Textarea {...field} rows={3} placeholder="Start dates, the system you use today, questions..." /></FormControl>
+                      <FormDescription>For example, when your next cohort starts.</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  {/* Hidden from people; bots that fill it in are ignored */}
+                  <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" {...form.register("website")} />
+                </Step>
 
-
-            {/* Submit Button */}
-            <div className="flex justify-end space-x-4">
-              <Link href="/">
-                <Button type="button" variant="outline">
-                  Cancel
-                </Button>
-              </Link>
-              <Button 
-                type="submit" 
-                disabled={submitRegistration.isPending}
-                className="bg-blue-600 hover:bg-blue-700"
-              >
-                {submitRegistration.isPending ? "Submitting..." : "Submit Registration"}
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </div>
+                <div className="flex flex-col-reverse gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
+                  <Link href="/" className="text-center text-sm text-slate-500 hover:text-slate-700">Cancel</Link>
+                  <Button type="submit" size="lg" disabled={submit.isPending} className="bg-blue-600 px-8 hover:bg-blue-700">
+                    <Send className="mr-2 h-4 w-4" />
+                    {submit.isPending ? "Sending..." : "Send Registration"}
+                  </Button>
+                </div>
+              </form>
+            </Form>
+          )}
+        </div>
+      </main>
     </div>
   );
 }

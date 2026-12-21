@@ -39,7 +39,9 @@ const createShiftSchema = insertShiftSchema.omit({ date: true }).extend({
 });
 
 // Import the unified shift schema
-import { unifiedShiftSchema } from "@shared/schema";
+import { unifiedShiftSchema, programRegistrations } from "@shared/schema";
+import { CERTIFICATION_LEVELS, PROGRAM_FEATURES, PROGRAM_TYPES, programRegistrationSchema } from "@shared/programRegistration";
+import { sendProgramRegistrationEmail } from "./services/email";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Every /api request is checked against accessRules.ts before it reaches the routes below
@@ -3284,37 +3286,53 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   });
 
-  // Program Registration endpoint
+  // A program asking to use RECAP (public page). Saved for the RECAP team, who are emailed when email is set up.
+  const registrationTimes = new Map<string, number[]>();
   app.post("/api/program-registration", async (req, res) => {
+    // At most 5 an hour from one address, so the public form can't be flooded
+    const ip = req.ip ?? "unknown";
+    const hourAgo = Date.now() - 60 * 60 * 1000;
+    const recent = (registrationTimes.get(ip) ?? []).filter(t => t > hourAgo);
+    if (recent.length >= 5) {
+      return res.status(429).json({ message: "Too many registrations from this connection. Please try again later." });
+    }
+    registrationTimes.set(ip, [...recent, Date.now()]);
+    const parsed = programRegistrationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: parsed.error.issues[0]?.message ?? "Check the form and try again" });
+    }
+    const { website, studentsPerYear, ...form } = parsed.data;
+    // A filled hidden field means a bot: answer as if it worked and keep nothing
+    if (website) return res.status(201).json({ ok: true });
     try {
-      // In a real application, this would:
-      // 1. Validate the registration data
-      // 2. Store it in the database
-      // 3. Send notification emails
-      // 4. Create initial admin accounts
-      
-      console.log("New program registration received:", {
-        programName: req.body.programName,
-        institutionName: req.body.institutionName,
-        contactEmail: req.body.primaryContactEmail,
-        certificationLevels: req.body.certificationLevels,
-        expectedStudentCount: req.body.expectedStudentCount
-      });
-      
-      // For now, just acknowledge receipt
-      res.status(201).json({ 
-        message: "Program registration received successfully",
-        registrationId: randomUUID(),
-        status: "pending_review",
-        nextSteps: [
-          "Our team will review your application within 2 business days",
-          "You will receive setup instructions via email",
-          "A customer success representative will contact you to schedule onboarding"
-        ]
-      });
+      const features = Array.from(new Set(["clinical", ...form.features]));
+      const [saved] = await db.insert(programRegistrations).values({
+        ...form,
+        features,
+        notes: form.notes || null,
+        studentsPerYear: studentsPerYear ? Number(studentsPerYear) : null,
+      }).returning();
+      const label = (list: readonly { value: string; label: string }[], values: string[]) =>
+        values.map(v => list.find(o => o.value === v)?.label ?? v).join(", ");
+      sendProgramRegistrationEmail({
+        institutionName: saved.institutionName,
+        rows: [
+          ["Program", saved.institutionName],
+          ["Type", label(PROGRAM_TYPES, [saved.programType])],
+          ["Levels", label(CERTIFICATION_LEVELS, saved.certificationLevels)],
+          ["Students per year", saved.studentsPerYear?.toString() ?? ""],
+          ["Wants", label(PROGRAM_FEATURES, saved.features)],
+          ["Contact", `${saved.contactName}, ${saved.contactTitle}`],
+          ["Email", saved.contactEmail],
+          ["Phone", saved.contactPhone],
+          ["Address", `${saved.streetAddress}\n${saved.city}, ${saved.state} ${saved.zipCode}`],
+          ["Notes", saved.notes ?? ""],
+        ],
+      }).catch(error => console.error("Program registration email failed:", error));
+      res.status(201).json({ ok: true, id: saved.id });
     } catch (error) {
-      console.error("Error processing program registration:", error);
-      res.status(500).json({ message: "Error processing registration", error });
+      console.error("Error saving program registration:", error);
+      res.status(500).json({ message: "Your registration could not be sent. Please try again." });
     }
   });
 

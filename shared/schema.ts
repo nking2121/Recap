@@ -1033,3 +1033,26 @@ export type StudentCompletion = typeof studentCompletions.$inferSelect;
 export type InsertStudentCompletion = z.infer<typeof insertStudentCompletionSchema>;
 export type StudentProgressSummary = typeof studentProgressSummary.$inferSelect;
 export type InsertStudentProgressSummary = z.infer<typeof insertStudentProgressSummarySchema>;
+
+// Requests from EMS programs that want to use RECAP (public Program Registration page)
+export const programRegistrations = pgTable("program_registrations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  institutionName: text("institution_name").notNull(),
+  programType: text("program_type").notNull(),
+  certificationLevels: text("certification_levels").array().notNull(),
+  studentsPerYear: integer("students_per_year"),
+  contactName: text("contact_name").notNull(),
+  contactTitle: text("contact_title").notNull(),
+  contactEmail: text("contact_email").notNull(),
+  contactPhone: text("contact_phone").notNull(),
+  streetAddress: text("street_address").notNull(),
+  city: text("city").notNull(),
+  state: text("state").notNull(),
+  zipCode: text("zip_code").notNull(),
+  features: text("features").array().notNull(),
+  notes: text("notes"),
+  status: text("status").notNull().default("new"), // new, contacted, onboarded, declined
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+});
+
+export type ProgramRegistrationRecord = typeof programRegistrations.$inferSelect;
