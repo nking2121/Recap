@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
+import type { RecentLabEvaluation } from "@shared/labEvaluations";
 import { isPastLab, useLabSessions, useLabSignup } from "@/hooks/use-lab-sessions";
 import { ColorPage, PageSection } from "@/components/layout/color-page";
 import { Button } from "@/components/ui/button";
@@ -18,36 +21,11 @@ export default function InstructorDashboard() {
   const upcomingShifts = upcomingLabs.filter(isMine);
   const shiftsNeedingInstructors = upcomingLabs.filter(session => session.instructors.length === 0);
 
-  // Mock recent assessments data
-  const recentAssessments = [
-    {
-      id: "assessment-1",
-      studentName: "Sarah Johnson",
-      skillName: "IV Access",
-      cohort: "EMT",
-      completedDate: "2025-08-09",
-      status: "completed",
-      score: "95%"
-    },
-    {
-      id: "assessment-2", 
-      studentName: "Mike Chen",
-      skillName: "Airway Management",
-      cohort: "AEMT",
-      completedDate: "2025-08-08", 
-      status: "completed",
-      score: "88%"
-    },
-    {
-      id: "assessment-3",
-      studentName: "Jessica Brown", 
-      skillName: "Medication Administration",
-      cohort: "Paramedic",
-      completedDate: "2025-08-07",
-      status: "completed", 
-      score: "92%"
-    }
-  ];
+  const recent = useQuery<RecentLabEvaluation[]>({
+    queryKey: ["/api/instructor/recent-evaluations"],
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
 
   return (
     <ColorPage dashboard title="Instructor Dashboard" description="Manage your upcoming shifts and track student progress">
@@ -112,31 +90,46 @@ export default function InstructorDashboard() {
         </PageSection>
 
         {/* 3. Recently Completed Assessments */}
-        <PageSection icon={CheckCircle} color="green" title="Recent Assessments" hint="Recently completed student evaluations">
-            <div className="space-y-3">
-              {recentAssessments.map((assessment) => (
-                <div key={assessment.id} className="p-3 border rounded-lg hover:bg-muted/50 transition-colors">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="font-medium">{assessment.studentName}</h4>
-                      <p className="text-sm text-muted-foreground">{assessment.skillName}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <Badge variant="outline" className="text-xs">
-                          {assessment.cohort}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">
-                          {format(new Date(assessment.completedDate), "MMM d")}
-                        </span>
-                      </div>
+        <PageSection icon={CheckCircle} color="green" title="Recent Assessments" hint="Your latest lab evaluations">
+          <div className="space-y-3">
+            {recent.isError && <p className="text-sm text-destructive">Your evaluations could not be loaded.</p>}
+            {recent.data?.length === 0 && (
+              <p className="text-sm text-muted-foreground py-4">You haven't evaluated any students yet</p>
+            )}
+            {recent.data?.map(evaluation => {
+              const failed = evaluation.result === "unsuccessful";
+              const row = (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="font-medium">{evaluation.studentName}</h4>
+                    <p className="text-sm text-muted-foreground">{evaluation.name}</p>
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
+                      <Badge variant="outline" className="text-xs">{evaluation.cohortName}</Badge>
+                      {evaluation.labDate && (
+                        <span className="text-xs text-muted-foreground">{format(parseISO(evaluation.labDate), "MMM d")}</span>
+                      )}
                     </div>
-                    <div className="text-right">
-                      <div className="text-sm font-medium text-green-600">{assessment.score}</div>
-                      <div className="text-xs text-muted-foreground">Completed</div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className={`text-sm font-medium ${failed ? "text-red-600" : "text-green-600"}`}>
+                      {failed ? "Unsuccessful" : "Successful"}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {evaluation.reviewStatus === "declined" ? "You declined it" : evaluation.type === "simulation" ? "Simulation" : "Skill"}
                     </div>
                   </div>
                 </div>
-              ))}
-            </div>
+              );
+              const look = "block p-3 border rounded-lg";
+              return evaluation.labSessionId ? (
+                <Link key={evaluation.id} href={`/instructor-lab-form?session=${evaluation.labSessionId}`} className={`${look} hover:bg-muted/50 transition-colors`}>
+                  {row}
+                </Link>
+              ) : (
+                <div key={evaluation.id} className={look}>{row}</div>
+              );
+            })}
+          </div>
         </PageSection>
       </div>
     </ColorPage>

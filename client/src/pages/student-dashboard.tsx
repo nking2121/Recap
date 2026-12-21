@@ -29,6 +29,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { DEFAULT_PCR_POLICY, documentationStatus, siteAssignsUnits, type PcrPolicy } from "@shared/shiftPolicies";
 import { formatMoment, shiftEnd } from "@shared/shiftTimes";
+import { completedTotal, useStateForm, type RequiredItem } from "@/hooks/use-state-form";
 import PCRForm from "@/components/forms/pcr-form";
 import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 
@@ -41,76 +42,21 @@ export default function StudentDashboard() {
   const queryClient = useQueryClient();
   const studentId = user?.id;
 
-  // Fetch student's cohorts
-  const { data: studentCohorts = [] } = useQuery({
-    queryKey: ["/api/cohort-students/student", studentId],
-    queryFn: async () => {
-      try {
-        const response = await fetch(`/api/cohort-students/student/${studentId}`);
-        if (response.ok) return response.json();
-        const enrollResponse = await fetch(`/api/current-enrollments/student/${studentId}`);
-        if (enrollResponse.ok) return enrollResponse.json();
-        try {
-          const cohortResponse = await fetch(`/api/students/${studentId}/cohort`);
-          if (cohortResponse.ok) {
-            const cohortData = await cohortResponse.json();
-            return [cohortData];
-          }
-        } catch {}
-        return [];
-      } catch {
-        return [];
-      }
-    },
+  // The cohort the student is in now
+  const { data: enrollments = [] } = useQuery<{ cohortId: string; cohortName: string | null; certificationLevel: string | null; status: string }[]>({
+    queryKey: [`/api/cohort-students/student/${studentId}`],
     enabled: !!studentId,
   });
+  const activeCohort = enrollments[0];
+  const cohortId = activeCohort?.cohortId;
 
-  const activeCohort = studentCohorts.find((sc: any) => sc.status === "active") ||
-                       studentCohorts.find((sc: any) => sc.status === "enrolled") ||
-                       studentCohorts[0] ||
-                       { cohortId: "cohort-paramedic-001", status: "active" };
-
-  // Fetch student's completions for stats
-  const { data: studentCompletions = [] } = useQuery({
-    queryKey: ["/api/students", studentId, "completions", activeCohort?.cohortId],
-    queryFn: async () => {
-      if (!activeCohort?.cohortId) return [];
-      const response = await fetch(`/api/students/${studentId}/completions?cohortId=${activeCohort.cohortId}`);
-      if (!response.ok) return [];
-      const data = await response.json();
-      return data.completions || [];
-    },
-    enabled: !!studentId && !!activeCohort?.cohortId,
-  });
-
-  // Fetch cohort requirements
-  const { data: requirements = [] } = useQuery({
-    queryKey: ["/api/cohorts", activeCohort?.cohortId, "requirements"],
-    queryFn: async () => {
-      if (!activeCohort?.cohortId) return [];
-      try {
-        const res = await fetch(`/api/cohorts/${activeCohort.cohortId}/requirements`);
-        return res.ok ? res.json() : [];
-      } catch {
-        return [];
-      }
-    },
-    enabled: !!activeCohort?.cohortId,
-  });
-
-  // Fetch student progress summary for hours
-  const { data: progressSummary } = useQuery({
-    queryKey: ["/api/students", studentId, "progress", activeCohort?.cohortId],
-    queryFn: async () => {
-      if (!studentId || !activeCohort?.cohortId) return null;
-      try {
-        const res = await fetch(`/api/students/${studentId}/progress?cohortId=${activeCohort.cohortId}`);
-        return res.ok ? res.json() : null;
-      } catch {
-        return null;
-      }
-    },
-    enabled: !!studentId && !!activeCohort?.cohortId,
+  // The same requirements and totals as My Progress, so the two pages always agree
+  const { data: stateForm } = useStateForm({ cohortId });
+  const { data: progress } = useQuery<Record<string, unknown>>({
+    queryKey: [`/api/students/${studentId}/progress?cohortId=${cohortId}`],
+    enabled: !!studentId && !!cohortId,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 
   // Fetch upcoming/all shifts for student
@@ -128,44 +74,21 @@ export default function StudentDashboard() {
     refetchOnWindowFocus: "always",
   });
 
-  // Calculate requirements progress
-  const requirementsProgress = requirements.map((requirement: any) => {
-    const matchingCompletions = studentCompletions.filter((c: any) =>
-      c.category === requirement.category && c.subcategory === requirement.subcategory
-    );
-    const completed = matchingCompletions.reduce((sum: number, c: any) => sum + (c.quantity || 1), 0);
-    const percentage = requirement.requiredTotal > 0 ? Math.min(100, (completed / requirement.requiredTotal) * 100) : 0;
-    return {
-      ...requirement,
-      completed,
-      percentage,
-      isComplete: completed >= requirement.requiredTotal,
-      remaining: Math.max(0, requirement.requiredTotal - completed),
-    };
-  });
+  const formItems = stateForm?.sections.flatMap(section => section.items) ?? [];
+  const totalItem = (key: string) => formItems.find(item => item.progress.length === 1 && item.progress[0] === key);
+  const done = (item: RequiredItem | undefined) => (item && progress ? completedTotal(item, progress) ?? 0 : 0);
+  const hoursItem = totalItem("totalHours");
+  const contactsItem = totalItem("totalPatientContacts");
 
-  const totalRequirements = requirements.length;
-  const completedRequirements = requirementsProgress.filter((r: any) => r.isComplete).length;
-  const overallProgressPct = totalRequirements > 0
-    ? Math.round((completedRequirements / totalRequirements) * 100)
+  // Each requirement counts the same, however large its total. Doing more of one doesn't make up for another.
+  const required = formItems.filter(item => item.requiredTotal > 0 && !item.copied && item.progress.length > 0);
+  const overallProgressPct = required.length > 0 && progress
+    ? Math.floor(100 * required.reduce((sum, item) => sum + Math.min(1, done(item) / item.requiredTotal), 0) / required.length)
     : 0;
 
-  // Experience hours from progress summary
-  const clinicalHoursCompleted = progressSummary?.hours?.totalHours ?? 0;
-  const clinicalHoursRequired = (requirements as any[])
-    .filter((r: any) => r.category === 'hours')
-    .reduce((sum: number, r: any) => sum + (r.requiredTotal || 0), 0);
-
-  // Patient contacts from progress summary
-  const patientContactsCompleted = progressSummary?.patientContacts?.totalPatientContacts ?? 0;
-  const patientContactsRequired = (requirements as any[])
-    .filter((r: any) => r.category === 'patient_assessment_age' || r.category === 'patient_assessment_pathology')
-    .reduce((sum: number, r: any) => sum + (r.requiredTotal || 0), 0);
-
-  // Cohort display info
-  const cohortName = activeCohort?.cohort?.name || activeCohort?.cohortName || activeCohort?.name || "EMS Program";
-  const cohortLevel = (activeCohort?.cohort?.studentLevel || activeCohort?.studentLevel || user?.studentLevel || "PARAMEDIC").toUpperCase();
-  const cohortPhase = activeCohort?.cohort?.phase || "Clinical Rotations";
+  const LEVEL_NAMES: Record<string, string> = { emr: "EMR", emt: "EMT", aemt: "AEMT", paramedic: "Paramedic" };
+  const cohortName = activeCohort?.cohortName ?? "Not in a cohort";
+  const cohortLevel = LEVEL_NAMES[activeCohort?.certificationLevel ?? ""] ?? activeCohort?.certificationLevel;
 
   // Read "2026-12-16" as that day here; new Date() alone reads it as UTC and shows the day before
   const parseShiftDate = (date: string) => {
@@ -432,11 +355,12 @@ export default function StudentDashboard() {
         title={`Welcome back, ${user?.name || "Student"}!`}
         description={
           <>
-            <p className="text-sm mt-0.5">{cohortName} • {cohortPhase}</p>
-            <div className="flex gap-2 mt-1.5">
-              <Badge className="text-xs uppercase tracking-wide">{cohortLevel}</Badge>
-              <Badge variant="outline" className="text-xs border-slate-500 text-slate-800">{activeCohort?.status || "active"}</Badge>
-            </div>
+            <p className="text-sm mt-0.5">{cohortName}</p>
+            {cohortLevel && (
+              <div className="flex gap-2 mt-1.5">
+                <Badge className="text-xs uppercase tracking-wide">{cohortLevel}</Badge>
+              </div>
+            )}
           </>
         }
         action={
@@ -449,13 +373,14 @@ export default function StudentDashboard() {
         {/* Stats Row */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <StatCard icon={TrendingUp} label="Overall Progress" value={`${overallProgressPct}%`} color="green">
+            <p className="text-sm text-muted-foreground mt-1">across {required.length} requirements</p>
             <Progress value={overallProgressPct} className="mt-3 h-2 w-36" />
           </StatCard>
-          <StatCard icon={Clock} label="Experience Hours" value={clinicalHoursCompleted} color="blue">
-            {clinicalHoursRequired > 0 && <p className="text-sm text-muted-foreground mt-1">of {clinicalHoursRequired} required</p>}
+          <StatCard icon={Clock} label="Experience Hours" value={+done(hoursItem).toFixed(1)} color="blue">
+            {!!hoursItem?.requiredTotal && <p className="text-sm text-muted-foreground mt-1">of {hoursItem.requiredTotal} required</p>}
           </StatCard>
-          <StatCard icon={CheckCircle} label="Patient Contacts" value={patientContactsCompleted} color="purple">
-            {patientContactsRequired > 0 && <p className="text-sm text-muted-foreground mt-1">of {patientContactsRequired} required</p>}
+          <StatCard icon={CheckCircle} label="Patient Contacts" value={done(contactsItem)} color="purple">
+            {!!contactsItem?.requiredTotal && <p className="text-sm text-muted-foreground mt-1">of {contactsItem.requiredTotal} required</p>}
           </StatCard>
         </div>
 

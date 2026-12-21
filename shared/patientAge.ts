@@ -17,11 +17,11 @@ export function describeAge({ patientAge, patientAgeUnit }: { patientAge?: numbe
 
 /** The age group on the progress report that a patient counts toward */
 export function ageGroup(age: number, unit: string): string {
-  if (unit === "months" && age < 12) return age === 0 ? "neonate_0_30_days" : "infant_1month_1year";
+  // The form's Infant is 1 month to 1 year, so a 12-month-old is still an infant; Toddler starts after that
+  if (unit === "months" && age <= 12) return age === 0 ? "neonate_0_30_days" : "infant_1month_1year";
   const years = unit === "months" ? Math.floor(age / 12) : age;
   // Only PCRs from before months could be chosen have an age of zero years
   if (years === 0) return "neonate_0_30_days";
-  if (years <= 1) return "infant_1month_1year";
   if (years <= 2) return "toddler_1_2_years";
   if (years <= 5) return "preschool_3_5_years";
   if (years <= 12) return "school_aged_6_12_years";

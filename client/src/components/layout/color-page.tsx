@@ -68,6 +68,7 @@ const STAT_COLORS = {
   green: { edge: "border-green-600", icon: "bg-green-100 text-green-600" },
   blue: { edge: "border-blue-600", icon: "bg-blue-100 text-blue-600" },
   purple: { edge: "border-purple-600", icon: "bg-purple-100 text-purple-600" },
+  orange: { edge: "border-orange-600", icon: "bg-orange-100 text-orange-600" },
 };
 
 /** One large number on a dashboard */

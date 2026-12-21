@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { EvaluationRequestDialog, type EvaluationRequestShift } from "@/components/evaluations/evaluation-request-dialog";
@@ -18,9 +17,9 @@ import { FormSectionCard } from "@/components/progress/form-section";
 import { callTimeLabel, DEFAULT_PCR_POLICY, documentationStatus, type PcrPolicy } from "@shared/shiftPolicies";
 import { describeAge } from "@shared/patientAge";
 import { findShiftSkill } from "@shared/shiftSkills";
-import { readVitals } from "@shared/vitalSigns";
+import { PCRViewDialog } from "@/components/pcr/pcr-view-dialog";
 import {
-  ArrowLeft, User, Calendar, Clock, Lock, Unlock, Edit, MapPin,
+  ArrowLeft, User, Calendar, Clock, Lock, Unlock, MapPin,
   Activity, GraduationCap, ChevronDown, ChevronRight,
   FileText, Stethoscope, Star, CheckCircle, XCircle, ClipboardCheck,
 } from "lucide-react";
@@ -44,174 +43,6 @@ const fmtDate = (dateStr: string | null | undefined) => {
     month: "short", day: "numeric", year: "numeric",
   });
 };
-
-// ── Full PCR Dialog ───────────────────────────────────────────────────────────
-
-function PCRDialog({ pcr, shiftType, onClose }: { pcr: any; shiftType?: string; onClose: () => void }) {
-  const vitalSets = readVitals(pcr.vitalSigns ?? pcr.vital_signs);
-
-  // interventions is keyed by id: { "id": { category, type, details: {} } }
-  const interventionsObj = pcr.interventions ?? {};
-  const interventionList = Object.values(interventionsObj) as any[];
-
-  // medications is keyed by id: { "id": { type, medication, dose, route, location, form, tablets, nostril, duration } }
-  const medicationsObj = pcr.medications ?? {};
-  const medicationList = Object.values(medicationsObj) as any[];
-
-  const hasVitals = vitalSets.length > 0;
-  const hasInterventions = interventionList.length > 0;
-  const hasMedications = medicationList.length > 0;
-
-  return (
-    <Dialog open onOpenChange={() => onClose()}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5" /> Patient Care Report
-          </DialogTitle>
-          <p className="text-xs text-muted-foreground">
-            Submitted: {fmt(pcr.submittedAt ?? pcr.submitted_at ?? pcr.createdAt ?? pcr.created_at)}
-          </p>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          {/* Patient */}
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Patient</h4>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-              {pcr.callTime && (
-                <div className="col-span-2"><span className="text-muted-foreground">{callTimeLabel(shiftType)}:</span> {pcr.callTime}</div>
-              )}
-              <div><span className="text-muted-foreground">Age:</span> {describeAge(pcr)}</div>
-              <div><span className="text-muted-foreground">Gender:</span> {pcr.patientGender ?? pcr.patient_gender ?? "—"}</div>
-              <div className="col-span-2"><span className="text-muted-foreground">Chief Complaint:</span> {pcr.chiefComplaint ?? pcr.chief_complaint ?? "—"}</div>
-              {(pcr.patientDisposition ?? pcr.patient_disposition) && (
-                <div><span className="text-muted-foreground">Disposition:</span> {pcr.patientDisposition ?? pcr.patient_disposition}</div>
-              )}
-              {pcr.transportDestination && (
-                <div><span className="text-muted-foreground">Transport To:</span> {pcr.transportDestination}</div>
-              )}
-            </div>
-          </div>
-
-          {/* Pathology */}
-          {pcr.pathologyAssessment?.length > 0 && (
-            <>
-              <Separator />
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Pathology Assessment</h4>
-                <div className="flex flex-wrap gap-1">
-                  {pcr.pathologyAssessment.map((p: string, i: number) => (
-                    <Badge key={i} variant="secondary">{p}</Badge>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Vital Signs — one card per timestamp */}
-          <Separator />
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
-              Vital Signs {!hasVitals && <span className="normal-case font-normal">(none recorded)</span>}
-            </h4>
-            {hasVitals ? (
-              <div className="space-y-3">
-                {vitalSets.map(v => {
-                  const val = (x: any) => (x !== undefined && x !== null && x !== "") ? x : "—";
-                  return (
-                    <div key={v.id} className="bg-gray-50 rounded p-3 border">
-                      <div className="text-xs font-semibold text-blue-700 mb-2">@ {v.time}</div>
-                      <div className="grid grid-cols-4 gap-x-4 gap-y-2 text-sm">
-                        <div><span className="text-xs text-muted-foreground block">HR</span>{val(v.hr)}</div>
-                        <div><span className="text-xs text-muted-foreground block">BP</span>{val(v.bp_systolic)}/{val(v.bp_diastolic)}</div>
-                        <div><span className="text-xs text-muted-foreground block">RR</span>{val(v.rr)}</div>
-                        <div><span className="text-xs text-muted-foreground block">SpO2</span>{val(v.spo2)}{v.spo2 ? "%" : ""}</div>
-                        <div><span className="text-xs text-muted-foreground block">EtCO2</span>{val(v.etco2)}</div>
-                        <div><span className="text-xs text-muted-foreground block">BGL</span>{val(v.bgl)}</div>
-                        <div><span className="text-xs text-muted-foreground block">Temp</span>{val(v.temp)}</div>
-                        <div><span className="text-xs text-muted-foreground block">GCS</span>{val(v.gcs)}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground italic">No vital signs recorded</p>
-            )}
-          </div>
-
-          {/* Interventions */}
-          {hasInterventions && (
-            <>
-              <Separator />
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Interventions</h4>
-                <div className="space-y-2">
-                  {interventionList.map((item: any, i: number) => (
-                    <div key={i} className="bg-gray-50 rounded p-2 text-sm">
-                      <div className="font-medium">
-                        {item.type || item.name || "—"}
-                        {item.successful === false && <span className="ml-2 text-red-600">(Unsuccessful)</span>}
-                      </div>
-                      {item.category && <div className="text-xs text-muted-foreground">{item.category}</div>}
-                      {item.details && Object.keys(item.details).length > 0 && (
-                        <div className="mt-1 space-y-0.5">
-                          {Object.entries(item.details).map(([k, v]) => (
-                            <div key={k} className="text-xs text-muted-foreground">
-                              <span className="capitalize">{k.replace(/_/g, " ")}:</span> {String(v)}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Medications */}
-          {hasMedications && (
-            <>
-              <Separator />
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Medications</h4>
-                <div className="space-y-2">
-                  {medicationList.map((item: any, i: number) => (
-                    <div key={i} className="bg-gray-50 rounded p-2 text-sm">
-                      <div className="font-medium">{item.medication || item.type || "—"}</div>
-                      <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1 text-xs text-muted-foreground">
-                        {item.dose && <span>Dose: {item.dose}</span>}
-                        {item.route && <span>Route: {item.route}</span>}
-                        {item.form && <span>Form: {item.form}</span>}
-                        {item.location && <span>Location: {item.location}</span>}
-                        {item.tablets && <span>Tablets: {item.tablets}</span>}
-                        {item.nostril && <span>Nostril: {item.nostril}</span>}
-                        {item.duration && <span>Duration: {item.duration}</span>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Narrative */}
-          {pcr.narrative && (
-            <>
-              <Separator />
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Narrative</h4>
-                <p className="text-sm whitespace-pre-wrap leading-relaxed bg-gray-50 rounded p-3">{pcr.narrative}</p>
-              </div>
-            </>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 // ── Full Isolated Skills Dialog ───────────────────────────────────────────────
 
@@ -324,8 +155,6 @@ export default function AdminStudentView() {
   // The dashboard's audit list links straight to one shift
   const [shiftToAudit] = useState(() => new URLSearchParams(window.location.search).get("shift"));
   const [expandedShiftId, setExpandedShiftId] = useState(shiftToAudit);
-  const [editingShift, setEditingShift] = useState<any>(null);
-  const [editHours, setEditHours] = useState("");
   const [viewingPCR, setViewingPCR] = useState<any>(null);
   const [viewingEval, setViewingEval] = useState<any>(null);
   const [viewingSkill, setViewingSkill] = useState<any>(null);
@@ -403,18 +232,6 @@ export default function AdminStudentView() {
       toast({ title: vars.locked ? "Shift Locked" : "Documentation Reopened" });
     },
     onError: () => toast({ title: "Error", description: "Could not update lock status.", variant: "destructive" }),
-  });
-
-  const editHoursMutation = useMutation({
-    mutationFn: ({ scheduledShiftId, hours }: { scheduledShiftId: string; hours: string }) =>
-      apiRequest("PATCH", `/api/scheduled-shifts/${scheduledShiftId}`, { hours }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/shifts/student", studentId] });
-      queryClient.invalidateQueries({ queryKey: ["student-progress", studentId] });
-      setEditingShift(null);
-      toast({ title: "Hours Updated" });
-    },
-    onError: () => toast({ title: "Error", description: "Could not update hours.", variant: "destructive" }),
   });
 
   const auditMutation = useMutation({
@@ -523,16 +340,13 @@ export default function AdminStudentView() {
                       </div>
                       <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1 ml-6 flex-wrap">
                         {(shift.date || enrollment.date) && <span className="flex items-center gap-1"><Calendar className="h-3 w-3" />{fmtDate(shift.date || enrollment.date)}</span>}
-                        <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{enrollment.hours ?? shift.hours ?? 0} hrs</span>
+                        <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{enrollment.hours ?? 0} hrs{(enrollment.status === "absent" || enrollment.attendanceStatus === "absent") && " (missed, not counted)"}</span>
                         {(shift.location || shift.stationName) && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{shift.location || shift.stationName}</span>}
                         {shift.preceptorName && <span className="flex items-center gap-1"><User className="h-3 w-3" />{shift.preceptorName}</span>}
                       </div>
                     </button>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <Button size="sm" variant="outline" onClick={() => { setEditingShift({ scheduledShiftId, shift }); setEditHours(String(enrollment.hours ?? shift.hours ?? "")); }}>
-                        <Edit className="h-3 w-3 mr-1" /> Edit Hours
-                      </Button>
                       {isAudited ? (
                         <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-400 hover:bg-emerald-50" disabled={isAuditing}
                           onClick={() => auditMutation.mutate({ scheduledShiftId, audited: false })}>
@@ -699,31 +513,8 @@ export default function AdminStudentView() {
         </TabsContent>
       </Tabs>
 
-      {/* Edit Hours Dialog */}
-      <Dialog open={!!editingShift} onOpenChange={(open) => { if (!open) setEditingShift(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><Edit className="h-4 w-4" /> Edit Shift Hours</DialogTitle></DialogHeader>
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {editingShift?.shift?.title || editingShift?.shift?.location || "Shift"} — {fmtDate(editingShift?.shift?.date)}
-            </p>
-            <div className="space-y-1">
-              <label className="text-sm font-medium">Hours</label>
-              <Input type="number" min="0" max="24" step="0.5" value={editHours} onChange={e => setEditHours(e.target.value)} placeholder="e.g. 12" />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setEditingShift(null)}>Cancel</Button>
-              <Button disabled={!editHours || editHoursMutation.isPending}
-                onClick={() => editHoursMutation.mutate({ scheduledShiftId: editingShift.scheduledShiftId, hours: editHours })}>
-                {editHoursMutation.isPending ? "Saving..." : "Save"}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       {/* Full Doc Dialogs */}
-      {viewingPCR && <PCRDialog pcr={viewingPCR} shiftType={(expandedEnrollment as any)?.shift?.shiftType} onClose={() => setViewingPCR(null)} />}
+      {viewingPCR && <PCRViewDialog pcr={viewingPCR} shiftType={(expandedEnrollment as any)?.shift?.shiftType} onClose={() => setViewingPCR(null)} />}
       {viewingEval && <EvaluationReviewDialog evaluation={viewingEval} studentName={student?.name} onClose={() => setViewingEval(null)} />}
       {requestingEval && <EvaluationRequestDialog shift={requestingEval} onClose={() => setRequestingEval(null)} />}
       {viewingSkill && <SkillDialog skill={viewingSkill} onClose={() => setViewingSkill(null)} />}

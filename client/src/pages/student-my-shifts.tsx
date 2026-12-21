@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { EvaluationDetails } from "@/components/evaluations/evaluation-details";
+import { PCRViewDialog } from "@/components/pcr/pcr-view-dialog";
 import { SectionBar } from "@/components/shifts/section-bar";
 import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 import { queryClient } from "@/lib/queryClient";
@@ -45,6 +46,7 @@ export default function StudentMyShifts() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const [selectedShift, setSelectedShift] = useState<any>(null);
+  const [viewingPCR, setViewingPCR] = useState<any>(null);
   const [activeTab, setActiveTab] = useState('upcoming');
   const [evaluationShiftId, setEvaluationShiftId] = useState<string | null>(null);
   const [viewingEvaluation, setViewingEvaluation] = useState<any>(null);
@@ -808,7 +810,10 @@ export default function StudentMyShifts() {
               {shiftPCRs && Array.isArray(shiftPCRs) && shiftPCRs.length > 0 ? (
                 <div className="space-y-2">
                   {shiftPCRs.map((pcr: any) => (
-                    <div key={pcr.id} className="p-4 border rounded-lg bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800">
+                    <div key={pcr.id} role="button" tabIndex={0} title="Read the full PCR"
+                      onClick={() => setViewingPCR(pcr)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setViewingPCR(pcr); } }}
+                      className="p-4 border rounded-lg bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800 cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-colors">
                       <div className="flex items-center justify-between">
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-2">
@@ -828,17 +833,16 @@ export default function StudentMyShifts() {
                             </div>
                           )}
                         </div>
-                        <div className="flex items-center gap-2">
-                          {(docOpen) ? (
+                        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                          <Button variant="ghost" size="sm" onClick={() => setViewingPCR(pcr)}>
+                            <Eye className="h-4 w-4 mr-1" /> View
+                          </Button>
+                          {docOpen && (
                             <Link href={`/pcr-form?shiftId=${shift.id}&pcrId=${pcr.id}`}>
                               <Button variant="ghost" size="sm">
-                                <Edit className="h-4 w-4" />
+                                <Edit className="h-4 w-4 mr-1" /> Edit
                               </Button>
                             </Link>
-                          ) : (
-                            <Button variant="ghost" size="sm" disabled>
-                              <Edit className="h-4 w-4" />
-                            </Button>
                           )}
                         </div>
                       </div>
@@ -1114,6 +1118,7 @@ export default function StudentMyShifts() {
       </Tabs>
 
       {selectedShift && <ShiftDetailDialog shift={selectedShift} />}
+      {viewingPCR && <PCRViewDialog pcr={viewingPCR} shiftType={selectedShift?.shiftType} onClose={() => setViewingPCR(null)} />}
 
       {evaluationShiftId && studentId && (
         <EvaluationQrDialog

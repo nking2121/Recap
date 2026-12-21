@@ -69,7 +69,7 @@ for (const path of ["/cohort-students/student/:studentId", "/current-enrollments
   "/shifts/student/:studentId", "/pcr-completions/student/:studentId"]) {
   accessRules.get(path, allow(ownParam));
 }
-for (const list of ["progress", "completions", "signup-windows", "lab-assessments", "preceptor-evaluations", "scheduled-shifts",
+for (const list of ["progress", "rankings", "completions", "signup-windows", "lab-assessments", "preceptor-evaluations", "scheduled-shifts",
   "lab-completions", "patient-care-reports", "isolated-skills-reports", "pcr-requirement-completions"]) {
   accessRules.get(`/students/:studentId/${list}`, allow(ownParam));
 }
@@ -107,5 +107,6 @@ accessRules.get("/lab-sessions/:id/evaluations", allow(signedIn));
 accessRules.post("/lab-sessions/:id/evaluations", allow(async req => instructor(req) || (req.user?.role === "student" && await ownBody(req))));
 accessRules.post("/lab-sessions/:id/evaluations/:evaluationId/review", allow(instructor));
 accessRules.delete("/lab-sessions/:id/evaluations/:evaluationId", allow(staff));
+accessRules.get("/instructor/recent-evaluations", allow(instructor));
 
 accessRules.use(allow(isAdmin));

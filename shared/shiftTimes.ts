@@ -32,10 +32,41 @@ export const shiftStart = (shift: ShiftTimes) => momentOf(shift.date, shift.star
 export const shiftEnd = (shift: ShiftTimes) =>
   momentOf(shift.date, shift.endTime, shift.endTime <= shift.startTime ? 1 : 0);
 
+/** Today's date on the program's clock, YYYY-MM-DD. In UTC it is already tomorrow after 7 or 8 PM. */
+export const programToday = () => new Date().toLocaleDateString("en-CA", { timeZone: PROGRAM_TIME_ZONE });
+
 /** A moment as people in the program would say it, e.g. "Jan 5 at 9:00 AM" */
 export function formatMoment(moment: Date | string): string {
   const date = new Date(moment);
   const day = date.toLocaleDateString("en-US", { timeZone: PROGRAM_TIME_ZONE, month: "short", day: "numeric" });
   const time = date.toLocaleTimeString("en-US", { timeZone: PROGRAM_TIME_ZONE, hour: "numeric", minute: "2-digit" });
   return `${day} at ${time}`;
+}
+
+/** A student's place on a shift; the site may give them their own start and end times */
+export interface ShiftSignupTimes {
+  status?: string | null;
+  attendanceStatus?: string | null;
+  assignedStartTime?: string | null;
+  assignedEndTime?: string | null;
+}
+
+/** The times this student works the shift: their assigned ones when they have them */
+export const studentShiftTimes = (shift: ShiftTimes, signup: ShiftSignupTimes): ShiftTimes => ({
+  date: shift.date,
+  startTime: signup.assignedStartTime || shift.startTime,
+  endTime: signup.assignedEndTime || shift.endTime,
+});
+
+/** How long the student's shift is, from its start time to its end time, in hours */
+export function shiftHours(shift: ShiftTimes, signup: ShiftSignupTimes): number {
+  const times = studentShiftTimes(shift, signup);
+  return Math.round((shiftEnd(times).getTime() - shiftStart(times).getTime()) / 36e3) / 100;
+}
+
+/** A shift's hours count once it has ended, unless the student wasn't approved, missed it or it was cancelled */
+export function shiftHoursCount(shift: ShiftTimes, signup: ShiftSignupTimes, now = new Date()): boolean {
+  if (["pending", "absent", "cancelled"].includes(signup.status ?? "")) return false;
+  if (signup.attendanceStatus === "absent") return false;
+  return shiftEnd(studentShiftTimes(shift, signup)) <= now;
 }

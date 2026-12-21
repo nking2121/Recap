@@ -1,4 +1,5 @@
 import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type SignupWindow, type InsertSignupWindow, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, loginSessions, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, signupWindows, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
+import type { RecentLabEvaluation } from "@shared/labEvaluations";
 import { PATIENT_CARE_SHIFT_TYPES, preceptorEvaluationLinks } from "@shared/schema";
 import type { EvaluationRequest, PreceptorEvaluationFormData, SubmittedVia, UnevaluatedShift } from "@shared/preceptorEvaluation";
 import { DEFAULT_LAB_POLICY, DEFAULT_PCR_POLICY, documentationDeadline, documentationStatus, dropProblem, findSignupWindow, siteAssignsUnits, sortByCallTime, type LabPolicy, type PcrPolicy, type ShiftToAudit } from "@shared/shiftPolicies";
@@ -6,7 +7,7 @@ import { shiftEnd } from "@shared/shiftTimes";
 import { isolatedSkillCredits, pcrCredits, type ShiftCredit } from "./services/shiftCredits";
 import { randomBytes, randomUUID } from "crypto";
 import { db } from "./db";
-import { eq, and, desc, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
+import { eq, and, desc, ne, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { sendCohortInvitationEmail } from "./services/email";
 
 interface AssignedTimes {
@@ -94,6 +95,7 @@ export interface IStorage {
   // Lab Sessions
   getAllLabSessions(): Promise<LabSession[]>;
   getLabSession(id: string): Promise<LabSession | undefined>;
+  getRecentLabEvaluations(instructorId: string, limit: number): Promise<RecentLabEvaluation[]>;
   createLabSessions(sessions: InsertLabSession[], instructorIds: string[]): Promise<LabSession[]>;
   getLabSessionInstructors(): Promise<{ labSessionId: string; id: string; name: string }[]>;
   addLabSessionInstructor(labSessionId: string, instructorId: string): Promise<void>;
@@ -1051,6 +1053,35 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(studentLabCompletions)
       .where(eq(studentLabCompletions.labSessionId, labSessionId))
       .orderBy(desc(studentLabCompletions.completedAt));
+  }
+
+  // Newest first. A student's own entries count once this instructor has approved or declined them.
+  async getRecentLabEvaluations(instructorId: string, limit: number): Promise<RecentLabEvaluation[]> {
+    const rows = await db.select({
+      id: studentLabCompletions.id,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      fullName: users.name,
+      name: studentLabCompletions.subcategory,
+      type: studentLabCompletions.completionType,
+      result: studentLabCompletions.competencyLevel,
+      reviewStatus: studentLabCompletions.reviewStatus,
+      cohortName: cohorts.name,
+      labDate: labSessions.date,
+      labSessionId: studentLabCompletions.labSessionId,
+    })
+      .from(studentLabCompletions)
+      .innerJoin(users, eq(users.id, studentLabCompletions.studentId))
+      .innerJoin(cohorts, eq(cohorts.id, studentLabCompletions.cohortId))
+      .leftJoin(labSessions, eq(labSessions.id, studentLabCompletions.labSessionId))
+      .where(and(eq(studentLabCompletions.instructorId, instructorId), ne(studentLabCompletions.reviewStatus, "pending")))
+      .orderBy(desc(studentLabCompletions.updatedAt))
+      .limit(limit);
+    return rows.map(({ firstName, lastName, fullName, labDate, ...row }) => ({
+      ...row,
+      studentName: [firstName, lastName].filter(Boolean).join(" ") || fullName,
+      labDate: labDate ? labDate.toISOString().slice(0, 10) : null,
+    })) as RecentLabEvaluation[];
   }
 
   async getLabEvaluationsByStudent(studentId: string): Promise<StudentLabCompletion[]> {

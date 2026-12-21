@@ -39,5 +39,8 @@ const isLocalDb = /^(localhost|127\.0\.0\.1)/.test(
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: isLocalDb ? false : (true as any),
+  // Times are stored in UTC and shown in Eastern time (see shared/shiftTimes.ts). The app writes UTC, so the database's
+  // own clock (now()) must be UTC too, or the times it fills in are off by its time zone: 5 hours on one set to Eastern.
+  options: "-c TimeZone=UTC",
 });
 export const db = drizzle(pool, { schema });

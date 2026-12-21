@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { randomUUID } from "crypto";
 import { storage, type LabCredit } from "./storage";
 import { db, pool } from "./db";
-import { users, cohorts, studentCompletions, type Cohort, type Instructor, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES, isolatedSkillsAllowed } from "@shared/schema";
+import { users, cohorts, studentCompletions, cohortStudents as cohortStudentsTable, type Cohort, type Instructor, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES, isolatedSkillsAllowed } from "@shared/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import {
   ObjectStorageService,
@@ -16,7 +16,7 @@ import { z } from "zod";
 import { describeUser, hashPassword, loadUser, signIn, signOut } from "./auth";
 import { accessRules } from "./accessRules";
 import { canEnterLabAssessments, documentationStatus, LAB_INPUT_METHODS, PCR_TIME_LIMITS } from "@shared/shiftPolicies";
-import { formatMoment, shiftStart } from "@shared/shiftTimes";
+import { formatMoment, programToday, shiftHours, shiftHoursCount, shiftStart } from "@shared/shiftTimes";
 import { patientAgeProblem } from "@shared/patientAge";
 import { preceptorEvaluationFormSchema, SUBMITTED_VIA } from "@shared/preceptorEvaluation";
 import { getLabRequirements, getStateForm, type FormLevel, type LabRequirement, type StateForm } from "@shared/stateForms";
@@ -647,10 +647,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const enrollments = await storage.getCurrentEnrollmentsByStatus('active');
       const cohorts = await storage.getAllCohorts();
       const studentEnrollments = enrollments.filter((e: any) => e.studentId === req.params.studentId);
-      res.json(studentEnrollments.map(enrollment => ({
-        ...enrollment,
-        certificationLevel: cohorts.find(cohort => cohort.id === enrollment.cohortId)?.type ?? null,
-      })));
+      res.json(studentEnrollments.map(enrollment => {
+        const cohort = cohorts.find(cohort => cohort.id === enrollment.cohortId);
+        return { ...enrollment, cohortName: cohort?.name ?? null, certificationLevel: cohort?.type ?? null };
+      }));
     } catch (error) {
       res.status(500).json({ message: "Error fetching student cohorts", error });
     }
@@ -1185,14 +1185,14 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       });
 
       // When locking, record field/clinical hours as a completion so progress updates
-      if (locked && existing.hours && parseFloat(existing.hours as string) > 0) {
-        const shift = await storage.getShift(existing.shiftId);
+      if (locked && lockedShift && shiftHoursCount(lockedShift, existing)) {
+        const shift = lockedShift;
         // Find the student's active cohort enrollment
         const enrollments = await storage.getCurrentEnrollmentsByStatus('active');
         const enrollment = enrollments.find((e: any) => e.studentId === existing.studentId);
 
         if (shift && enrollment) {
-          const hoursQty = Math.round(parseFloat(existing.hours as string));
+          const hoursQty = Math.round(shiftHours(shift, existing));
           const subcategory = shift.shiftType === 'capstone' ? 'fieldInternshipHours'
             : shift.shiftType === 'field' ? 'fieldEMS' : 'emergencyDepartment';
 
@@ -1595,7 +1595,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // Evaluations waiting for review, and shifts that have none
   app.get("/api/admin/preceptor-evaluations", async (_req, res) => {
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = programToday();
       const [toReview, unevaluated] = await Promise.all([
         storage.getPreceptorEvaluationsToReview(),
         storage.getUnevaluatedShifts(today),
@@ -1792,17 +1792,12 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
       if (!progressSummary) {
         // Return live hours only (no PCR data yet)
-        const { ambulanceHours, mfrHours, ...counted } = liveHours;
-        const totalHours = Object.values(counted).reduce((sum: number, v: any) => sum + (Number(v) || 0), 0);
+        const totalHours = totalHoursOf(liveHours);
         return res.json({ ...liveHours, totalClinicalHours, totalHours, totalPatientContacts: 0 });
       }
 
       // Merge: live hours override pre-computed hours, PCR data stays from summary
-      const totalHours = (liveHours.fieldEMSHours || 0) + (liveHours.emergencyDepartmentHours || 0) +
-        (liveHours.icuHours || 0) + (liveHours.laborAndDeliveryHours || 0) + (liveHours.orHours || 0) +
-        (liveHours.psychHours || 0) + (liveHours.medicalDirectorHours || 0) + (liveHours.otherClinicalHours || 0) +
-        (liveHours.leadershipHours || 0) + (liveHours.cathLabHours || 0) + (liveHours.pediatricsClinicalHours || 0) +
-        (liveHours.fieldInternshipHours || 0);
+      const totalHours = totalHoursOf(liveHours);
 
       res.json({
         ...(await getFormTotals(studentId, cohortId as string)),
@@ -1811,6 +1806,47 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     } catch (error) {
       console.error("Error fetching student progress:", error);
       res.status(500).json({ message: "Failed to fetch student progress", error: error.message });
+    }
+  });
+
+  // Where a student stands among the active students of their cohort. Only their own totals and places are sent, never a classmate's.
+  app.get("/api/students/:studentId/rankings", async (req, res) => {
+    try {
+      const { studentId } = req.params;
+      const cohortId = String(req.query.cohortId ?? "");
+      const classmates = await db.select({ studentId: cohortStudentsTable.studentId }).from(cohortStudentsTable)
+        .where(and(eq(cohortStudentsTable.cohortId, cohortId), eq(cohortStudentsTable.status, "active")));
+      if (!classmates.some(classmate => classmate.studentId === studentId)) {
+        return res.status(404).json({ message: "Student is not in this cohort" });
+      }
+
+      const totals = await Promise.all(classmates.map(async ({ studentId: id }) => {
+        const hours = await computeStudentHoursFromShifts(id);
+        const summary: Record<string, any> = (await storage.getStudentProgress(id, cohortId)) ?? {};
+        const count = (...keys: string[]) => keys.reduce((sum, key) => sum + (Number(summary[key]) || 0), 0);
+        return {
+          id,
+          hours: totalHoursOf(hours),
+          patientContacts: count("totalPatientContacts"),
+          ivs: count("ivAccess"),
+          medications: count("imInjection", "intranasalMedication", "intraosseousMedication", "ivBolusMedication", "otherMedicationAdmin"),
+        };
+      }));
+      const mine = totals.find(total => total.id === studentId)!;
+      const placeIn = (key: "hours" | "patientContacts" | "ivs" | "medications") => ({
+        total: mine[key],
+        // Students with the same total share a place
+        rank: 1 + totals.filter(total => total[key] > mine[key]).length,
+        tied: totals.filter(total => total[key] === mine[key]).length > 1,
+      });
+      res.json({
+        cohortSize: totals.length,
+        hours: placeIn("hours"), patientContacts: placeIn("patientContacts"),
+        ivs: placeIn("ivs"), medications: placeIn("medications"),
+      });
+    } catch (error) {
+      console.error("Error ranking student:", error);
+      res.status(500).json({ message: "Failed to rank student", error: (error as Error).message });
     }
   });
 
@@ -1850,6 +1886,12 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     };
   }
 
+  // Ambulance and MFR hours are already in fieldEMSHours
+  function totalHoursOf(hours: Record<string, number>): number {
+    const { ambulanceHours, mfrHours, ...counted } = hours;
+    return Object.values(counted).reduce((sum, value) => sum + (Number(value) || 0), 0);
+  }
+
   function sumClinicalHours(hours: Record<string, number>): number {
     return ['emergencyDepartmentHours', 'icuHours', 'laborAndDeliveryHours', 'orHours',
       'cathLabHours', 'psychHours', 'pediatricsClinicalHours', 'otherClinicalHours']
@@ -1866,11 +1908,12 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       // Both also counted in fieldEMSHours; the state form lists them separately
       ambulanceHours: 0, mfrHours: 0,
     };
+    // Each shift counts from its start time to its end time, once it is over
     for (const ss of scheduledShifts) {
-      const h = parseFloat(String(ss.hours ?? 0)) || 0;
-      if (h === 0) continue;
       const shift = await storage.getShift(ss.shiftId).catch(() => null);
-      const key = shift ? shiftToHourKey(shift) : "otherClinicalHours";
+      if (!shift || !shiftHoursCount(shift, ss)) continue;
+      const h = shiftHours(shift, ss);
+      const key = shiftToHourKey(shift);
       hours[key] = (hours[key] || 0) + h;
       if (key === "fieldEMSHours") hours[shift?.shiftType?.toLowerCase() === "mfr" ? "mfrHours" : "ambulanceHours"] += h;
     }
@@ -1888,6 +1931,15 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       "capstone": "fieldInternshipHours",
     };
     if (byType[type]) return byType[type];
+    // Hospital shifts are often named for the department, e.g. "Kennestone ER"
+    const title = (shift.title || "").toLowerCase();
+    const byTitle: [RegExp, string][] = [
+      [/\b(er|ed)\b|emergency/, "emergencyDepartmentHours"], [/\bicu\b|intensive care/, "icuHours"],
+      [/\bl ?& ?d\b|labor|delivery/, "laborAndDeliveryHours"], [/\bor\b|operating room|surgery/, "orHours"],
+      [/cath/, "cathLabHours"], [/pediatric|\bpeds\b/, "pediatricsClinicalHours"], [/psych/, "psychHours"],
+    ];
+    const titled = byTitle.find(([words]) => words.test(title));
+    if (titled) return titled[1];
     if (loc.includes("emergency") || loc.includes(" ed ") || loc.includes("/ed") || type === "ed") return "emergencyDepartmentHours";
     if (loc.includes("icu") || loc.includes("intensive care")) return "icuHours";
     if (loc.includes("labor") || loc.includes("delivery") || loc.includes(" ob ")) return "laborAndDeliveryHours";
@@ -2259,6 +2311,9 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
             if (shift) {
               return {
                 ...scheduledShift,
+                // From the student's start time to their end time; it counts toward their totals once the shift is over
+                hours: shiftHours(shift, scheduledShift),
+                hoursCounted: shiftHoursCount(shift, scheduledShift),
                 // The student's own assigned times and preceptor replace the shift's general ones
                 shift: {
                   ...shift,
@@ -2616,6 +2671,16 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
 
   // Saved by an instructor teaching the lab, or by a student when the Lab Assessment policy lets them.
   // A student's entry earns nothing until an instructor approves it.
+  // The signed-in instructor's latest evaluations, for their dashboard
+  app.get("/api/instructor/recent-evaluations", async (req, res) => {
+    try {
+      res.json(await storage.getRecentLabEvaluations(req.user!.id, 5));
+    } catch (error) {
+      console.error("Recent lab evaluations error:", error);
+      res.status(500).json({ message: "Failed to fetch your recent evaluations" });
+    }
+  });
+
   app.post("/api/lab-sessions/:id/evaluations", async (req, res) => {
     try {
       const parsed = labEvaluationSchema.safeParse(req.body);
@@ -3556,7 +3621,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         getStateReportProgress
       );
 
-      const filename = `StateFileReview_${new Date().toISOString().split("T")[0]}.${extension}`;
+      const filename = `StateFileReview_${programToday()}.${extension}`;
       res.setHeader("Content-Type", extension === "zip"
         ? "application/zip"
         : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
