@@ -22,7 +22,7 @@ import {
 } from "@shared/programRegistration";
 
 const SELLING_POINTS = [
-  { icon: ClipboardCheck, title: "Built specifically for Georgia EMS programs, by Georgia instructors", text: "Every PCR, skill and lab counts toward the Georgia OEMS minimums for EMR, EMT, AEMT and Paramedic." },
+  { icon: ClipboardCheck, title: "Built specifically for Georgia EMS programs, by Georgia instructors", text: "Aligned with Georgia OEMS and CoAEMSP standards, so every PCR, skill and lab counts toward what your EMR, EMT, AEMT and Paramedic students need." },
   { icon: FileText, title: "Clinical & field documentation", text: "PCRs, preceptor evaluations by QR code, isolated skills and narrative feedback." },
   { icon: FlaskConical, title: "Labs & simulations", text: "Instructor skill sign-offs, group skills and scenario tracking." },
   { icon: CalendarDays, title: "Shift scheduling", text: "Site calendars, student sign-ups and documentation deadlines." },
