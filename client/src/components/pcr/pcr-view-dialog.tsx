@@ -1,7 +1,13 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { FileText } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { FileText, MessageSquare } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest, errorMessage } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { callTimeLabel } from "@shared/shiftPolicies";
 import { describeAge } from "@shared/patientAge";
 import { readVitals } from "@shared/vitalSigns";
@@ -18,7 +24,42 @@ const fmt = (dateStr: string | null | undefined) => {
   } catch { return dateStr; }
 };
 
-export function PCRViewDialog({ pcr, shiftType, onClose }: { pcr: any; shiftType?: string; onClose: () => void }) {
+/**
+ * reviewer: an admin, who can write feedback on the narrative.
+ * student: the student, who reads that feedback; opening it marks it as read.
+ */
+export function PCRViewDialog({ pcr, shiftType, onClose, mode = "student" }: { pcr: any; shiftType?: string; onClose: () => void; mode?: "reviewer" | "student" }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [savedNotes, setSavedNotes] = useState<string>(pcr.reviewNotes ?? "");
+  const [draft, setDraft] = useState<string>(pcr.reviewNotes ?? "");
+  const [reviewedAt, setReviewedAt] = useState<string | null>(pcr.reviewedAt ?? null);
+
+  const refreshLists = () => {
+    queryClient.invalidateQueries({ queryKey: ["/api/pcrs"] });
+    queryClient.invalidateQueries({ queryKey: [`/api/students/${pcr.studentId}/pcr-feedback`] });
+  };
+
+  const save = useMutation({
+    mutationFn: async (reviewNotes: string) =>
+      (await apiRequest("PUT", `/api/patient-care-reports/${pcr.id}/review`, { reviewNotes })).json(),
+    onSuccess: (row: any) => {
+      setSavedNotes(row.reviewNotes ?? "");
+      setDraft(row.reviewNotes ?? "");
+      setReviewedAt(row.reviewedAt ?? null);
+      refreshLists();
+      toast({ title: row.reviewNotes ? "Feedback saved" : "Feedback removed", description: row.reviewNotes ? "The student will see it on their dashboard." : undefined });
+    },
+    onError: (error: Error) => toast({ title: "Feedback not saved", description: errorMessage(error), variant: "destructive" }),
+  });
+
+  // The student has now read this feedback
+  useEffect(() => {
+    if (mode !== "student" || !pcr.reviewNotes || pcr.reviewSeenAt) return;
+    apiRequest("POST", `/api/patient-care-reports/${pcr.id}/review-seen`).then(refreshLists).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pcr.id]);
+
   const vitalSets = readVitals(pcr.vitalSigns ?? pcr.vital_signs);
 
   // interventions is keyed by id: { "id": { category, type, details: {} } }
@@ -178,6 +219,57 @@ export function PCRViewDialog({ pcr, shiftType, onClose }: { pcr: any; shiftType
               </div>
             </>
           )}
+
+          {/* Narrative feedback: written by an admin, read by the student */}
+          {mode === "reviewer" ? (
+            <>
+              <Separator />
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1">
+                  <MessageSquare className="h-3.5 w-3.5" /> Narrative Feedback for the Student
+                </h4>
+                <Textarea
+                  value={draft}
+                  onChange={e => setDraft(e.target.value)}
+                  placeholder="How could the student improve this narrative?"
+                  rows={4}
+                  maxLength={5000}
+                  aria-label="Narrative feedback"
+                />
+                <div className="flex items-center justify-between mt-2 gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    {savedNotes
+                      ? `Saved ${fmt(reviewedAt)}${pcr.reviewSeenAt && savedNotes === (pcr.reviewNotes ?? "") ? " • read by the student" : ""}`
+                      : "The student is notified when you save feedback."}
+                  </span>
+                  <div className="flex gap-2">
+                    {savedNotes && (
+                      <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => save.mutate("")}>Remove</Button>
+                    )}
+                    <Button size="sm" disabled={save.isPending || !draft.trim() || draft.trim() === savedNotes}
+                      onClick={() => save.mutate(draft)}>
+                      {save.isPending ? "Saving..." : savedNotes ? "Update Feedback" : "Save Feedback"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : pcr.reviewNotes ? (
+            <>
+              <Separator />
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-amber-700 mb-2 flex items-center gap-1">
+                  <MessageSquare className="h-3.5 w-3.5" /> Narrative Feedback
+                </h4>
+                <div className="bg-amber-50 border border-amber-200 rounded p-3">
+                  <p className="text-sm whitespace-pre-wrap leading-relaxed text-gray-900">{pcr.reviewNotes}</p>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    {pcr.reviewerName ? `From ${pcr.reviewerName} • ` : ""}{fmt(pcr.reviewedAt)}
+                  </p>
+                </div>
+              </div>
+            </>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

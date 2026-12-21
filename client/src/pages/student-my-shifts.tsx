@@ -823,6 +823,13 @@ export default function StudentMyShifts() {
                             <Badge variant="outline" className="text-xs">
                               {Array.isArray(pcr.chiefComplaint) ? pcr.chiefComplaint.join(", ") : pcr.chiefComplaint}
                             </Badge>
+                            {pcr.reviewNotes && (
+                              <Badge className={pcr.reviewSeenAt
+                                ? "text-xs bg-amber-100 text-amber-800 hover:bg-amber-100"
+                                : "text-xs bg-amber-500 text-white hover:bg-amber-500"}>
+                                {pcr.reviewSeenAt ? "Feedback" : "New feedback"}
+                              </Badge>
+                            )}
                           </div>
                           <div className="text-xs text-muted-foreground mb-2">
                             Pathology: {Array.isArray(pcr.pathologyAssessment) ? pcr.pathologyAssessment.join(", ") : "Not specified"}

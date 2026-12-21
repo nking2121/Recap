@@ -1377,6 +1377,39 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   });
 
+  // Admin feedback on how to improve a PCR's narrative. Admin only (not listed in accessRules).
+  app.put("/api/patient-care-reports/:id/review", async (req, res) => {
+    try {
+      const { reviewNotes } = z.object({ reviewNotes: z.string().max(5000) }).parse(req.body);
+      const report = await storage.reviewPatientCareReport(req.params.id, req.user!.id, reviewNotes);
+      if (!report) return res.status(404).json({ message: "PCR report not found" });
+      res.json(report);
+    } catch (error) {
+      console.error("Error saving PCR feedback:", error);
+      res.status(400).json({ message: "The feedback could not be saved", error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // The student opened the feedback. An admin reading the PCR doesn't count.
+  app.post("/api/patient-care-reports/:id/review-seen", async (req, res) => {
+    try {
+      if (req.user?.role === "student") await storage.markPatientCareReviewSeen(req.params.id);
+      res.json({ ok: true });
+    } catch (error) {
+      console.error("Error marking PCR feedback seen:", error);
+      res.status(500).json({ message: "Failed to mark feedback as read" });
+    }
+  });
+
+  app.get("/api/students/:studentId/pcr-feedback", async (req, res) => {
+    try {
+      res.json(await storage.getPatientCareFeedback(req.params.studentId));
+    } catch (error) {
+      console.error("Error fetching PCR feedback:", error);
+      res.status(500).json({ message: "Failed to fetch PCR feedback" });
+    }
+  });
+
   // Get PCRs by shift ID for cohort management
   app.get("/api/pcrs/:shiftId", async (req, res) => {
     try {

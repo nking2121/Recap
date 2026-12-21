@@ -31,6 +31,8 @@ import { DEFAULT_PCR_POLICY, documentationStatus, siteAssignsUnits, type PcrPoli
 import { formatMoment, shiftEnd } from "@shared/shiftTimes";
 import { completedTotal, useStateForm, type RequiredItem } from "@/hooks/use-state-form";
 import PCRForm from "@/components/forms/pcr-form";
+import { PCRViewDialog } from "@/components/pcr/pcr-view-dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 
 export default function StudentDashboard() {
@@ -58,6 +60,17 @@ export default function StudentDashboard() {
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
   });
+
+  // Admin feedback on PCR narratives; new feedback is what the Notifications button counts
+  const { data: pcrFeedback = [] } = useQuery<any[]>({
+    queryKey: [`/api/students/${studentId}/pcr-feedback`],
+    enabled: !!studentId,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+  const unreadFeedback = pcrFeedback.filter(f => !f.reviewSeenAt);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [feedbackPcr, setFeedbackPcr] = useState<any>(null);
 
   // Fetch upcoming/all shifts for student
   const { data: upcomingShifts = [] } = useQuery({
@@ -337,6 +350,10 @@ export default function StudentDashboard() {
         </DialogContent>
       </Dialog>
 
+      {feedbackPcr && (
+        <PCRViewDialog pcr={feedbackPcr} shiftType={feedbackPcr.shiftType} onClose={() => setFeedbackPcr(null)} />
+      )}
+
       {evalModalScheduledShiftId && studentId && (
         <EvaluationQrDialog
           scheduledShiftId={evalModalScheduledShiftId}
@@ -364,10 +381,44 @@ export default function StudentDashboard() {
           </>
         }
         action={
-          <Button variant="outline" size="sm">
-            <Bell className="h-4 w-4 mr-2" />
-            Notifications
-          </Button>
+          <Popover open={notificationsOpen} onOpenChange={setNotificationsOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" className="relative">
+                <Bell className="h-4 w-4 mr-2" />
+                Notifications
+                {unreadFeedback.length > 0 && (
+                  <span className="ml-2 rounded-full bg-amber-500 text-white text-xs font-semibold min-w-5 h-5 px-1.5 inline-flex items-center justify-center"
+                    aria-label={`${unreadFeedback.length} new`}>
+                    {unreadFeedback.length}
+                  </span>
+                )}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-96 p-0">
+              <div className="px-4 py-3 border-b">
+                <p className="font-semibold text-sm">PCR Narrative Feedback</p>
+                <p className="text-xs text-muted-foreground">Notes from your program on how to improve your narratives</p>
+              </div>
+              <div className="max-h-96 overflow-y-auto">
+                {pcrFeedback.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-6">No feedback yet.</p>
+                ) : pcrFeedback.map((f: any) => (
+                  <button key={f.id} onClick={() => { setNotificationsOpen(false); setFeedbackPcr(f); }}
+                    className={`w-full text-left px-4 py-3 border-b last:border-b-0 hover:bg-muted/50 transition-colors ${f.reviewSeenAt ? "" : "bg-amber-50"}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium truncate">{f.shiftTitle}</p>
+                      {!f.reviewSeenAt && <Badge className="text-xs bg-amber-500 text-white hover:bg-amber-500 shrink-0">New</Badge>}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {f.shiftDate ? format(parseShiftDate(f.shiftDate), "MMM d, yyyy") : ""}
+                      {f.chiefComplaint ? ` • ${f.chiefComplaint}` : ""}
+                    </p>
+                    <p className="text-xs mt-1 line-clamp-2">{f.reviewNotes}</p>
+                  </button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
         }
       >
         {/* Stats Row */}

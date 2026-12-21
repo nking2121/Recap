@@ -6,6 +6,8 @@ import { DEFAULT_LAB_POLICY, DEFAULT_PCR_POLICY, documentationDeadline, document
 import { shiftEnd } from "@shared/shiftTimes";
 import { isolatedSkillCredits, pcrCredits, type ShiftCredit } from "./services/shiftCredits";
 import { randomBytes, randomUUID } from "crypto";
+
+export type PatientCareFeedback = PatientCareReport & { shiftTitle: string; shiftDate: string; shiftType: string; reviewerName: string | null };
 import { db } from "./db";
 import { eq, and, desc, ne, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { sendCohortInvitationEmail } from "./services/email";
@@ -177,6 +179,9 @@ export interface IStorage {
   getPatientCareReportsByShiftAndStudent(shiftId: string, studentId: string): Promise<PatientCareReport[]>;
   createPatientCareReport(report: InsertPatientCareReport): Promise<PatientCareReport>;
   updatePatientCareReport(id: string, report: Partial<InsertPatientCareReport>): Promise<PatientCareReport | undefined>;
+  reviewPatientCareReport(id: string, reviewerId: string, notes: string): Promise<PatientCareReport | undefined>;
+  markPatientCareReviewSeen(id: string): Promise<void>;
+  getPatientCareFeedback(studentId: string): Promise<PatientCareFeedback[]>;
 
   // Isolated Skills Reports
   getAllIsolatedSkillsReports(): Promise<IsolatedSkillsReport[]>;
@@ -1269,6 +1274,38 @@ export class DatabaseStorage implements IStorage {
   async getPatientCareReport(id: string): Promise<PatientCareReport | undefined> {
     const [report] = await db.select().from(patientCareReports).where(eq(patientCareReports.id, id));
     return report || undefined;
+  }
+
+  /** Saves the admin's narrative feedback. Blank notes remove it. Changed feedback counts as new to the student again. */
+  async reviewPatientCareReport(id: string, reviewerId: string, notes: string): Promise<PatientCareReport | undefined> {
+    const text = notes.trim();
+    const [row] = await db.update(patientCareReports).set(text
+      ? { reviewNotes: text, reviewedBy: reviewerId, reviewedAt: new Date(), reviewSeenAt: null }
+      : { reviewNotes: null, reviewedBy: null, reviewedAt: null, reviewSeenAt: null })
+      .where(eq(patientCareReports.id, id)).returning();
+    return row;
+  }
+
+  async markPatientCareReviewSeen(id: string): Promise<void> {
+    await db.update(patientCareReports).set({ reviewSeenAt: new Date() })
+      .where(and(eq(patientCareReports.id, id), isNull(patientCareReports.reviewSeenAt)));
+  }
+
+  /** A student's PCRs that have narrative feedback, newest first, with the shift they came from */
+  async getPatientCareFeedback(studentId: string): Promise<PatientCareFeedback[]> {
+    const rows = await db.select({ pcr: patientCareReports, shift: shifts, reviewer: users })
+      .from(patientCareReports)
+      .innerJoin(shifts, eq(shifts.id, patientCareReports.shiftId))
+      .leftJoin(users, eq(users.id, patientCareReports.reviewedBy))
+      .where(and(eq(patientCareReports.studentId, studentId), sql`${patientCareReports.reviewNotes} is not null`))
+      .orderBy(desc(patientCareReports.reviewedAt));
+    return rows.map(({ pcr, shift, reviewer }) => ({
+      ...pcr,
+      shiftTitle: shift.title,
+      shiftDate: shift.date,
+      shiftType: shift.shiftType,
+      reviewerName: reviewer ? [reviewer.firstName, reviewer.lastName].filter(Boolean).join(" ") || null : null,
+    }));
   }
 
   async getPatientCareReportsByStudent(studentId: string): Promise<PatientCareReport[]> {

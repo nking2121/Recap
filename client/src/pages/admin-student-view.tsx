@@ -417,7 +417,12 @@ export default function AdminStudentView() {
                                 <div className="text-xs text-muted-foreground mt-0.5">
                                   {fmt(pcr.submittedAt ?? pcr.submitted_at ?? pcr.createdAt)}
                                 </div>
-                                <div className="text-xs text-blue-600 mt-1">Click to read full PCR →</div>
+                                {pcr.reviewNotes && (
+                                  <div className="text-xs text-amber-700 mt-1">
+                                    Feedback left{pcr.reviewSeenAt ? " • read by student" : " • not read yet"}
+                                  </div>
+                                )}
+                                <div className="text-xs text-blue-600 mt-1">Click to read full PCR{pcr.reviewNotes ? "" : " or leave feedback"} →</div>
                               </button>
                             ))}
                           </div>
@@ -514,7 +519,7 @@ export default function AdminStudentView() {
       </Tabs>
 
       {/* Full Doc Dialogs */}
-      {viewingPCR && <PCRViewDialog pcr={viewingPCR} shiftType={(expandedEnrollment as any)?.shift?.shiftType} onClose={() => setViewingPCR(null)} />}
+      {viewingPCR && <PCRViewDialog mode="reviewer" pcr={viewingPCR} shiftType={(expandedEnrollment as any)?.shift?.shiftType} onClose={() => setViewingPCR(null)} />}
       {viewingEval && <EvaluationReviewDialog evaluation={viewingEval} studentName={student?.name} onClose={() => setViewingEval(null)} />}
       {requestingEval && <EvaluationRequestDialog shift={requestingEval} onClose={() => setRequestingEval(null)} />}
       {viewingSkill && <SkillDialog skill={viewingSkill} onClose={() => setViewingSkill(null)} />}

@@ -70,7 +70,7 @@ for (const path of ["/cohort-students/student/:studentId", "/current-enrollments
   accessRules.get(path, allow(ownParam));
 }
 for (const list of ["progress", "rankings", "completions", "signup-windows", "lab-assessments", "preceptor-evaluations", "scheduled-shifts",
-  "lab-completions", "patient-care-reports", "isolated-skills-reports", "pcr-requirement-completions"]) {
+  "lab-completions", "patient-care-reports", "isolated-skills-reports", "pcr-requirement-completions", "pcr-feedback"]) {
   accessRules.get(`/students/:studentId/${list}`, allow(ownParam));
 }
 accessRules.post("/shifts/:shiftId/signup", allow(ownBody));
@@ -83,6 +83,7 @@ accessRules.get("/pcrs/:shiftId", allow(ownQuery));
 accessRules.post("/patient-care-reports", allow(ownBody));
 accessRules.get("/patient-care-reports/:id", allow(ownPcr));
 accessRules.patch("/patient-care-reports/:id", allow(ownPcr));
+accessRules.post("/patient-care-reports/:id/review-seen", allow(ownPcr));
 accessRules.get("/isolated-skills-reports/report/:id", allow(ownIsolatedSkill));
 accessRules.get("/isolated-skills-reports/:shiftId", allow(ownQuery));
 accessRules.post("/isolated-skills-reports", allow(ownBody));

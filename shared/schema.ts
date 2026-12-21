@@ -476,7 +476,8 @@ export const patientCareReports = pgTable("patient_care_reports", {
   submittedAt: timestamp("submitted_at"),
   reviewedBy: varchar("reviewed_by").references(() => users.id),
   reviewedAt: timestamp("reviewed_at"),
-  reviewNotes: text("review_notes"),
+  reviewNotes: text("review_notes"), // the admin's feedback on the narrative
+  reviewSeenAt: timestamp("review_seen_at"), // when the student opened that feedback; null = new to them
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 });
@@ -693,6 +694,7 @@ export const insertPatientCareReportSchema = createInsertSchema(patientCareRepor
   id: true,
   submittedAt: true,
   reviewedAt: true,
+  reviewSeenAt: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
