@@ -69,7 +69,7 @@ export default function LoginPortal() {
           </p>
           <ul className="mt-8 hidden space-y-4 lg:block">
             {[
-              { icon: ClipboardCheck, text: "Progress measured against the Georgia OEMS state forms" },
+              { icon: ClipboardCheck, text: "Aligned with Georgia OEMS and CoAEMSP standards" },
               { icon: FileText, text: "PCRs, preceptor evaluations and skills in one record" },
               { icon: GraduationCap, text: "Built by Georgia EMS instructors" },
             ].map(({ icon: Icon, text }) => (
