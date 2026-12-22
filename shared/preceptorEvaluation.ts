@@ -119,6 +119,7 @@ export interface EvaluationRequest {
 /** A shift with no evaluation yet. Includes shifts that have not ended. */
 export interface UnevaluatedShift {
   scheduledShiftId: string;
+  shiftId: string;
   studentId: string;
   studentName: string;
   shiftTitle: string;

@@ -29,12 +29,17 @@ interface LabEvaluations {
     cohortType: string;
     courseType: string | null;
     instructorIds: string[];
+    /** Instructors signed up for this lab: the ones a student can name, and who can approve the entry */
+    instructors: { id: string; name: string }[];
   };
   students: { id: string; name: string }[];
   evaluations: {
     id: string;
+    studentId: string;
+    completionType: string;
     studentName: string;
     instructorName: string | null;
+    evaluatorName: string | null;
     reviewStatus: "approved" | "pending" | "declined";
     studentSkillAssignments: Record<string, string[]> | null;
     subcategory: string;
@@ -97,7 +102,8 @@ function Picker({ label, required, value, onChange, options, placeholder }: {
   return (
     <div className="space-y-2">
       <Label>{label}{required && <span className="text-destructive"> *</span>}</Label>
-      <Select value={value} onValueChange={onChange}>
+      {/* Remounted when cleared: a select set back to empty would keep showing its last choice */}
+      <Select key={value ? "chosen" : "empty"} value={value} onValueChange={onChange}>
         <SelectTrigger aria-label={label} aria-required={required}><SelectValue placeholder={placeholder} /></SelectTrigger>
         <SelectContent>
           {options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
@@ -128,6 +134,9 @@ export default function LabEvaluationForm() {
   const [groupSkill, setGroupSkill] = useState("");
   const [result, setResult] = useState("");
   const [notes, setNotes] = useState("");
+  const [evaluator, setEvaluator] = useState("");
+  // The student entry an instructor opened to review, shown in the form above the list
+  const [reviewing, setReviewing] = useState<LabEvaluations["evaluations"][number] | null>(null);
 
   const queryKey = [`/api/lab-sessions/${sessionId}/evaluations`];
   const { data, isLoading } = useQuery<LabEvaluations>({
@@ -135,9 +144,16 @@ export default function LabEvaluationForm() {
     enabled: !!sessionId,
     refetchOnMount: "always",
   });
+  // A lab with one instructor needs no choosing
+  const labInstructors = data?.session.instructors ?? [];
+  const evaluatorId = evaluator || (labInstructors.length === 1 ? labInstructors[0].id : "");
 
-  // Clears everything about the last student but keeps the skill, so a whole group can be run through it
+  // Clears the whole form, ready for the next entry
   const startNextStudent = () => {
+    setType("skill");
+    setName("");
+    setKind("");
+    setEvaluator("");
     setPickedStudent("");
     setChecked([]);
     setScores({});
@@ -181,27 +197,67 @@ export default function LabEvaluationForm() {
     !chosen && (type === "skill" ? "Skill" : "Simulation"),
     chosen && !requirement && "Medication Type",
     !studentId && "Student",
+    isStudent && !evaluatorId && "Instructor",
     unscored > 0 && `Yes or No on ${unscored} more criteria`,
     !result && "Result",
   ].filter(Boolean);
+  /** Anything entered for this student yet; a fresh form shows no reminder */
+  const started = Boolean(pickedStudent || result || notes || checked.length || groupSkills.length || Object.keys(scores).length);
+
+  /** What the form holds, as the server takes it */
+  const formEntry = () => {
+    const skillsByStudent: Record<string, string[]> = {};
+    for (const entry of groupSkills) {
+      skillsByStudent[entry.studentId] = [...(skillsByStudent[entry.studentId] ?? []), entry.skill];
+    }
+    return {
+      type,
+      name: requirement?.name ?? "",
+      result: result as "successful" | "unsuccessful",
+      steps: [
+        ...scoredIds.map(stepId => ({ stepId, completed: scores[stepId] === "1", score: scores[stepId] })),
+        ...stepIds.map(stepId => ({ stepId, completed: checked.includes(stepId) })),
+      ],
+      groupSkills: skillsByStudent,
+      notes,
+    };
+  };
+
+  /** Fills the form with a student's entry so an instructor can check it, correct it and approve it */
+  const openReview = (evaluation: LabEvaluations["evaluations"][number]) => {
+    const evaluationType = evaluation.completionType === "simulation" ? "simulation" : "skill";
+    const parent = (requirements[evaluationType] as LabRequirement[])
+      .find(item => item.name === evaluation.subcategory || item.types?.some(kindItem => kindItem.name === evaluation.subcategory));
+    const steps = evaluation.stepCompletions ?? [];
+    setReviewing(evaluation);
+    setType(evaluationType);
+    setName(parent?.name ?? evaluation.subcategory);
+    setKind(parent?.types ? evaluation.subcategory : "");
+    setPickedStudent(evaluation.studentId);
+    setChecked(steps.filter(step => step.score === undefined && step.completed).map(step => step.stepId));
+    setScores(Object.fromEntries(steps.flatMap(step => step.score === "0" || step.score === "1" ? [[step.stepId, step.score]] : [])));
+    setGroupSkills(Object.entries(evaluation.studentSkillAssignments ?? {})
+      .flatMap(([memberId, skills]) => skills.map(skill => ({ studentId: memberId, skill }))));
+    setGroupStudent("");
+    setGroupSkill("");
+    setResult(evaluation.competencyLevel);
+    setNotes(evaluation.notes ?? "");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const closeReview = () => {
+    setReviewing(null);
+    startNextStudent();
+    setName("");
+    setKind("");
+  };
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const skillsByStudent: Record<string, string[]> = {};
-      for (const entry of groupSkills) {
-        skillsByStudent[entry.studentId] = [...(skillsByStudent[entry.studentId] ?? []), entry.skill];
-      }
       await apiRequest("POST", `/api/lab-sessions/${sessionId}/evaluations`, {
+        ...formEntry(),
         studentId,
-        type,
-        name: requirement?.name,
-        result,
-        steps: [
-          ...scoredIds.map(stepId => ({ stepId, completed: scores[stepId] === "1", score: scores[stepId] })),
-          ...stepIds.map(stepId => ({ stepId, completed: checked.includes(stepId) })),
-        ],
-        groupSkills: skillsByStudent,
-        notes,
+        ...(isStudent && { evaluatorId }),
       });
       await queryClient.invalidateQueries({ queryKey });
     },
@@ -216,13 +272,16 @@ export default function LabEvaluationForm() {
   });
 
   const reviewMutation = useMutation({
-    mutationFn: async ({ evaluationId, approved }: { evaluationId: string; approved: boolean }) => {
-      await apiRequest("POST", `/api/lab-sessions/${sessionId}/evaluations/${evaluationId}/review`, { approved });
+    mutationFn: async ({ evaluationId, approved, edited }: { evaluationId: string; approved: boolean; edited?: boolean }) => {
+      await apiRequest("POST", `/api/lab-sessions/${sessionId}/evaluations/${evaluationId}/review`,
+        { approved, ...(edited && { changes: formEntry() }) });
     },
-    onSuccess: (_data, { approved }) =>
+    onSuccess: (_data, { approved, evaluationId }) => {
+      if (reviewing?.id === evaluationId) closeReview();
       toast(approved
         ? { title: "Assessment Approved", description: "It now counts toward the student's progress" }
-        : { title: "Assessment Declined", description: "It won't count toward the student's progress" }),
+        : { title: "Assessment Declined", description: "It won't count toward the student's progress" });
+    },
     onError: (error: Error) =>
       toast({ title: "Review Not Saved", description: errorMessage(error), variant: "destructive" }),
     // Also after an error, since another instructor may have just reviewed it
@@ -271,7 +330,7 @@ export default function LabEvaluationForm() {
         <p className="text-slate-300">
           {!policy.enabled ? "Your program isn't using lab assessments."
             : isStudent ? "Your program has instructors enter lab assessments."
-            : "Your program has students enter their own lab assessments. Approve or decline them below."}
+            : "Your program has students enter their own lab assessments. Approve them below, or click Review & Edit to check and correct one first."}
         </p>
       )}
       {!isStudent && !isTeaching && (
@@ -279,9 +338,14 @@ export default function LabEvaluationForm() {
       )}
       {students.length === 0 && <p className="text-slate-300">This cohort has no students yet.</p>}
 
-      {canEnter && students.length > 0 && (
+      {(canEnter || reviewing) && students.length > 0 && (
         <>
-          <PageSection icon={User} color="blue" title={isStudent ? "Enter an Assessment" : "Evaluate a Student"} className="space-y-6">
+          <PageSection
+            icon={User} color="blue"
+            title={reviewing ? `Reviewing ${reviewing.studentName}'s Assessment` : isStudent ? "Enter an Assessment" : "Evaluate a Student"}
+            hint={reviewing ? `Sent by the student${reviewing.evaluatorName ? `, evaluated by ${reviewing.evaluatorName}` : ""}. Correct anything below, then approve it.` : undefined}
+            className="space-y-6"
+          >
             <div className="grid gap-4 md:grid-cols-3">
               <Picker
                 label="Evaluation Type"
@@ -299,7 +363,21 @@ export default function LabEvaluationForm() {
                 options={requirements[type].map(toOption)}
                 placeholder={type === "skill" ? "Choose a skill" : "Choose a simulation"}
               />
-              {!isStudent && (
+              {isStudent ? (
+                <Picker
+                  label="Instructor"
+                  required
+                  value={evaluatorId}
+                  onChange={setEvaluator}
+                  options={labInstructors.map(instructor => ({ value: instructor.id, label: instructor.name }))}
+                  placeholder={labInstructors.length ? "Who evaluated you?" : "No instructors signed up for this lab"}
+                />
+              ) : reviewing ? (
+                <div className="space-y-2">
+                  <Label>Student</Label>
+                  <p className="flex h-10 items-center rounded-md border bg-muted px-3 text-sm">{reviewing.studentName}</p>
+                </div>
+              ) : (
                 <Picker label="Student" required value={studentId} onChange={setPickedStudent} options={studentOptions} placeholder="Choose a student" />
               )}
             </div>
@@ -391,7 +469,7 @@ export default function LabEvaluationForm() {
                     label="Skill Performed"
                     value={groupSkill}
                     onChange={setGroupSkill}
-                    options={requirements.groupSkills.map(toOption)}
+                    options={requirements.groupSkills.map(toOption).sort((a, b) => a.label.localeCompare(b.label))}
                     placeholder="Choose a skill"
                   />
                   <Picker label="Group Member" value={groupStudent} onChange={setGroupStudent} options={studentOptions} placeholder="Choose a student" />
@@ -441,15 +519,35 @@ export default function LabEvaluationForm() {
             </div>
 
             <div className="flex items-center justify-end gap-4">
-              {stillNeeded.length > 0 && (
-                <p className="text-sm text-destructive">Still needed: {stillNeeded.join(", ")}</p>
+              {stillNeeded.length > 0 && (started || reviewing) && (
+                <p className="text-sm text-slate-500">Still needed: {stillNeeded.join(", ")}</p>
               )}
-              <Button
-                onClick={() => saveMutation.mutate()}
-                disabled={stillNeeded.length > 0 || saveMutation.isPending}
-              >
-                {saveMutation.isPending ? "Saving..." : isStudent ? "Send for Review" : "Save Evaluation"}
-              </Button>
+              {reviewing ? (
+                <>
+                  <Button variant="ghost" onClick={closeReview} disabled={reviewMutation.isPending}>Cancel</Button>
+                  <Button
+                    variant="outline"
+                    className="border-red-300 text-red-700 hover:bg-red-50"
+                    disabled={reviewMutation.isPending}
+                    onClick={() => reviewMutation.mutate({ evaluationId: reviewing.id, approved: false, edited: true })}
+                  >
+                    Decline
+                  </Button>
+                  <Button
+                    disabled={stillNeeded.length > 0 || reviewMutation.isPending}
+                    onClick={() => reviewMutation.mutate({ evaluationId: reviewing.id, approved: true, edited: true })}
+                  >
+                    {reviewMutation.isPending ? "Saving..." : "Save and Approve"}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  onClick={() => saveMutation.mutate()}
+                  disabled={stillNeeded.length > 0 || saveMutation.isPending}
+                >
+                  {saveMutation.isPending ? "Saving..." : isStudent ? "Send for Review" : "Save Evaluation"}
+                </Button>
+              )}
             </div>
           </PageSection>
         </>
@@ -465,10 +563,10 @@ export default function LabEvaluationForm() {
             const score = earnedScore(steps.map(step => step.score));
             const needsReview = evaluation.reviewStatus === "pending";
             return (
-            <div key={evaluation.id} className="flex items-center justify-between gap-4 rounded-md border p-3">
+            <div key={evaluation.id} className={`flex items-center justify-between gap-4 rounded-md border p-3 ${reviewing?.id === evaluation.id ? "border-blue-500 bg-blue-50 ring-1 ring-blue-300" : ""}`}>
               <div>
                 <p className="font-medium">{evaluation.studentName}</p>
-                <p className="text-sm text-muted-foreground">{[evaluation.subcategory, evaluation.instructorName].filter(Boolean).join(" • ")}</p>
+                <p className="text-sm text-muted-foreground">{[evaluation.subcategory, evaluation.evaluatorName ? `Evaluated by ${evaluation.evaluatorName}` : evaluation.instructorName].filter(Boolean).join(" • ")}</p>
                 {evaluation.reviewStatus === "pending" && steps.length > 0 && (
                   <p className="text-sm text-muted-foreground">{steps.filter(step => step.completed).length} of {steps.length} steps checked</p>
                 )}
@@ -481,11 +579,14 @@ export default function LabEvaluationForm() {
               <div className="flex shrink-0 items-center gap-2">
                 {needsReview && <Badge variant="secondary">Awaiting review</Badge>}
                 {evaluation.reviewStatus === "declined" && <Badge variant="outline">Not approved</Badge>}
-                <Badge variant={evaluation.competencyLevel === "successful" ? "default" : "destructive"} className="capitalize">
+                <Badge variant={evaluation.competencyLevel === "successful" ? "default" : "destructive"} className={`capitalize ${evaluation.competencyLevel === "successful" ? "bg-green-600 hover:bg-green-600" : ""}`}>
                   {evaluation.competencyLevel}
                 </Badge>
                 {isTeaching && needsReview && (
                   <>
+                    <Button size="sm" variant="outline" disabled={reviewMutation.isPending} onClick={() => openReview(evaluation)}>
+                      {reviewing?.id === evaluation.id ? "Reviewing Above" : "Review & Edit"}
+                    </Button>
                     <Button size="sm" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ evaluationId: evaluation.id, approved: true })}>
                       Approve
                     </Button>

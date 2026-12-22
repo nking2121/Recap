@@ -19,7 +19,7 @@ import { canEnterLabAssessments, documentationStatus, LAB_INPUT_METHODS, PCR_TIM
 import { formatMoment, programToday, shiftHours, shiftHoursCount, shiftStart } from "@shared/shiftTimes";
 import { patientAgeProblem } from "@shared/patientAge";
 import { preceptorEvaluationFormSchema, SUBMITTED_VIA } from "@shared/preceptorEvaluation";
-import { getLabRequirements, getStateForm, type FormLevel, type LabRequirement, type StateForm } from "@shared/stateForms";
+import { getLabRequirements, getStateForm, getStateFormByName, type FormLevel, type LabRequirement, type StateForm } from "@shared/stateForms";
 
 // Custom schema for shift creation that stores dates as text strings
 const createShiftSchema = insertShiftSchema.omit({ date: true }).extend({
@@ -335,8 +335,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // The cohort's (or a level's) state form, with the required total that applies to each item
-  async function findStateForm(cohortId: unknown, courseType: unknown): Promise<{ form: StateForm; cohortId?: string } | null> {
+  // The cohort's (or a requirement set's, or a level's) state form, with the required total that applies to each item
+  async function findStateForm(cohortId: unknown, courseType: unknown, setId?: unknown): Promise<{ form: StateForm; cohortId?: string; setId?: string } | null> {
+    if (setId) {
+      const set = await storage.getRequirementSet(String(setId));
+      const form = set && getStateFormByName(set.formName);
+      return set && form ? { form, setId: set.id } : null;
+    }
     if (cohortId) {
       const cohort = await storage.getCohort(String(cohortId));
       return cohort ? { form: getStateForm(cohort), cohortId: cohort.id } : null;
@@ -357,14 +362,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/state-form", async (req, res) => {
     try {
-      const found = await findStateForm(req.query.cohortId, req.query.courseType);
+      const found = await findStateForm(req.query.cohortId, req.query.courseType, req.query.setId);
       if (!found) {
         return res.status(404).json({ message: "State form not found" });
       }
       const keyOf = (item: { category: string; subcategory: string }) => `${item.category}:${item.subcategory}`;
       const defaults = new Map((await levelDefaults[found.form.level].load()).map(row => [keyOf(row), row.requiredTotal]));
       const overrides = new Map(
-        (found.cohortId ? await storage.getCohortRequirements(found.cohortId) : []).map(row => [keyOf(row), row]),
+        (found.setId ? await storage.getRequirementSetItems(found.setId)
+          : found.cohortId ? await storage.getCohortRequirements(found.cohortId) : []).map(row => [keyOf(row), row]),
       );
       res.json({
         name: found.form.name,
@@ -391,6 +397,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const requiredTotalsSchema = z.object({
     cohortId: z.string().optional(),
     courseType: z.string().optional(),
+    setId: z.string().optional(),
     items: z.array(z.object({
       category: z.string(),
       subcategory: z.string(),
@@ -404,8 +411,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.issues[0].message });
       }
-      const { cohortId, courseType, items } = parsed.data;
-      const found = await findStateForm(cohortId, courseType);
+      const { cohortId, courseType, setId, items } = parsed.data;
+      const found = await findStateForm(cohortId, courseType, setId);
       if (!found) {
         return res.status(404).json({ message: "State form not found" });
       }
@@ -413,7 +420,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!items.every(item => onForm.some(x => x.category === item.category && x.subcategory === item.subcategory))) {
         return res.status(400).json({ message: "That item is not on this state form" });
       }
-      if (found.cohortId) {
+      if (found.setId) {
+        await storage.saveRequirementSetItems(found.setId, items);
+      } else if (found.cohortId) {
         const id = found.cohortId;
         await storage.bulkUpdateCohortRequirements(id, items.map(item => ({ ...item, cohortId: id, isOverride: true })));
       } else {
@@ -423,6 +432,111 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("State form save error:", error);
       res.status(500).json({ message: "Failed to save the requirements" });
+    }
+  });
+
+  // Named requirement sets (admin only: not listed in accessRules)
+  const requirementSetSchema = z.object({
+    name: z.string().trim().min(1, "Give the set a name").max(100),
+    description: z.string().trim().max(500).nullish(),
+  });
+
+  app.get("/api/requirement-sets", async (_req, res) => {
+    try {
+      res.json(await storage.getRequirementSets());
+    } catch (error) {
+      console.error("Requirement sets error:", error);
+      res.status(500).json({ message: "Failed to load the requirement sets" });
+    }
+  });
+
+  app.post("/api/requirement-sets", async (req, res) => {
+    try {
+      const parsed = requirementSetSchema.extend({
+        formName: z.string(),
+        copyFromSetId: z.string().nullish(),
+      }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      const { name, description, formName, copyFromSetId } = parsed.data;
+      if (!getStateFormByName(formName)) {
+        return res.status(400).json({ message: "Pick a state form" });
+      }
+      const source = copyFromSetId ? await storage.getRequirementSet(copyFromSetId) : undefined;
+      if (copyFromSetId && source?.formName !== formName) {
+        return res.status(400).json({ message: "You can only copy a set made for the same state form" });
+      }
+      const set = await storage.createRequirementSet({ name, formName, description, createdBy: req.user!.id });
+      if (source) {
+        const items = await storage.getRequirementSetItems(source.id);
+        await storage.saveRequirementSetItems(set.id, items.map(({ category, subcategory, requiredTotal }) => ({ category, subcategory, requiredTotal })));
+      }
+      res.status(201).json(set);
+    } catch (error) {
+      console.error("Requirement set create error:", error);
+      res.status(500).json({ message: "Failed to create the requirement set" });
+    }
+  });
+
+  app.patch("/api/requirement-sets/:id", async (req, res) => {
+    try {
+      const parsed = requirementSetSchema.partial().safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.issues[0].message });
+      }
+      const set = await storage.updateRequirementSet(req.params.id, parsed.data);
+      if (!set) return res.status(404).json({ message: "Requirement set not found" });
+      res.json(set);
+    } catch (error) {
+      console.error("Requirement set update error:", error);
+      res.status(500).json({ message: "Failed to update the requirement set" });
+    }
+  });
+
+  app.delete("/api/requirement-sets/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteRequirementSet(req.params.id);
+      if (!deleted) return res.status(404).json({ message: "Requirement set not found" });
+      res.json({ message: "Requirement set deleted" });
+    } catch (error) {
+      console.error("Requirement set delete error:", error);
+      res.status(500).json({ message: "Failed to delete the requirement set" });
+    }
+  });
+
+  app.delete("/api/requirement-sets/items/:itemId", async (req, res) => {
+    try {
+      const deleted = await storage.deleteRequirementSetItem(req.params.itemId);
+      if (!deleted) return res.status(404).json({ message: "Total not found" });
+      res.json({ message: "Total removed" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to remove the total" });
+    }
+  });
+
+  // Which set a cohort uses; null puts it back on the program defaults
+  app.put("/api/cohorts/:cohortId/requirement-set", async (req, res) => {
+    try {
+      const parsed = z.object({ setId: z.string().nullable() }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Pick a requirement set" });
+      }
+      const cohort = await storage.getCohort(req.params.cohortId);
+      if (!cohort) return res.status(404).json({ message: "Cohort not found" });
+      const { setId } = parsed.data;
+      if (setId) {
+        const set = await storage.getRequirementSet(setId);
+        if (!set) return res.status(404).json({ message: "Requirement set not found" });
+        if (set.formName !== getStateForm(cohort).name) {
+          return res.status(400).json({ message: `That set is for the ${set.formName} form, but ${cohort.name} uses the ${getStateForm(cohort).name} form` });
+        }
+      }
+      await storage.setCohortRequirementSet(cohort.id, setId);
+      res.json({ message: "Requirement set saved" });
+    } catch (error) {
+      console.error("Cohort requirement set error:", error);
+      res.status(500).json({ message: "Failed to save the cohort's requirement set" });
     }
   });
 
@@ -2642,6 +2756,9 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
           id: session.id, title: session.title, date: labSessionDay(session),
           startTime: session.startTime, endTime: session.endTime, cohortType: cohort.type, courseType: cohort.courseType,
           instructorIds: instructors.filter(i => i.labSessionId === session.id).map(i => i.id),
+          // Who a student can name as their evaluator: only these instructors can approve the entry
+          instructors: instructors.filter(i => i.labSessionId === session.id).map(({ id, name }) => ({ id, name }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
         },
         students: enrollments
           .filter(e => e.status === "active")
@@ -2650,6 +2767,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         // A student opening the lab only sees their own
         evaluations: evaluations.filter(e => !onlyStudent || e.studentId === onlyStudent).map(e => ({
           ...e, studentName: nameOf(e.studentId), instructorName: e.instructorId ? nameOf(e.instructorId) : null,
+          evaluatorName: e.evaluatedBy ? nameOf(e.evaluatedBy) : null,
         })),
       });
     } catch (error) {
@@ -2667,6 +2785,8 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     steps: z.array(z.object({ stepId: z.string(), completed: z.boolean(), score: z.enum(["0", "1"]).optional() })),
     groupSkills: z.record(z.array(z.string())),
     notes: z.string().trim(),
+    // The instructor who watched it. Required when a student enters their own.
+    evaluatorId: z.string().optional(),
   });
 
   const teaches = async (sessionId: string, instructorId: string) =>
@@ -2722,7 +2842,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.issues[0].message });
       }
-      const { steps, notes, ...entry } = parsed.data;
+      const { steps, notes, evaluatorId, ...entry } = parsed.data;
       const instructorId = req.user!.role === "instructor" ? req.user!.id : null;
       const { studentId, type, name, result, groupSkills } = entry;
       const session = await storage.getLabSession(req.params.id);
@@ -2737,6 +2857,9 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       if (instructorId && !(await teaches(session.id, instructorId))) {
         return res.status(403).json({ message: "Sign up to teach this lab before evaluating students" });
       }
+      if (!instructorId && !(evaluatorId && await teaches(session.id, evaluatorId))) {
+        return res.status(400).json({ message: "Choose the instructor who evaluated you" });
+      }
       const credits = await getLabCredits(cohort, entry);
       if ("problem" in credits) {
         return res.status(400).json({ message: credits.problem });
@@ -2744,6 +2867,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       const evaluation = await storage.createLabEvaluation({
         studentId,
         instructorId,
+        evaluatedBy: instructorId ?? evaluatorId,
         reviewStatus: instructorId ? "approved" : "pending",
         cohortId: cohort.id,
         labSessionId: session.id,
@@ -2766,11 +2890,15 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
   // An instructor approving or declining what a student entered
   app.post("/api/lab-sessions/:id/evaluations/:evaluationId/review", async (req, res) => {
     try {
-      const parsed = z.object({ approved: z.boolean() }).safeParse(req.body);
+      // An instructor can open the entry and correct it before approving, or add notes when declining
+      const parsed = z.object({
+        approved: z.boolean(),
+        changes: labEvaluationSchema.omit({ studentId: true, evaluatorId: true }).optional(),
+      }).safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: "The review is missing information" });
+        return res.status(400).json({ message: parsed.error.issues[0]?.message ?? "The review is missing information" });
       }
-      const { approved } = parsed.data;
+      const { approved, changes } = parsed.data;
       const instructorId = req.user!.id;
       if (!(await teaches(req.params.id, instructorId))) {
         return res.status(403).json({ message: "Only instructors signed up for this lab can review its assessments" });
@@ -2780,17 +2908,27 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       if (!evaluation || !cohort) {
         return res.status(404).json({ message: "Assessment not found" });
       }
-      const credits = approved ? await getLabCredits(cohort, {
+      const final = changes ? { ...changes, studentId: evaluation.studentId } : {
         studentId: evaluation.studentId,
         type: evaluation.completionType as "skill" | "simulation",
         name: evaluation.subcategory,
         result: evaluation.competencyLevel as "successful" | "unsuccessful",
         groupSkills: (evaluation.studentSkillAssignments ?? {}) as Record<string, string[]>,
-      }) : null;
+      };
+      const credits = approved ? await getLabCredits(cohort, final) : null;
       if (credits && "problem" in credits) {
         return res.status(400).json({ message: credits.problem });
       }
-      const reviewed = await storage.reviewLabEvaluation(evaluation.id, instructorId, credits);
+      const edits = !changes ? {} : approved ? {
+        category: changes.type === "simulation" ? "labSimulations" : "labIsolatedSkills",
+        subcategory: changes.name,
+        completionType: changes.type,
+        competencyLevel: changes.result,
+        stepCompletions: changes.steps,
+        studentSkillAssignments: changes.type === "simulation" ? changes.groupSkills : null,
+        notes: changes.notes || null,
+      } : { notes: changes.notes || null }; // A declined entry keeps what the student sent, plus the instructor's notes
+      const reviewed = await storage.reviewLabEvaluation(evaluation.id, instructorId, credits, edits);
       if (!reviewed) {
         return res.status(409).json({ message: "This assessment has already been reviewed" });
       }
@@ -2825,7 +2963,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
           reviewStatus: e.reviewStatus,
           notes: e.notes,
           completedAt: e.completedAt,
-          instructorName: allUsers.find(u => u.id === e.instructorId)?.name ?? null,
+          instructorName: allUsers.find(u => u.id === (e.evaluatedBy ?? e.instructorId))?.name ?? null,
         })),
       });
     } catch (error) {

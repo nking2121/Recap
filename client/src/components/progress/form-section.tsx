@@ -1,4 +1,4 @@
-import type { FormSection } from "@shared/stateForms";
+import { GROUP_NOTES, type FormSection } from "@shared/stateForms";
 import { completedTotal, type RequiredItem } from "@/hooks/use-state-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -23,6 +23,7 @@ export function FormSectionCard({ section, progress }: {
           return (
             <div key={`${item.category}:${item.subcategory}`} className="space-y-1">
               {startsGroup && <h4 className="pt-2 text-sm font-semibold text-muted-foreground">{item.group}</h4>}
+              {startsGroup && GROUP_NOTES[item.group!] && <p className="text-xs font-medium italic text-red-600">{GROUP_NOTES[item.group!]}</p>}
               <div className="flex justify-between gap-4 text-sm">
                 <span>{item.label}</span>
                 <span className="shrink-0 text-muted-foreground">

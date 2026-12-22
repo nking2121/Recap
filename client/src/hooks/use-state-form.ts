@@ -3,7 +3,7 @@ import type { FormItem, FormSection } from "@shared/stateForms";
 
 export interface RequiredItem extends FormItem {
   requiredTotal: number;
-  /** Set when the cohort has its own total instead of the program default */
+  /** Set when the cohort's requirement set (or the set being edited) has its own total instead of the program default */
   overrideId?: string;
 }
 
@@ -13,14 +13,16 @@ export interface RequiredForm {
   sections: FormSection<RequiredItem>[];
 }
 
-/** The state form for a cohort, or for a Course Type, with the required total that applies to each item */
-export function useStateForm(params: { cohortId?: string | null; courseType?: string }) {
-  const query = params.cohortId
-    ? `cohortId=${encodeURIComponent(params.cohortId)}`
-    : `courseType=${encodeURIComponent(params.courseType ?? "")}`;
+/** The state form for a requirement set, a cohort, or a Course Type, with the required total that applies to each item */
+export function useStateForm(params: { cohortId?: string | null; courseType?: string; setId?: string | null }) {
+  const query = params.setId
+    ? `setId=${encodeURIComponent(params.setId)}`
+    : params.cohortId
+      ? `cohortId=${encodeURIComponent(params.cohortId)}`
+      : `courseType=${encodeURIComponent(params.courseType ?? "")}`;
   return useQuery<RequiredForm>({
     queryKey: [`/api/state-form?${query}`],
-    enabled: !!(params.cohortId || params.courseType),
+    enabled: !!(params.setId || params.cohortId || params.courseType),
     staleTime: 0, // a cohort's Course Type or totals may have changed
   });
 }

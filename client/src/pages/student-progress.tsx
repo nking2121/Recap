@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Activity, BookOpen, CheckCircle2, Clock, Droplet, History, Pill, Stethoscope, Syringe, Target, Trophy, Users, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, Clock, Droplet, History, Pill, Stethoscope, Syringe, Target, Users, type LucideIcon } from "lucide-react";
 import { useLocation } from "wouter";
 import { itemName, type SectionId } from "@shared/stateForms";
 import { useAuth } from "@/contexts/AuthContext";
 import { completedTotal, useStateForm, type RequiredItem } from "@/hooks/use-state-form";
-import { ColorPage, PageSection, StatCard } from "@/components/layout/color-page";
+import { ColorPage } from "@/components/layout/color-page";
+import { RankLine, useRankings, type RankedTotal } from "@/components/progress/rank-line";
+import { CountTag, MetCheck, NAVY_TAB, NAVY_TABS_LIST, NavySection, NavyStatCard, RequirementBar } from "@/components/layout/navy-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,47 +19,16 @@ interface StudentCompletion {
   status: string;
 }
 
-type Color = "green" | "blue" | "purple" | "orange";
-
-interface Place { total: number; rank: number; tied: boolean }
-type RankedTotal = "hours" | "patientContacts" | "ivs" | "medications";
-type Rankings = { cohortSize: number } & Record<RankedTotal, Place>;
 
 const MEDICATION_KEYS = ["imInjection", "intranasalMedication", "intraosseousMedication", "ivBolusMedication", "otherMedicationAdmin"];
 
-/** 1 → "1st", 2 → "2nd", 11 → "11th" */
-function ordinal(n: number): string {
-  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
-  return n + suffix;
-}
-
-const TABS: { id: string; title: string; icon: LucideIcon; color: Color; sections: SectionId[] }[] = [
-  { id: "hours", title: "Hours", icon: Clock, color: "blue", sections: ["hours", "teamLeads"] },
-  { id: "assessments", title: "Patient Assessments", icon: Users, color: "purple", sections: ["ages", "pathology"] },
-  { id: "skills", title: "Skills Completed", icon: Syringe, color: "green", sections: ["skills"] },
-  { id: "lab", title: "Lab Skills", icon: Target, color: "green", sections: ["labSkills", "optional"] },
-  { id: "simulations", title: "Simulations", icon: Activity, color: "orange", sections: ["simulations", "additional"] },
+const TABS: { id: string; title: string; icon: LucideIcon; sections: SectionId[] }[] = [
+  { id: "hours", title: "Hours", icon: Clock, sections: ["hours", "teamLeads"] },
+  { id: "assessments", title: "Patient Assessments", icon: Users, sections: ["ages", "pathology"] },
+  { id: "skills", title: "Skills Completed", icon: Syringe, sections: ["skills"] },
+  { id: "lab", title: "Lab Skills", icon: Target, sections: ["labSkills", "optional"] },
+  { id: "simulations", title: "Simulations", icon: Activity, sections: ["simulations", "additional"] },
 ];
-
-// The selected tab takes its section's color
-const TAB_COLORS: Record<Color, string> = {
-  green: "data-[state=active]:bg-green-600", blue: "data-[state=active]:bg-blue-600",
-  purple: "data-[state=active]:bg-purple-600", orange: "data-[state=active]:bg-orange-500",
-};
-const TAB_STYLE = "min-w-[9.5rem] flex-1 gap-2 py-2.5 text-slate-200 hover:bg-slate-700 hover:text-white data-[state=active]:text-white data-[state=active]:shadow-md";
-
-const BAR_COLORS: Record<Color, string> = {
-  green: "bg-green-600", blue: "bg-blue-600", purple: "bg-purple-600", orange: "bg-orange-500",
-};
-
-/** A progress bar in the section's color, turning green once the requirement is met */
-function Bar({ value, color }: { value: number; color: Color }) {
-  return (
-    <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-      <div className={`h-full rounded-full ${value >= 100 ? "bg-green-600" : BAR_COLORS[color]}`} style={{ width: `${Math.min(100, value)}%` }} />
-    </div>
-  );
-}
 
 export default function StudentProgress() {
   const [, setLocation] = useLocation();
@@ -84,11 +55,7 @@ export default function StudentProgress() {
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
   });
-  const { data: rankings } = useQuery<Rankings>({
-    queryKey: [`/api/students/${studentId}/rankings?cohortId=${cohortId}`],
-    enabled: !!studentId && !!cohortId,
-    refetchOnMount: "always",
-  });
+  const { data: rankings } = useRankings(studentId, cohortId);
   const { data: completionsData } = useQuery<{ completions: StudentCompletion[] }>({
     queryKey: [`/api/students/${studentId}/completions?cohortId=${cohortId}`],
     enabled: !!studentId && !!cohortId,
@@ -111,11 +78,11 @@ export default function StudentProgress() {
   // Field and clinical skills only; lab simulations have their own IV line
   const fieldItems = form.sections.filter(section => !["labSkills", "optional", "simulations", "additional"].includes(section.id))
     .flatMap(section => section.items);
-  const cards: { title: string; icon: LucideIcon; color: Color; ranked: RankedTotal; item?: RequiredItem }[] = [
-    { title: "Hours", icon: Clock, color: "blue", ranked: "hours", item: totalFor("totalHours") },
-    { title: "Patient Contacts", icon: Stethoscope, color: "purple", ranked: "patientContacts", item: totalFor("totalPatientContacts") },
-    { title: "IVs", icon: Droplet, color: "green", ranked: "ivs", item: fieldItems.find(item => item.progress.length === 1 && item.progress[0] === "ivAccess") },
-    { title: "Med Administrations", icon: Pill, color: "orange", ranked: "medications",
+  const cards: { title: string; icon: LucideIcon; ranked: RankedTotal; item?: RequiredItem }[] = [
+    { title: "Hours", icon: Clock, ranked: "hours", item: totalFor("totalHours") },
+    { title: "Patient Contacts", icon: Stethoscope, ranked: "patientContacts", item: totalFor("totalPatientContacts") },
+    { title: "IVs", icon: Droplet, ranked: "ivs", item: fieldItems.find(item => item.progress.length === 1 && item.progress[0] === "ivAccess") },
+    { title: "Med Administrations", icon: Pill, ranked: "medications",
       item: fieldItems.find(item => MEDICATION_KEYS.every(key => item.progress.includes(key))) },
   ];
 
@@ -152,34 +119,27 @@ export default function StudentProgress() {
       action={<Button variant="outline" className="bg-white" onClick={() => setLocation("/student-my-shifts")}>View My Shifts</Button>}
     >
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map(({ title, icon, color, ranked, item }) => {
+        {cards.map(({ title, icon, ranked, item }) => {
           const place = rankings?.[ranked];
           const total = place?.total ?? (item ? done(item) : 0);
           const required = item?.requiredTotal ?? 0;
           return (
-            <StatCard key={title} icon={icon} label={title} value={+total.toFixed(1)} color={color}>
-              {required > 0 && <div className="mt-2 w-36"><Bar value={(total / required) * 100} color={color} /></div>}
-              <p className="mt-1 text-xs text-muted-foreground">{required > 0 ? `of ${required} required` : "No total set"}</p>
-              {rankings && place && (
-                <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
-                  <Trophy className={`h-4 w-4 ${place.rank === 1 && place.total > 0 ? "text-amber-500" : "text-slate-400"}`} />
-                  {place.total === 0 ? "Not ranked yet"
-                    : `${place.tied ? "Tied for" : "Ranked"} ${ordinal(place.rank)} of ${rankings.cohortSize}`}
-                </p>
-              )}
-            </StatCard>
+            <NavyStatCard key={title} icon={icon} label={title} value={+total.toFixed(1)}>
+              <p className="mt-1 text-xs text-slate-300">{required > 0 ? `of ${required} required` : "No total set"}</p>
+              <RankLine rankings={rankings} ranked={ranked} />
+            </NavyStatCard>
           );
         })}
       </div>
 
       <Tabs defaultValue={tabs[0]?.id ?? "completions"} className="space-y-6">
-        <TabsList className="flex h-auto w-full flex-wrap gap-1.5 bg-slate-800 p-1.5 shadow-lg">
+        <TabsList className={NAVY_TABS_LIST}>
           {tabs.map(tab => (
-            <TabsTrigger key={tab.id} value={tab.id} className={`${TAB_STYLE} ${TAB_COLORS[tab.color]}`}>
+            <TabsTrigger key={tab.id} value={tab.id} className={NAVY_TAB}>
               <tab.icon className="h-4 w-4" />{tab.title}
             </TabsTrigger>
           ))}
-          <TabsTrigger value="completions" className={`${TAB_STYLE} ${TAB_COLORS.blue}`}>
+          <TabsTrigger value="completions" className={NAVY_TAB}>
             <History className="h-4 w-4" />Recent Completions
           </TabsTrigger>
         </TabsList>
@@ -196,8 +156,8 @@ export default function StudentProgress() {
                 else groups.push({ group: item.group, items: [item] });
               }
               return (
-                <PageSection key={section.id} icon={tab.icon} color={tab.color} title={section.title} className="space-y-5"
-                  badge={<Badge variant="outline" className="shrink-0 border-current bg-white/70">{met} of {section.items.length} met</Badge>}>
+                <NavySection key={section.id} icon={tab.icon} title={section.title} className="space-y-5"
+                  badge={<CountTag>{met} of {section.items.length} met</CountTag>}>
                   {groups.map(({ group, items }, groupIndex) => (
                     <div key={`${group ?? ""}${groupIndex}`} className="space-y-3">
                       {group && <h4 className="border-b pb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">{group}</h4>}
@@ -208,8 +168,8 @@ export default function StudentProgress() {
                           return (
                             <div key={`${item.category}:${item.subcategory}`} className="space-y-1.5">
                               <div className="flex items-center justify-between gap-4 text-sm">
-                                <span className={`flex items-center gap-1.5 ${isMet ? "font-medium text-green-700" : ""}`}>
-                                  {isMet && <CheckCircle2 className="h-4 w-4 shrink-0" />}{item.label}
+                                <span className="flex items-center gap-1.5 text-slate-800">
+                                  {isMet && <MetCheck />}{item.label}
                                 </span>
                                 <span className="shrink-0 tabular-nums">
                                   {completed === null
@@ -217,21 +177,21 @@ export default function StudentProgress() {
                                     : <><span className="font-semibold">{+completed.toFixed(1)}</span><span className="text-muted-foreground"> / {item.requiredTotal}</span></>}
                                 </span>
                               </div>
-                              {completed !== null && <Bar value={(completed / item.requiredTotal) * 100} color={tab.color} />}
+                              {completed !== null && <RequirementBar done={completed} required={item.requiredTotal} />}
                             </div>
                           );
                         })}
                       </div>
                     </div>
                   ))}
-                </PageSection>
+                </NavySection>
               );
             })}
           </TabsContent>
         ))}
 
         <TabsContent value="completions">
-          <PageSection icon={History} color="blue" title="Recent Completions" hint="Your 10 most recent" className="space-y-3">
+          <NavySection icon={History} title="Recent Completions" hint="Your 10 most recent" className="space-y-3">
             {completions.length === 0 && (
               <div className="py-8 text-center text-muted-foreground">
                 <BookOpen className="mx-auto mb-4 h-12 w-12 opacity-40" />
@@ -249,7 +209,7 @@ export default function StudentProgress() {
                 <Badge variant={completion.status === "completed" ? "default" : "secondary"} className="capitalize">{completion.status}</Badge>
               </div>
             ))}
-          </PageSection>
+          </NavySection>
         </TabsContent>
       </Tabs>
     </ColorPage>

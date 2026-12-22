@@ -101,7 +101,7 @@ export function PCRViewDialog({ pcr, shiftType, onClose, mode = "student" }: { p
                 <div><span className="text-muted-foreground">Disposition:</span> {pcr.patientDisposition ?? pcr.patient_disposition}</div>
               )}
               {pcr.transportDestination && (
-                <div><span className="text-muted-foreground">Transport To:</span> {pcr.transportDestination}</div>
+                <div><span className="text-muted-foreground">{shiftType === "clinical" ? "Unit or Facility" : "Transport To"}:</span> {pcr.transportDestination}</div>
               )}
             </div>
           </div>

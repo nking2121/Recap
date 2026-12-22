@@ -105,6 +105,8 @@ export const cohorts = pgTable("cohorts", {
   // Note: invitationEmails is handled separately in cohort_invitations table
   // New field to indicate if this cohort uses custom requirements
   useCustomRequirements: boolean("use_custom_requirements").notNull().default(false),
+  // The named requirement set this cohort uses; none means the program defaults
+  requirementSetId: varchar("requirement_set_id"),
 });
 
 // New table for cohort-specific requirements
@@ -119,6 +121,25 @@ export const cohortRequirements = pgTable("cohort_requirements", {
   createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
+});
+
+// Named, shareable required totals for one state form. Any cohort on that form can use the set.
+export const requirementSets = pgTable("requirement_sets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  formName: text("form_name").notNull(), // a state form's name, e.g. "2023 Paramedic" or "EMR"
+  description: text("description"),
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
+});
+
+export const requirementSetItems = pgTable("requirement_set_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  setId: varchar("set_id").notNull().references(() => requirementSets.id, { onDelete: "cascade" }),
+  category: text("category").notNull(),
+  subcategory: text("subcategory").notNull(),
+  requiredTotal: integer("required_total").notNull().default(0),
 });
 
 export const cohortInvitations = pgTable("cohort_invitations", {
@@ -167,6 +188,7 @@ export const studentLabCompletions = pgTable("student_lab_completions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   studentId: varchar("student_id").notNull().references(() => users.id),
   instructorId: varchar("instructor_id").references(() => users.id), // null until an instructor reviews what a student entered
+  evaluatedBy: varchar("evaluated_by").references(() => users.id), // the instructor who watched it; students name them when entering their own
   cohortId: varchar("cohort_id").notNull().references(() => cohorts.id),
   certificationLevel: text("certification_level").notNull(), // "emr", "emt", "aemt", "paramedic"
   category: text("category").notNull(), // "labIsolatedSkills", "labSimulations", "labOptionalSkills", etc.
@@ -725,6 +747,8 @@ export type EmtRequirement = typeof emtRequirements.$inferSelect;
 export type EmrRequirement = typeof emrRequirements.$inferSelect;
 export type Cohort = typeof cohorts.$inferSelect;
 export type CohortRequirement = typeof cohortRequirements.$inferSelect;
+export type RequirementSet = typeof requirementSets.$inferSelect;
+export type RequirementSetItem = typeof requirementSetItems.$inferSelect;
 export type CohortInvitation = typeof cohortInvitations.$inferSelect;
 export type CohortStudent = typeof cohortStudents.$inferSelect;
 export type StudentLabCompletion = typeof studentLabCompletions.$inferSelect;

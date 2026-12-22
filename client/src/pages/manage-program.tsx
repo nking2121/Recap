@@ -33,8 +33,13 @@ import {
   Edit3,
   Edit,
   AlertCircle,
+  ChevronRight,
+  Phone,
   X
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { PageSection } from "@/components/layout/color-page";
+import { RequirementSetsPanel } from "@/components/requirement-sets-panel";
 import React from "react";
 import { COURSE_TYPES } from "@shared/schema";
 
@@ -187,96 +192,22 @@ const instructorSchema = z.object({
 
 type InstructorFormData = z.infer<typeof instructorSchema>;
 
-function CohortRequirementsOverride({ cohortId, cohortName, cohortLevel, editPath }: { cohortId: string; cohortName: string; cohortLevel: string; editPath?: string | null }) {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
 
-  const { data: form, isLoading } = useStateForm({ cohortId });
-  // Older totals for items that are not on the cohort's state form have no effect, so they are left out
-  const overrides = (form?.sections ?? []).flatMap(section =>
-    section.items.filter(item => item.overrideId).map(item => ({ ...item, section: section.title })));
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiRequest('DELETE', `/api/cohorts/requirements/${id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ predicate: isStateFormQuery });
-      toast({ title: "Override removed" });
-    },
-  });
-
-  const hasOverrides = overrides.length > 0;
-
+/** A friendly placeholder for a list with nothing in it */
+function EmptyState({ icon: Icon, title, text, children }: { icon: LucideIcon; title: string; text: string; children?: React.ReactNode }) {
   return (
-    <div className="border rounded-lg p-5">
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h3 className="font-semibold text-gray-900">Cohort-Specific Overrides</h3>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {hasOverrides
-              ? `${overrides.length} override(s) set for ${cohortName}`
-              : `No overrides — ${cohortName} uses state defaults`}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {editPath && (
-            <Link href={editPath}>
-              <Button size="sm" variant="outline">
-                <Settings className="h-4 w-4 mr-2" />
-                Edit Custom Requirements
-              </Button>
-            </Link>
-          )}
-          <Button size="sm" variant="outline" onClick={() => setOpen(!open)}>
-            {open ? 'Hide' : 'Show'} Overrides
-          </Button>
-        </div>
-      </div>
-
-      {open && (
-        <div className="mt-3">
-          {isLoading ? (
-            <p className="text-sm text-gray-500">Loading…</p>
-          ) : hasOverrides ? (
-            <div className="overflow-auto max-h-64 border rounded">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 sticky top-0">
-                  <tr>
-                    <th className="text-left px-3 py-2 font-medium text-gray-600">Section</th>
-                    <th className="text-left px-3 py-2 font-medium text-gray-600">Item</th>
-                    <th className="text-right px-3 py-2 font-medium text-gray-600">Required</th>
-                    <th className="px-3 py-2"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {overrides.map(r => (
-                    <tr key={r.overrideId} className="border-t hover:bg-gray-50">
-                      <td className="px-3 py-1.5 text-gray-700">{r.section}</td>
-                      <td className="px-3 py-1.5 text-gray-700">{itemName(r)}</td>
-                      <td className="px-3 py-1.5 text-right font-mono">{r.requiredTotal}</td>
-                      <td className="px-3 py-1.5 text-right">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 px-2 text-red-600 hover:text-red-700 hover:bg-red-50"
-                          onClick={() => deleteMutation.mutate(r.overrideId!)}
-                        >
-                          Remove
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="text-sm text-gray-500 italic">No cohort-specific overrides. Global defaults apply.</p>
-          )}
-        </div>
-      )}
+    <div className="rounded-xl border-2 border-dashed border-slate-200 px-4 py-10 text-center">
+      <Icon className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+      <h3 className="font-semibold text-slate-700">{title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+      {children}
     </div>
   );
 }
+
+const personName = (p: any) => p.name || [p.firstName, p.lastName].filter(Boolean).join(" ") || "Unnamed student";
+const personInitials = (p: any) => personName(p).split(/\s+/).filter(Boolean).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase();
 
 export default function ManageProgram() {
   const [activeTab, setActiveTab] = useState("students");
@@ -296,6 +227,7 @@ export default function ManageProgram() {
   }, [setLocation]);
   const [selectedStudentCohort, setSelectedStudentCohort] = useState<string>("");
   const [selectedStudent, setSelectedStudent] = useState<string>("");
+  const [studentSearch, setStudentSearch] = useState("");
   const [selectedShift, setSelectedShift] = useState<string>("");
   const [expandedShift, setExpandedShift] = useState<string>("");
   const [isEnrollStudentDialogOpen, setIsEnrollStudentDialogOpen] = useState(false);
@@ -749,6 +681,7 @@ export default function ManageProgram() {
   const handleCohortChange = (cohortId: string) => {
     setSelectedCohort(cohortId);
     setSelectedStudent(''); // Clear student selection when cohort changes
+    setStudentSearch('');
     setExpandedShift(null);
   };
 
@@ -1002,45 +935,40 @@ export default function ManageProgram() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="min-h-screen space-y-6 bg-slate-300 px-4 py-8 [&>*]:mx-auto [&>*]:max-w-7xl">
       {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold">Manage Program</h1>
-          <p className="text-gray-600">Comprehensive program management for EMS training</p>
-        </div>
-        <Badge variant="outline" className="px-3 py-1">
-          Administrative Controls
-        </Badge>
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Manage Program</h1>
+        <p className="text-slate-700">Your students, cohorts, instructors and requirements</p>
       </div>
 
       {/* Main Management Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-4 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
-          <TabsTrigger 
-            value="students" 
-            className="flex items-center gap-2 px-4 py-3 rounded-md data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700"
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-white p-1.5 shadow-lg md:grid-cols-4">
+          <TabsTrigger
+            value="students"
+            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-blue-600 data-[state=active]:text-white data-[state=active]:shadow-md"
           >
             <Users className="h-4 w-4" />
             Students
           </TabsTrigger>
-          <TabsTrigger 
-            value="cohorts" 
-            className="flex items-center gap-2 px-4 py-3 rounded-md data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700"
+          <TabsTrigger
+            value="cohorts"
+            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-green-600 data-[state=active]:text-white data-[state=active]:shadow-md"
           >
             <GraduationCap className="h-4 w-4" />
             Cohorts
           </TabsTrigger>
-          <TabsTrigger 
-            value="instructors" 
-            className="flex items-center gap-2 px-4 py-3 rounded-md data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700"
+          <TabsTrigger
+            value="instructors"
+            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md"
           >
             <UserCheck className="h-4 w-4" />
             Instructors
           </TabsTrigger>
-          <TabsTrigger 
-            value="requirements" 
-            className="flex items-center gap-2 px-4 py-3 rounded-md data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700"
+          <TabsTrigger
+            value="requirements"
+            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-orange-600 data-[state=active]:text-white data-[state=active]:shadow-md"
           >
             <BookOpen className="h-4 w-4" />
             Requirements
@@ -1049,234 +977,104 @@ export default function ManageProgram() {
 
         {/* Students Management */}
         <TabsContent value="students" className="mt-6">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <Users className="h-5 w-5" />
-                    Student Management
-                  </CardTitle>
-                  <CardDescription>
-                    Manage student enrollments, progress tracking, and academic records
-                  </CardDescription>
-                </div>
-                <div className="flex gap-2">
-                  <Button 
-                    variant="outline" 
-                    size="sm"
-                    disabled={!selectedCohort}
-                    onClick={() => setIsEnrollStudentDialogOpen(true)}
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Enroll Student
-                  </Button>
-                  <Button variant="outline" size="sm">
-                    <Search className="h-4 w-4 mr-2" />
-                    Search Students
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Cohort Selection */}
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Select Cohort</label>
-                <Select value={selectedCohort} onValueChange={handleCohortChange}>
-                  <SelectTrigger className="w-full max-w-md">
-                    <SelectValue placeholder={cohortsLoading ? "Loading cohorts..." : "Choose a cohort to view students"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {cohorts?.map((cohort: any) => (
-                      <SelectItem key={cohort.id} value={cohort.id}>
-                        {cohort.name} ({cohort.type.toUpperCase()})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Student Selection */}
-              {selectedCohort && (
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Select Student</label>
-                  <Select value={selectedStudent} onValueChange={(id) => setLocation(`/admin/student/${id}`)}>
-                    <SelectTrigger className="w-full max-w-md">
-                      <SelectValue placeholder={studentsLoading ? "Loading students..." : "Choose a student to view their page"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {allStudents?.map((student: any) => (
-                        <SelectItem key={student.id} value={student.id}>
-                          {student.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              {/* Student Shifts Display */}
-              {selectedStudent && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-base font-medium">Completed Field/Clinical Shifts</h4>
-                    <Badge variant="secondary">{studentShifts?.filter((shift: any) => shift.status === 'closed').length || 0} Completed Shifts</Badge>
-                  </div>
-                  
-                  <div className="grid gap-4">
-                    {studentShifts?.filter((shift: any) => shift.status === 'closed').map((shift: any) => (
-                    <div key={shift.id} className="border rounded-lg p-4 hover:bg-gray-50">
-                      <div className="flex items-center justify-between mb-3">
-                        <div>
-                          <h5 className="font-medium">{shift.title || shift.location}</h5>
-                          <p className="text-sm text-gray-600">
-                            Student: {shift.employee || 'Not assigned'} • {shift.date ? new Date(shift.date).toLocaleDateString() : 'No date'} • {shift.hours || 12}h
-                          </p>
-                        </div>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleViewShiftDetails(shift.id)}
-                          data-testid={`button-view-shift-${shift.id}`}
-                        >
-                          {expandedShift === shift.id ? 'Hide Details' : 'View Details'}
-                        </Button>
-                      </div>
-                      
-                      {expandedShift === shift.id && shiftDetails && (
-                        <div className="mt-4 border-t pt-4">
-                          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            {/* Completed PCRs */}
-                            <div className="space-y-3">
-                              <h6 className="font-medium text-sm text-gray-600 uppercase tracking-wide">
-                                PCRs ({shiftDetails?.pcrs?.length || 0})
-                              </h6>
-                              <div className="space-y-2 max-h-48 overflow-y-auto">
-                                {shiftDetails?.pcrs && shiftDetails.pcrs.length > 0 ? (
-                                  shiftDetails.pcrs.map((pcr: any, index: number) => (
-                                    <div key={index} className="p-2 bg-white rounded border text-sm">
-                                      <div className="font-medium">{pcr.patient_age || pcr.patientAge} year old {pcr.patient_gender || pcr.patientGender}</div>
-                                      <div className="text-gray-600">{pcr.chief_complaint || pcr.chiefComplaint}</div>
-                                    </div>
-                                  ))
-                                ) : (
-                                  <div className="text-sm text-gray-500">No PCRs documented</div>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Shift Evaluations */}
-                            <div className="space-y-3">
-                              <h6 className="font-medium text-sm text-gray-600 uppercase tracking-wide">
-                                Evaluations ({shiftDetails?.evaluations?.length || 0})
-                              </h6>
-                              <div className="space-y-2 max-h-48 overflow-y-auto">
-                                {shiftDetails?.evaluations && shiftDetails.evaluations.length > 0 ? (
-                                  shiftDetails.evaluations.map((evaluation: any, index: number) => (
-                                    <div key={index} className="p-2 bg-white rounded border text-sm">
-                                      <div className="font-medium">{evaluation.preceptor_name || evaluation.preceptorName}</div>
-                                      <div className="text-gray-600">Score: {evaluation.score}/100</div>
-                                    </div>
-                                  ))
-                                ) : (
-                                  <div className="text-sm text-gray-500">No evaluations completed</div>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Documented Isolated Skills */}
-                            <div className="space-y-3">
-                              <h6 className="font-medium text-sm text-gray-600 uppercase tracking-wide">
-                                Skills ({shiftDetails?.isolatedSkills?.length || 0})
-                              </h6>
-                              <div className="space-y-2 max-h-48 overflow-y-auto">
-                                {shiftDetails?.isolatedSkills && shiftDetails.isolatedSkills.length > 0 ? (
-                                  shiftDetails.isolatedSkills.map((skill: any, index: number) => (
-                                    <div key={index} className="p-2 bg-white rounded border text-sm">
-                                      <div className="font-medium">{skill.skill_name || skill.skillName}</div>
-                                      <div className="text-gray-600">{skill.performance}</div>
-                                    </div>
-                                  ))
-                                ) : (
-                                  <div className="text-sm text-gray-500">No skills documented</div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
+          <PageSection
+            icon={Users} color="blue" title="Students"
+            hint="Pick a cohort to see its students, then open a student's record"
+            badge={
+              <Button size="sm" disabled={!selectedCohort} onClick={() => setIsEnrollStudentDialogOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Enroll Student
+              </Button>
+            }
+            className="space-y-5"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Select value={selectedCohort} onValueChange={handleCohortChange}>
+                <SelectTrigger className="w-full sm:max-w-sm" aria-label="Cohort">
+                  <SelectValue placeholder={cohortsLoading ? "Loading cohorts..." : "Choose a cohort"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {cohorts?.map((cohort: any) => (
+                    <SelectItem key={cohort.id} value={cohort.id}>
+                      {cohort.name} ({cohort.type.toUpperCase()})
+                    </SelectItem>
                   ))}
-                  
-                    {!studentShifts?.filter((shift: any) => shift.status === 'closed').length && (
-                      <div className="text-center py-8 text-gray-500">
-                        <Calendar className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                        <h3 className="text-lg font-medium mb-2">No Completed Shifts</h3>
-                        <p>No completed shifts found for this student.</p>
-                      </div>
-                    )}
+                </SelectContent>
+              </Select>
+              {selectedCohort && (
+                <div className="relative w-full sm:max-w-xs">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Search students by name..."
+                    value={studentSearch}
+                    onChange={(e) => setStudentSearch(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+              )}
+            </div>
+
+            {!selectedCohort ? (
+              <EmptyState icon={Users} title="Choose a cohort" text="Pick a cohort above to see its students." />
+            ) : studentsLoading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Loading students...</p>
+            ) : (() => {
+              const roster = ((allStudents as any[]) ?? []).slice().sort((a, b) => personName(a).localeCompare(personName(b)));
+              const query = studentSearch.trim().toLowerCase();
+              const shown = query ? roster.filter(s => personName(s).toLowerCase().includes(query)) : roster;
+              if (roster.length === 0) {
+                return <EmptyState icon={Users} title="No students yet" text="Use Enroll Student to add students to this cohort." />;
+              }
+              if (shown.length === 0) {
+                return <EmptyState icon={Search} title="No match" text={`No students match "${studentSearch.trim()}".`} />;
+              }
+              return (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    {shown.length} student{shown.length === 1 ? "" : "s"}{query && ` of ${roster.length}`}
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {shown.map((student: any) => (
+                      <Link
+                        key={student.id}
+                        href={`/admin/student/${student.id}`}
+                        className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
+                      >
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">
+                          {personInitials(student)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-slate-900">{personName(student)}</p>
+                          {student.email && <p className="truncate text-xs text-muted-foreground">{student.email}</p>}
+                        </div>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                      </Link>
+                    ))}
                   </div>
                 </div>
-              )}
-
-              {/* Empty State */}
-              {!selectedCohort && (
-                <div className="text-center py-12 text-muted-foreground">
-                  <Users className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <h3 className="text-lg font-medium mb-2">Student Progress Tracking</h3>
-                  <p>Select a cohort and then choose a student to view their completed shifts and documentation.</p>
-                </div>
-              )}
-
-
-              {/* Student not selected state */}
-              {selectedCohort && !selectedStudent && (
-                <div className="text-center py-8 text-muted-foreground">
-                  <Users className="h-8 w-8 mx-auto mb-3 opacity-50" />
-                  <h4 className="text-base font-medium mb-1">Choose a Student</h4>
-                  <p className="text-sm">Select a student from the dropdown above to view their progress.</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+              );
+            })()}
+          </PageSection>
         </TabsContent>
 
         {/* Cohorts Management */}
         <TabsContent value="cohorts" className="mt-6">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <GraduationCap className="h-5 w-5" />
-                    Cohort Management
-                  </CardTitle>
-                  <CardDescription>
-                    Manage training cohorts, schedules, and group assignments
-                  </CardDescription>
-                </div>
-                <div className="flex gap-2">
-                  <Button 
-                    variant="outline" 
-                    size="sm"
-                    onClick={() => setIsFilterDialogOpen(true)}
-                  >
-                    <Filter className="h-4 w-4 mr-2" />
-                    Filter Cohorts
-                  </Button>
-                  <Button 
-                    size="sm"
-                    onClick={() => setShowAddCohortDialog(true)}
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Cohort
-                  </Button>
-
-                </div>
+          <PageSection
+            icon={GraduationCap} color="green" title="Cohorts"
+            hint="Click a cohort to edit its details and students"
+            badge={
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" className="bg-white" onClick={() => setIsFilterDialogOpen(true)}>
+                  <Filter className="h-4 w-4 mr-2" />
+                  Filter
+                </Button>
+                <Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => setShowAddCohortDialog(true)}>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add Cohort
+                </Button>
               </div>
-            </CardHeader>
-            
-            <CardContent>
+            }
+          >
               {cohortsLoading ? (
                 <div className="text-center py-12 text-muted-foreground">
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
@@ -1318,64 +1116,56 @@ export default function ManageProgram() {
                   )}
                   
                   <div className="grid gap-4">
-                    {filteredCohorts.map((cohort) => (
-                      <div
-                        key={cohort.id}
-                        className="border rounded-lg p-4 hover:shadow-md hover:border-blue-300 transition-all cursor-pointer"
-                        onClick={() => handleManageCohort(cohort)}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-3">
-                            <div className="p-2 bg-blue-100 rounded-lg">
-                              <GraduationCap className="h-5 w-5 text-blue-600" />
-                            </div>
-                            <div>
-                              <h4 className="font-medium">{cohort.name}</h4>
-                              <p className="text-sm text-muted-foreground">{cohort.type.toUpperCase()} Certification</p>
-                              <p className="text-xs text-muted-foreground">
-                                Lead: {getInstructorName(cohort.leadInstructor)}
-                              </p>
-                              {(cohort.startDate || cohort.endDate) && (
-                                <div className="flex items-center gap-1 mt-1">
-                                  <Calendar className="h-3 w-3 text-muted-foreground" />
-                                  <p className="text-xs text-muted-foreground">
-                                    {cohort.startDate && parseLocalDate(cohort.startDate)?.toLocaleDateString('en-US', {
-                                      month: 'short',
-                                      day: 'numeric',
-                                      year: 'numeric'
-                                    })}
-                                    {cohort.startDate && cohort.endDate && ' - '}
-                                    {cohort.endDate && parseLocalDate(cohort.endDate)?.toLocaleDateString('en-US', {
-                                      month: 'short',
-                                      day: 'numeric',
-                                      year: 'numeric'
-                                    })}
-                                  </p>
+                    {filteredCohorts.map((cohort) => {
+                      const status = getCohortStatus(cohort);
+                      const tone =
+                        status === "active" ? { edge: "border-l-blue-600", chip: "bg-blue-600 text-white" } :
+                        status === "completed" ? { edge: "border-l-green-600", chip: "bg-green-100 text-green-800" } :
+                        status === "planning" ? { edge: "border-l-slate-400", chip: "bg-slate-100 text-slate-700" } :
+                        { edge: "border-l-red-500", chip: "bg-red-100 text-red-800" };
+                      const day = (date: string) => parseLocalDate(date)?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                      return (
+                        <button
+                          type="button"
+                          key={cohort.id}
+                          className={`group w-full rounded-xl border border-l-[6px] border-slate-200 ${tone.edge} bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md`}
+                          onClick={() => handleManageCohort(cohort)}
+                        >
+                          <div className="flex items-center justify-between gap-4">
+                            <div className="flex min-w-0 items-center gap-4">
+                              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-green-100 text-green-700">
+                                <GraduationCap className="h-5 w-5" />
+                              </span>
+                              <div className="min-w-0">
+                                <h4 className="truncate font-semibold text-slate-900">{cohort.name}</h4>
+                                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold uppercase tracking-wide text-slate-700">
+                                    {cohort.type.replace('_', '/')}
+                                  </span>
+                                  <span className="flex items-center gap-1">
+                                    <UserCheck className="h-3 w-3" />Lead: {getInstructorName(cohort.leadInstructor)}
+                                  </span>
+                                  {(cohort.startDate || cohort.endDate) && (
+                                    <span className="flex items-center gap-1">
+                                      <Calendar className="h-3 w-3" />
+                                      {cohort.startDate && day(cohort.startDate)}
+                                      {cohort.startDate && cohort.endDate && ' – '}
+                                      {cohort.endDate && day(cohort.endDate)}
+                                    </span>
+                                  )}
                                 </div>
-                              )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-3">
+                              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone.chip}`}>
+                                {status.charAt(0).toUpperCase() + status.slice(1)}
+                              </span>
+                              <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-slate-700" />
                             </div>
                           </div>
-                          <div className="flex items-center space-x-3">
-                            <Badge
-                              variant={
-                                getCohortStatus(cohort) === "active" ? "default" :
-                                getCohortStatus(cohort) === "planning" ? "outline" :
-                                getCohortStatus(cohort) === "completed" ? "secondary" :
-                                "destructive"
-                              }
-                              className={
-                                getCohortStatus(cohort) === "planning" ? "border-blue-500 text-blue-700" :
-                                getCohortStatus(cohort) === "active" ? "" :
-                                getCohortStatus(cohort) === "completed" ? "bg-green-100 text-green-800" :
-                                ""
-                              }
-                            >
-                              {getCohortStatus(cohort).charAt(0).toUpperCase() + getCohortStatus(cohort).slice(1)}
-                            </Badge>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
+                        </button>
+                      );
+                    })}
                   </div>
                   
 
@@ -1394,42 +1184,32 @@ export default function ManageProgram() {
                   </p>
                 </div>
               )}
-            </CardContent>
-          </Card>
+          </PageSection>
         </TabsContent>
 
         {/* Instructors Management */}
         <TabsContent value="instructors" className="mt-6">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <UserCheck className="h-5 w-5" />
-                    Instructor Management
-                  </CardTitle>
-                  <CardDescription>
-                    Manage instructor profiles, credentials, and scheduling availability
-                  </CardDescription>
+          <PageSection
+            icon={UserCheck} color="purple" title="Instructors"
+            hint="Instructor profiles, contact details and logins"
+            badge={
+              <div className="flex flex-wrap gap-2">
+                <div className="relative">
+                  <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Search instructors..."
+                    value={instructorSearchQuery}
+                    onChange={(e) => setInstructorSearchQuery(e.target.value)}
+                    className="h-9 w-56 bg-white pl-10"
+                  />
                 </div>
-                <div className="flex gap-2">
-                  <div className="relative">
-                    <Search className="h-4 w-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      placeholder="Search instructors by name..."
-                      value={instructorSearchQuery}
-                      onChange={(e) => setInstructorSearchQuery(e.target.value)}
-                      className="pl-10 w-64"
-                    />
-                  </div>
-                  <Button size="sm" onClick={() => setIsAddInstructorDialogOpen(true)}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Instructor
-                  </Button>
-                </div>
+                <Button size="sm" className="bg-purple-600 hover:bg-purple-700" onClick={() => setIsAddInstructorDialogOpen(true)}>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add Instructor
+                </Button>
               </div>
-            </CardHeader>
-            <CardContent>
+            }
+          >
               {instructorsLoading ? (
                 <div className="text-center py-12">
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
@@ -1474,23 +1254,21 @@ export default function ManageProgram() {
                   </div>
                   <div className="grid gap-4">
                     {filteredInstructors.map((instructor) => (
-                      <Card key={instructor.id} className="p-4">
+                      <div key={instructor.id} className="rounded-xl border border-l-[6px] border-slate-200 border-l-purple-500 bg-white p-4 shadow-sm">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-4">
                             <Avatar className="h-10 w-10">
-                              <AvatarFallback className="bg-primary text-primary-foreground">
+                              <AvatarFallback className="bg-purple-600 font-semibold text-white">
                                 {instructor.firstName?.charAt(0)}{instructor.lastName?.charAt(0)}
                               </AvatarFallback>
                             </Avatar>
                             <div>
-                              <h4 className="font-medium">
+                              <h4 className="font-semibold text-slate-900">
                                 {instructor.firstName} {instructor.lastName}
                               </h4>
-                              <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                                <span>{instructor.email}</span>
-                                <span>•</span>
-                                <span>{instructor.phone}</span>
-                                <span>•</span>
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                                {instructor.email && <span className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" />{instructor.email}</span>}
+                                {instructor.phone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{instructor.phone}</span>}
                               </div>
                               <div className="flex items-center gap-2 mt-1">
                                 <Badge variant="outline" className="text-xs">
@@ -1524,7 +1302,7 @@ export default function ManageProgram() {
                             </p>
                           </div>
                         )}
-                      </Card>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -1561,115 +1339,17 @@ export default function ManageProgram() {
                   </Button>
                 </div>
               )}
-            </CardContent>
-          </Card>
+          </PageSection>
         </TabsContent>
 
         {/* Requirements Management */}
         <TabsContent value="requirements" className="mt-6">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <BookOpen className="h-5 w-5" />
-                    Cohort Requirements Management
-                  </CardTitle>
-                  <CardDescription>
-                    Configure certification requirements for different EMS training levels
-                  </CardDescription>
-                </div>
-                <div className="flex gap-2">
-                  <Button size="sm" disabled={!selectedCohort}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Requirement
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Cohort Selection */}
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Select Cohort</label>
-                <Select value={selectedCohort} onValueChange={setSelectedCohort}>
-                  <SelectTrigger className="w-full max-w-md">
-                    <SelectValue placeholder={cohortsLoading ? "Loading cohorts..." : "Choose a cohort to manage requirements"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {cohorts?.map((cohort) => (
-                      <SelectItem key={cohort.id} value={cohort.id}>
-                        <div className="flex items-center justify-between w-full">
-                          <span>{cohort.name}</span>
-                          <Badge variant="outline" className="ml-2">
-                            {cohort.type.toUpperCase()}
-                          </Badge>
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Requirements Content */}
-              {selectedCohort ? (
-                (() => {
-                  const cohort = cohorts?.find(c => c.id === selectedCohort);
-                  if (!cohort) return null;
-                  const level = cohort.type?.toLowerCase() ?? '';
-                  const reqPath =
-                    level === 'paramedic' ? '/manage-paramedic-requirements' :
-                    level === 'aemt' ? '/manage-aemt-requirements' :
-                    level === 'emt' ? '/manage-emt-requirements' :
-                    level === 'emr' ? '/manage-emr-requirements' :
-                    level === 'aemt_paramedic' ? '/manage-paramedic-requirements' :
-                    null;
-
-                  return (
-                    <div className="space-y-4">
-                      {/* Global defaults link */}
-                      <div className="border rounded-lg p-5 bg-amber-50 border-amber-200">
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
-                            <h3 className="font-semibold text-amber-900">
-                              State Defaults — {cohort.type.toUpperCase().replace('_', '/')}
-                            </h3>
-                            <p className="text-sm text-amber-800 mt-1">
-                              These are the state-mandated GA OEMS minimums that apply to all{' '}
-                              {cohort.type.toUpperCase().replace('_', '/')} cohorts unless a custom override is set.
-                              Edit them here to update the defaults for every cohort of this type.
-                            </p>
-                          </div>
-                          {reqPath && (
-                            <Link href={reqPath}>
-                              <Button size="sm" className="shrink-0 bg-amber-700 hover:bg-amber-800 text-white">
-                                <Settings className="h-4 w-4 mr-2" />
-                                Edit State Defaults
-                              </Button>
-                            </Link>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Cohort-specific overrides (cohort_requirements table) */}
-                      <CohortRequirementsOverride
-                        cohortId={cohort.id}
-                        cohortName={cohort.name}
-                        cohortLevel={cohort.type}
-                        editPath={reqPath ? `${reqPath}?cohortId=${cohort.id}&cohortName=${encodeURIComponent(cohort.name)}` : null}
-                      />
-                    </div>
-                  );
-                })()
-              ) : (
-                <div className="text-center py-12 text-muted-foreground">
-                  <BookOpen className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <h3 className="text-lg font-medium mb-2">Select a Cohort</h3>
-                  <p>Choose a cohort from the dropdown above to view and manage its requirements.</p>
-                  <p className="text-sm mt-2">Requirements include Field/Clinical hours, Laboratory skills, and certification-specific criteria.</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <PageSection
+            icon={BookOpen} color="orange" title="Requirements"
+            hint="Program defaults, named requirement sets, and which one each cohort uses"
+          >
+            <RequirementSetsPanel />
+          </PageSection>
         </TabsContent>
       </Tabs>
 

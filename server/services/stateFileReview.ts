@@ -2,7 +2,7 @@ import JSZip from "jszip";
 import { readFile } from "fs/promises";
 import path from "path";
 import { COURSE_TYPES } from "@shared/schema";
-import { getStateForm } from "@shared/stateForms";
+import { getStateForm, printedItems } from "@shared/stateForms";
 import { fillOfficialForm, type Cells, type CellValue, type FormInputs } from "./officialForm";
 
 // The state's own Excel files. Their minimums are the state's and intentionally differ from our
@@ -173,7 +173,7 @@ const aemtLabs = (p: any): Cells => ({
 
 /** Totals for one section of the 2023 EMT form, in the order it lists them */
 const emtSection = (p: any, id: "labSkills" | "simulations") =>
-  getStateForm({ type: "emt" }).sections.find(section => section.id === id)!.items.map(item => n(p[item.progress[0]]));
+  printedItems(getStateForm({ type: "emt" }), id).map(item => n(p[item.progress[0]]));
 
 /** Pediatric, adult and geriatric scenarios: the same nine on the EMT and AEMT forms */
 const scenarios = (p: any) => emtSection(p, "simulations");

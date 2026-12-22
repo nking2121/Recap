@@ -1,5 +1,5 @@
 // Compares every list in shared/stateForms.ts, item by item and in order, with the state's own Excel files.
-// The state's typos below are corrected in RECAP on purpose.
+// The state's typos (and a few wording choices) below are changed in RECAP on purpose.
 // Run: npx tsx scripts/check-state-forms.ts
 import { readFileSync } from "fs";
 import JSZip from "jszip";
@@ -82,6 +82,8 @@ const CORRECTIONS: [printed: string, corrected: string][] = [
   ["Nalaxone", "Naloxone"],
   ["Inserting a NPA", "Inserting an NPA"],
   ["1month", "1 month"],
+  // Wording choices rather than typos
+  ["Medical Neuro Patho/Complaint", "Neuro Patho/Complaint"],
 ];
 const corrected = (label: string) => CORRECTIONS.reduce((text, [from, to]) => text.replace(from, to), label);
 
@@ -102,7 +104,18 @@ async function main() {
           const column = columns.split("").find(c => tabs.get(tab)!.has(`${c}${first + i}`));
           return column ? corrected(withoutFootnotes(tabs.get(tab)!.get(`${column}${first + i}`)!)) : "(blank)";
         }));
-      const ours = section.items.filter(item => !item.program).map(item => item.label);
+      const ours = section.items.filter(item => !item.program && !item.printedIn).map(item => item.label);
+      // Items RECAP shows in another section must still be printed here; the rest are compared in order
+      for (const moved of form.sections.flatMap(other => other.items).filter(item => item.printedIn === section.id)) {
+        checked++;
+        const at = printed.indexOf(moved.label);
+        if (at < 0) {
+          problems++;
+          console.log(`${courseType}, ${section.title}: RECAP shows "${moved.label}" elsewhere, but the form doesn't print it here`);
+        } else {
+          printed.splice(at, 1);
+        }
+      }
       for (let i = 0; i < Math.max(printed.length, ours.length); i++) {
         checked++;
         if (printed[i] !== ours[i]) {

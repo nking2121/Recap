@@ -1,11 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { ArrowRight, BarChart3, Calendar, GraduationCap, Users, Zap } from "lucide-react";
-import { ColorPage, PageSection, StatCard } from "@/components/layout/color-page";
-import { Button } from "@/components/ui/button";
-import { AdminEvaluationsCard } from "@/components/evaluations/admin-evaluations-card";
+import { GraduationCap, Users } from "lucide-react";
+import { ColorPage, StatCard } from "@/components/layout/color-page";
 import { TodaysSchedule } from "@/components/todays-schedule";
-import { ShiftsToAuditCard } from "@/components/shifts-to-audit-card";
+import { ShiftReviewCard } from "@/components/shift-review-card";
 
 export default function AdminDashboard() {
   // Fetch dashboard data
@@ -31,60 +29,7 @@ export default function AdminDashboard() {
 
       <TodaysSchedule />
 
-      {/* Quick Actions */}
-      <PageSection icon={Zap} color="purple" title="Quick Actions" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-          <Button 
-            variant="outline" 
-            className="w-full justify-between h-auto p-3"
-            onClick={() => window.location.href = '/manage-program?tab=cohorts'}
-          >
-            <div className="flex items-center space-x-3">
-              <GraduationCap className="w-5 h-5 text-blue-600" />
-              <span className="font-medium">Manage Cohorts</span>
-            </div>
-            <ArrowRight className="w-4 h-4 text-muted-foreground" />
-          </Button>
-          
-          <Button 
-            variant="outline" 
-            className="w-full justify-between h-auto p-3"
-            onClick={() => window.location.href = '/manage-program?tab=instructors'}
-          >
-            <div className="flex items-center space-x-3">
-              <Users className="w-5 h-5 text-green-600" />
-              <span className="font-medium">Manage Instructors</span>
-            </div>
-            <ArrowRight className="w-4 h-4 text-muted-foreground" />
-          </Button>
-          
-          <Button 
-            variant="outline" 
-            className="w-full justify-between h-auto p-3"
-            onClick={() => window.location.href = '/admin-shift-calendar'}
-          >
-            <div className="flex items-center space-x-3">
-              <Calendar className="w-5 h-5 text-purple-600" />
-              <span className="font-medium">Student Shift Calendar</span>
-            </div>
-            <ArrowRight className="w-4 h-4 text-muted-foreground" />
-          </Button>
-          
-          <Button 
-            variant="outline" 
-            className="w-full justify-between h-auto p-3"
-            onClick={() => window.location.href = '/admin-reports'}
-          >
-            <div className="flex items-center space-x-3">
-              <BarChart3 className="w-5 h-5 text-indigo-600" />
-              <span className="font-medium">Reports</span>
-            </div>
-            <ArrowRight className="w-4 h-4 text-muted-foreground" />
-            </Button>
-      </PageSection>
-
-      <AdminEvaluationsCard />
-
-      <ShiftsToAuditCard />
+      <ShiftReviewCard />
     </ColorPage>
   );
 }

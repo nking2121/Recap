@@ -71,7 +71,7 @@ function SkillDialog({ skill, onClose }: { skill: any; onClose: () => void }) {
             <div><span className="text-muted-foreground">Cert Level:</span> {skill.certificationLevel ?? skill.certification_level ?? "—"}</div>
             <div>
               <span className="text-muted-foreground">Result:</span>{" "}
-              <Badge variant={skill.competencyLevel === "successful" ? "default" : "destructive"} className="capitalize">
+              <Badge variant={skill.competencyLevel === "successful" ? "default" : "destructive"} className={`capitalize ${skill.competencyLevel === "successful" ? "bg-green-600 hover:bg-green-600" : ""}`}>
                 {skill.competencyLevel ?? skill.competency_level ?? "—"}
               </Badge>
             </div>
@@ -480,7 +480,7 @@ export default function AdminStudentView() {
                                 className="w-full text-left p-2 bg-gray-50 hover:bg-blue-50 rounded border hover:border-blue-300 transition-colors">
                                 <div className="text-xs font-medium">{findShiftSkill(skill.skillName)?.label ?? skill.skillName}</div>
                                 <Badge variant={skill.competencyLevel === "successful" ? "default" : "destructive"}
-                                  className="text-xs mt-0.5 capitalize">{skill.competencyLevel ?? "—"}</Badge>
+                                  className={`text-xs mt-0.5 capitalize ${skill.competencyLevel === "successful" ? "bg-green-600 hover:bg-green-600" : ""}`}>{skill.competencyLevel ?? "—"}</Badge>
                                 <div className="text-xs text-muted-foreground mt-0.5">
                                   {fmt(skill.submittedAt ?? skill.submitted_at ?? skill.createdAt)}
                                 </div>

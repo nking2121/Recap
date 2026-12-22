@@ -912,7 +912,7 @@ export default function StudentMyShifts() {
                             <div className="font-medium text-sm">
                               {findShiftSkill(skill.skillName)?.label ?? skill.skillName}
                             </div>
-                            <Badge variant={skill.competencyLevel === "successful" ? "default" : "destructive"} className="text-xs">
+                            <Badge variant={skill.competencyLevel === "successful" ? "default" : "destructive"} className={`text-xs ${skill.competencyLevel === "successful" ? "bg-green-600 hover:bg-green-600" : ""}`}>
                               {skill.competencyLevel === "successful" ? "SUCCESSFUL" : "UNSUCCESSFUL"}
                             </Badge>
                           </div>

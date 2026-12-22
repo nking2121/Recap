@@ -1,5 +1,5 @@
 // The items on Georgia OEMS's file review forms, worded as printed (server/templates/state-forms)
-// except for the state's typos, which are corrected here and listed in scripts/check-state-forms.ts.
+// except for the state's typos and a few wording choices, which are changed here and listed in scripts/check-state-forms.ts.
 // The State File Review itself is filled in on the state's own files, so its wording is never changed.
 // Requirements, progress pages, lab evaluations and the State File Review all read these lists.
 // Run "npx tsx scripts/check-state-forms.ts" after editing to compare them with the official files.
@@ -39,6 +39,10 @@ export interface FormItem {
   copied?: boolean;
   /** Our own breakdown of a line on the form, not a line of its own */
   program?: boolean;
+  /** Lab skill that can also be performed during a simulation, where the state's form doesn't list it under Additional Requirements */
+  inSimulations?: boolean;
+  /** Printed in this other section of the state's form, but shown in this one. The required total is saved the same way. */
+  printedIn?: SectionId;
 }
 
 export interface FormSection<Item = FormItem> {
@@ -92,7 +96,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "labSkills",
-        title: "Required Lab Skills",
+        title: "Isolated Lab Skills",
         items: [
           { label: "Lifting and Transferring a Patient to a Stretcher", category: "labSkills", subcategory: "lifting and transferring patient to stretcher", minimum: 2, progress: ["liftingAndTransferringPatientToStretcher"] },
           { label: "Inserting an OPA", category: "labSkills", subcategory: "inserting an opa", minimum: 2, progress: ["insertingAnOPA"] },
@@ -284,7 +288,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "Cardiac Arrest", category: "pathology", subcategory: "cardiac arrest", minimum: null, progress: ["cardiacArrestContacts"] },
           { label: "Cardiac Patho/Complaint", category: "pathology", subcategory: "cardiac patho complaint", minimum: 4, progress: ["cardiacPathoContacts"] },
           { label: "Distressed Neonate", category: "pathology", subcategory: "distressed neonate", minimum: null, progress: ["distressedNeonateContacts"] },
-          { label: "Medical Neuro Patho/Complaint", category: "pathology", subcategory: "medical neuro patho complaint", minimum: 4, progress: ["neuroPathoContacts"] },
+          { label: "Neuro Patho/Complaint", category: "pathology", subcategory: "medical neuro patho complaint", minimum: 4, progress: ["neuroPathoContacts"] },
           { label: "OB Delivery Normal/Abnormal", category: "pathology", subcategory: "ob delivery normal abnormal", minimum: null, progress: ["obDeliveryContacts"] },
           { label: "Other Medical Complaint", category: "pathology", subcategory: "other medical complaint", minimum: 2, progress: ["otherMedicalContacts"] },
           { label: "Psychiatric/Behavior", category: "pathology", subcategory: "psychiatric behavior", minimum: 2, progress: ["psychiatricContacts"] },
@@ -317,7 +321,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "labSkills",
-        title: "Required Lab Skills",
+        title: "Isolated Lab Skills",
         items: [
           { label: "Supraglottic Airway Insertion & Removal", group: "Airway", category: "labSkills", subcategory: "supraglottic airway insertion removal", minimum: 5, progress: ["insertingSupraglotticAirway"] },
           { label: "Tracheal Suctioning", group: "Airway", category: "labSkills", subcategory: "tracheal suctioning", minimum: 2, progress: ["performingOralEndotrachealSuctioning"], checklist: "Performing Tracheal Suctioning" },
@@ -352,9 +356,9 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         id: "additional",
         title: "Additional Requirements",
         items: [
-          { label: "Cardiac Arrest", group: "Patho", category: "simulation_skills", subcategory: "cardiac_arrest", minimum: 2, progress: ["cardiacArrestContacts", "cardiacArrestSimulation"], simulation: "cardiacArrestSimulation" },
-          { label: "Distressed Neonate", group: "Patho", category: "simulation_skills", subcategory: "distressed_neonate", minimum: 2, progress: ["distressedNeonateContacts", "distressedNeonateSimulation"], simulation: "distressedNeonateSimulation" },
-          { label: "OB Delivery Normal/Abnormal", group: "Patho", category: "simulation_skills", subcategory: "ob_delivery_normal_abnormal", minimum: 2, progress: ["obDeliveryContacts", "uncomplicatedOBDelivery", "complicatedOBDeliveryProlapsedCord", "complicatedOBDeliveryBreechDelivery"], simulation: "uncomplicatedOBDelivery" },
+          { label: "Cardiac Arrest", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "cardiac_arrest", minimum: 2, progress: ["cardiacArrestContacts", "cardiacArrestSimulation"], simulation: "cardiacArrestSimulation" },
+          { label: "Distressed Neonate", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "distressed_neonate", minimum: 2, progress: ["distressedNeonateContacts", "distressedNeonateSimulation"], simulation: "distressedNeonateSimulation" },
+          { label: "OB Delivery Normal/Abnormal", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "ob_delivery_normal_abnormal", minimum: 2, progress: ["obDeliveryContacts", "uncomplicatedOBDelivery", "complicatedOBDeliveryProlapsedCord", "complicatedOBDeliveryBreechDelivery"], simulation: "uncomplicatedOBDelivery" },
           { label: "Defibrillation: Automated or Semi-automated", group: "Skills", category: "simulation_skills", subcategory: "defibrillation", minimum: 2, progress: ["defibrillation", "performingDefibrillation"], credit: "performingDefibrillation" },
           { label: "Performing PPV with BVM", group: "Skills", category: "simulation_skills", subcategory: "ppv_with_bvm", minimum: 4, progress: ["ppvWithBVM", "performingPPVWithBVM"], credit: "performingPPVWithBVM" },
           { label: "Performing Chest Compressions", group: "Skills", category: "simulation_skills", subcategory: "chest_compressions", minimum: 2, progress: ["chestCompressions", "performingChestCompressions"], credit: "performingChestCompressions" },
@@ -405,7 +409,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "Cardiac Arrest", category: "pathology", subcategory: "cardiac arrest", minimum: null, progress: ["cardiacArrestContacts"] },
           { label: "Cardiac Patho/Complaint", category: "pathology", subcategory: "cardiac patho complaint", minimum: 4, progress: ["cardiacPathoContacts"] },
           { label: "Distressed Neonate", category: "pathology", subcategory: "distressed neonate", minimum: null, progress: ["distressedNeonateContacts"] },
-          { label: "Medical Neuro Patho/Complaint", category: "pathology", subcategory: "medical neuro patho complaint", minimum: 4, progress: ["neuroPathoContacts"] },
+          { label: "Neuro Patho/Complaint", category: "pathology", subcategory: "medical neuro patho complaint", minimum: 4, progress: ["neuroPathoContacts"] },
           { label: "OB Delivery Normal/Abnormal", category: "pathology", subcategory: "ob delivery normal abnormal", minimum: null, progress: ["obDeliveryContacts"] },
           { label: "Other Medical Complaint", category: "pathology", subcategory: "other medical complaint", minimum: 2, progress: ["otherMedicalContacts"] },
           { label: "Psychiatric/Behavior", category: "pathology", subcategory: "psychiatric behavior", minimum: 2, progress: ["psychiatricContacts"] },
@@ -440,7 +444,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "labSkills",
-        title: "Required Lab Skills",
+        title: "Isolated Lab Skills",
         items: [
           { label: "Lifting and Transferring a Patient to a Stretcher", category: "labSkills", subcategory: "lifting and transferring patient to stretcher", minimum: 2, progress: ["liftingAndTransferringPatientToStretcher"], group: "EMT Required Lab Skills" },
           { label: "Inserting an OPA", category: "labSkills", subcategory: "inserting an opa", minimum: 2, progress: ["insertingAnOPA"], group: "EMT Required Lab Skills" },
@@ -510,9 +514,9 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         id: "additional",
         title: "Additional Requirements",
         items: [
-          { label: "Cardiac Arrest", group: "Patho", category: "simulation_skills", subcategory: "cardiac_arrest", minimum: 2, progress: ["cardiacArrestContacts", "cardiacArrestSimulation"], simulation: "cardiacArrestSimulation" },
-          { label: "Distressed Neonate", group: "Patho", category: "simulation_skills", subcategory: "distressed_neonate", minimum: 2, progress: ["distressedNeonateContacts", "distressedNeonateSimulation"], simulation: "distressedNeonateSimulation" },
-          { label: "OB Delivery Normal/Abnormal", group: "Patho", category: "simulation_skills", subcategory: "ob_delivery_normal_abnormal", minimum: 2, progress: ["obDeliveryContacts", "uncomplicatedOBDelivery", "complicatedOBDeliveryProlapsedCord", "complicatedOBDeliveryBreechDelivery"], simulation: "uncomplicatedOBDelivery" },
+          { label: "Cardiac Arrest", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "cardiac_arrest", minimum: 2, progress: ["cardiacArrestContacts", "cardiacArrestSimulation"], simulation: "cardiacArrestSimulation" },
+          { label: "Distressed Neonate", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "distressed_neonate", minimum: 2, progress: ["distressedNeonateContacts", "distressedNeonateSimulation"], simulation: "distressedNeonateSimulation" },
+          { label: "OB Delivery Normal/Abnormal", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "ob_delivery_normal_abnormal", minimum: 2, progress: ["obDeliveryContacts", "uncomplicatedOBDelivery", "complicatedOBDeliveryProlapsedCord", "complicatedOBDeliveryBreechDelivery"], simulation: "uncomplicatedOBDelivery" },
           { label: "Defibrillation: Automated or Semi-automated", group: "Skills", category: "simulation_skills", subcategory: "defibrillation", minimum: 2, progress: ["defibrillation", "performingDefibrillation", "defibrillationAutomatedOrSemiAutomated"], credit: "defibrillationAutomatedOrSemiAutomated" },
           { label: "Performing PPV with BVM", group: "Skills", category: "simulation_skills", subcategory: "ppv_with_bvm", minimum: 4, progress: ["ppvWithBVM", "performingPPVWithBVM"], credit: "performingPPVWithBVM" },
           { label: "Performing Chest Compressions", group: "Skills", category: "simulation_skills", subcategory: "chest_compressions", minimum: 2, progress: ["chestCompressions", "performingChestCompressions"], credit: "performingChestCompressions" },
@@ -548,7 +552,6 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "Operating Room", category: "clinical_field_hours", subcategory: "operating_room", minimum: null, progress: ["orHours"], program: true },
           { label: "Pediatrics", category: "clinical_field_hours", subcategory: "pediatrics_clinical", minimum: null, progress: ["pediatricsClinicalHours"], program: true },
           { label: "Medical Director", category: "clinical_field_hours", subcategory: "medical_director", minimum: null, progress: ["medicalDirectorHours"], program: true },
-          { label: "Leadership", category: "clinical_field_hours", subcategory: "leadership", minimum: null, progress: ["leadershipHours"], program: true },
           { label: "Field: Med. First Responder", category: "clinical_field_hours", subcategory: "field_med_first_responder", minimum: null, progress: ["mfrHours"] },
           { label: "Field: Ambulance", category: "clinical_field_hours", subcategory: "field_ambulance", minimum: null, progress: ["ambulanceHours"] },
           { label: "Capstone Field Internship", category: "clinical_field_hours", subcategory: "capstone_field_internship", minimum: 48, progress: ["fieldInternshipHours"] },
@@ -560,6 +563,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         title: "Clinical Field Internship (Capstone)",
         items: [
           { label: "ALS Team Leads during Capstone", category: "capstone", subcategory: "als_team_leads_capstone", minimum: 20, progress: ["successfullyLedALSCalls"] },
+          { label: "GEMSIS Elite PCRs (Capstones)", category: "skills", subcategory: "gemsis_elite_pcrs_capstones", minimum: 20, progress: [], printedIn: "skills" },
         ],
       },
       {
@@ -586,7 +590,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "Cardiac Dysrhythmias", category: "patient_assessment_pathology", subcategory: "cardiac_dysrhythmias", minimum: 6, progress: ["cardiacDysrhythmiaContacts"] },
           { label: "Cardiac Patho/Complaint", category: "patient_assessment_pathology", subcategory: "cardiac_patho_complaint", minimum: 6, progress: ["cardiacPathoContacts"] },
           { label: "Distressed Neonate", category: "patient_assessment_pathology", subcategory: "distressed_neonate", minimum: null, progress: ["distressedNeonateContacts"] },
-          { label: "Medical Neuro Patho/Complaint", category: "patient_assessment_pathology", subcategory: "medical_neuro_patho_complaint", minimum: 6, progress: ["neuroPathoContacts"] },
+          { label: "Neuro Patho/Complaint", category: "patient_assessment_pathology", subcategory: "medical_neuro_patho_complaint", minimum: 6, progress: ["neuroPathoContacts"] },
           { label: "OB Delivery Normal/Abnormal", category: "patient_assessment_pathology", subcategory: "ob_delivery_normal_abnormal", minimum: null, progress: ["obDeliveryContacts"] },
           { label: "Other Medical Complaint", category: "patient_assessment_pathology", subcategory: "other_medical_complaint", minimum: 6, progress: ["otherMedicalContacts"] },
           { label: "Psychiatric/Behavior", category: "patient_assessment_pathology", subcategory: "psychiatric_behavior", minimum: 6, progress: ["psychiatricContacts"] },
@@ -614,16 +618,15 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "IV Bolus Medication", category: "skills", subcategory: "iv_bolus_medication", minimum: 10, progress: ["ivBolusMedication"] },
           { label: "IV Infusion Medication", category: "skills", subcategory: "iv_infusion_medication", minimum: null, progress: ["ivInfusionMedication"] },
           { label: "IM Injection", category: "skills", subcategory: "im_injection", minimum: 2, progress: ["imInjection"] },
-          { label: "GEMSIS Elite PCRs (Capstones)", category: "skills", subcategory: "gemsis_elite_pcrs_capstones", minimum: 20, progress: [] },
         ],
       },
       {
         id: "labSkills",
-        title: "Required Lab Skills",
+        title: "Isolated Lab Skills",
         items: [
           { label: "Establishing Intravenous Access", category: "lab_isolated_skills", subcategory: "iv_access", minimum: 2, progress: ["establishingIntravenousAccess"] },
           { label: "Administering IV Infusion Medication", category: "lab_isolated_skills", subcategory: "iv_infusion_medication", minimum: 2, progress: ["administeringIVInfusionMedication"], checklist: "Administering IV Infusion" },
-          { label: "Administering IV Bolus Medication", category: "lab_isolated_skills", subcategory: "iv_bolus_medication", minimum: 2, progress: ["administeringIVBolusMedication"], checklist: "Administering IV Bolus" },
+          { label: "Administering IV Bolus Medication", category: "lab_isolated_skills", subcategory: "iv_bolus_medication", minimum: 2, progress: ["administeringIVBolusMedication"], checklist: "Administering IV Bolus", inSimulations: true },
           { label: "Administering IM Injection", category: "lab_isolated_skills", subcategory: "im_injection", minimum: 2, progress: ["administeringIMInjection"] },
           { label: "Establishing Intraosseous Access", category: "lab_isolated_skills", subcategory: "io_access", minimum: 2, progress: ["establishingIntraosseousAccess"], checklist: "Establishing IO Access" },
           { label: "Performing PPV with BVM", category: "lab_isolated_skills", subcategory: "ppv_with_bvm", minimum: 2, progress: ["performingPPVWithBVM"], checklist: "Performing PPV BVM" },
@@ -640,7 +643,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "simulations",
-        title: "Required Simulations",
+        title: "Lab Simulations",
         items: [
           { label: "Trauma Simulation (Peds)", category: "lab_simulations", subcategory: "trauma_simulation_peds", minimum: 1, progress: ["traumaSimulationPeds"] },
           { label: "Trauma Simulation (Adult)", category: "lab_simulations", subcategory: "trauma_simulation_adult", minimum: 1, progress: ["traumaSimulationAdult"] },
@@ -666,9 +669,9 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         id: "additional",
         title: "Additional Requirements",
         items: [
-          { label: "Cardiac Arrest", group: "Patho", category: "simulation_skills", subcategory: "cardiac_arrest", minimum: 2, progress: ["cardiacArrestContacts", "cardiacArrestSimulation"] },
-          { label: "Distressed Neonate", group: "Patho", category: "simulation_skills", subcategory: "distressed_neonate", minimum: 2, progress: ["distressedNeonateContacts", "distressedNeonateSimulation"] },
-          { label: "OB Delivery Normal/Abnormal", group: "Patho", category: "simulation_skills", subcategory: "ob_delivery_normal_abnormal", minimum: 2, progress: ["obDeliveryContacts", "uncomplicatedOBDelivery", "complicatedOBDeliveryProlapsedCord", "complicatedOBDeliveryBreechDelivery"] },
+          { label: "Cardiac Arrest", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "cardiac_arrest", minimum: 2, progress: ["cardiacArrestContacts", "cardiacArrestSimulation"] },
+          { label: "Distressed Neonate", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "distressed_neonate", minimum: 2, progress: ["distressedNeonateContacts", "distressedNeonateSimulation"] },
+          { label: "OB Delivery Normal/Abnormal", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "ob_delivery_normal_abnormal", minimum: 2, progress: ["obDeliveryContacts", "uncomplicatedOBDelivery", "complicatedOBDeliveryProlapsedCord", "complicatedOBDeliveryBreechDelivery"] },
           { label: "Defibrillation", group: "Skills", category: "simulation_skills", subcategory: "defibrillation", minimum: 2, progress: ["defibrillation", "performingDefibrillation"], credit: "performingDefibrillation" },
           { label: "Synchronized Cardioversion", group: "Skills", category: "simulation_skills", subcategory: "synchronized_cardioversion", minimum: 2, progress: ["synchronizedCardioversion", "performingSynchronizedCardioversion"], credit: "performingSynchronizedCardioversion" },
           { label: "Transcutaneous Pacing", group: "Skills", category: "simulation_skills", subcategory: "transcutaneous_pacing", minimum: 2, progress: ["transcutaneousPacing", "performingTranscutaneousPacing"], credit: "performingTranscutaneousPacing" },
@@ -703,7 +706,6 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "Operating Room", category: "clinical_field_hours", subcategory: "operating_room", minimum: null, progress: ["orHours"], program: true },
           { label: "Pediatrics", category: "clinical_field_hours", subcategory: "pediatrics_clinical", minimum: null, progress: ["pediatricsClinicalHours"], program: true },
           { label: "Medical Director", category: "clinical_field_hours", subcategory: "medical_director", minimum: null, progress: ["medicalDirectorHours"], program: true },
-          { label: "Leadership", category: "clinical_field_hours", subcategory: "leadership", minimum: null, progress: ["leadershipHours"], program: true },
           { label: "Field: Med. First Responder", category: "clinical_field_hours", subcategory: "field_med_first_responder", minimum: null, progress: ["mfrHours"] },
           { label: "Field: Ambulance", category: "clinical_field_hours", subcategory: "field_ambulance", minimum: null, progress: ["ambulanceHours"] },
           { label: "Capstone Field Internship", category: "clinical_field_hours", subcategory: "capstone_field_internship", minimum: 60, progress: ["fieldInternshipHours"] },
@@ -715,6 +717,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         title: "Clinical Field Internship (Capstone)",
         items: [
           { label: "ALS Team Leads during Capstone", category: "capstone", subcategory: "als_team_leads_capstone", minimum: 25, progress: ["successfullyLedALSCalls"] },
+          { label: "GEMSIS Elite PCRs (Capstones)", category: "skills", subcategory: "gemsis_elite_pcrs_capstones", minimum: 25, progress: [], printedIn: "skills" },
         ],
       },
       {
@@ -741,7 +744,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "Cardiac Dysrhythmias", category: "patient_assessment_pathology", subcategory: "cardiac_dysrhythmias", minimum: 6, progress: ["cardiacDysrhythmiaContacts"] },
           { label: "Cardiac Patho/Complaint", category: "patient_assessment_pathology", subcategory: "cardiac_patho_complaint", minimum: 8, progress: ["cardiacPathoContacts"] },
           { label: "Distressed Neonate", category: "patient_assessment_pathology", subcategory: "distressed_neonate", minimum: null, progress: ["distressedNeonateContacts"] },
-          { label: "Medical Neuro Patho/Complaint", category: "patient_assessment_pathology", subcategory: "medical_neuro_patho_complaint", minimum: 8, progress: ["neuroPathoContacts"] },
+          { label: "Neuro Patho/Complaint", category: "patient_assessment_pathology", subcategory: "medical_neuro_patho_complaint", minimum: 8, progress: ["neuroPathoContacts"] },
           { label: "OB Delivery Normal/Abnormal", category: "patient_assessment_pathology", subcategory: "ob_delivery_normal_abnormal", minimum: null, progress: ["obDeliveryContacts"] },
           { label: "Other Medical Complaint", category: "patient_assessment_pathology", subcategory: "other_medical_complaint", minimum: 6, progress: ["otherMedicalContacts"] },
           { label: "Psychiatric/Behavior", category: "patient_assessment_pathology", subcategory: "psychiatric_behavior", minimum: 6, progress: ["psychiatricContacts"] },
@@ -774,16 +777,15 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "Other Med Administration (PO/SL/TD/Etc)", category: "skills", subcategory: "other_med_admin", minimum: null, progress: ["otherMedicationAdmin"] },
           { label: "Venous Blood Sampling (Labs)", category: "skills", subcategory: "venous_blood_sampling", minimum: null, progress: ["venousBloodSamplingLabs"] },
           { label: "Waveform Capnography", category: "skills", subcategory: "etco2", minimum: null, progress: ["waveformCapnography"] },
-          { label: "GEMSIS Elite PCRs (Capstones)", category: "skills", subcategory: "gemsis_elite_pcrs_capstones", minimum: 25, progress: [] },
         ],
       },
       {
         id: "labSkills",
-        title: "Required Lab Skills",
+        title: "Isolated Lab Skills",
         items: [
           { label: "Establishing Intravenous Access", category: "lab_isolated_skills", subcategory: "iv_access", minimum: 4, progress: ["establishingIntravenousAccess"] },
           { label: "Administering IV Infusion Medication", category: "lab_isolated_skills", subcategory: "iv_infusion_medication", minimum: 2, progress: ["administeringIVInfusionMedication"], checklist: "Administering IV Infusion" },
-          { label: "Administering IV Bolus Medication", category: "lab_isolated_skills", subcategory: "iv_bolus_medication", minimum: 2, progress: ["administeringIVBolusMedication"], checklist: "Administering IV Bolus" },
+          { label: "Administering IV Bolus Medication", category: "lab_isolated_skills", subcategory: "iv_bolus_medication", minimum: 2, progress: ["administeringIVBolusMedication"], checklist: "Administering IV Bolus", inSimulations: true },
           { label: "Administering IM Injection", category: "lab_isolated_skills", subcategory: "im_injection", minimum: 3, progress: ["administeringIMInjection"] },
           { label: "Establishing Intraosseous Access", category: "lab_isolated_skills", subcategory: "io_access", minimum: 4, progress: ["establishingIntraosseousAccess"], checklist: "Establishing IO Access" },
           { label: "Performing PPV with BVM", category: "lab_isolated_skills", subcategory: "ppv_with_bvm", minimum: 2, progress: ["performingPPVWithBVM"], checklist: "Performing PPV BVM" },
@@ -806,7 +808,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "simulations",
-        title: "Required Simulations",
+        title: "Lab Simulations",
         items: [
           { label: "Trauma Simulation (Peds)", category: "lab_simulations", subcategory: "trauma_simulation_peds", minimum: 1, progress: ["traumaSimulationPeds"] },
           { label: "Trauma Simulation (Adult)", category: "lab_simulations", subcategory: "trauma_simulation_adult", minimum: 1, progress: ["traumaSimulationAdult"] },
@@ -832,9 +834,9 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         id: "additional",
         title: "Additional Requirements",
         items: [
-          { label: "Cardiac Arrest", group: "Patho", category: "simulation_skills", subcategory: "cardiac_arrest", minimum: 4, progress: ["cardiacArrestContacts", "cardiacArrestSimulation"] },
-          { label: "Distressed Neonate", group: "Patho", category: "simulation_skills", subcategory: "distressed_neonate", minimum: 4, progress: ["distressedNeonateContacts", "distressedNeonateSimulation"] },
-          { label: "OB Delivery Normal/Abnormal", group: "Patho", category: "simulation_skills", subcategory: "ob_delivery_normal_abnormal", minimum: 4, progress: ["obDeliveryContacts", "uncomplicatedOBDelivery", "complicatedOBDeliveryProlapsedCord", "complicatedOBDeliveryBreechDelivery"] },
+          { label: "Cardiac Arrest", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "cardiac_arrest", minimum: 4, progress: ["cardiacArrestContacts", "cardiacArrestSimulation"] },
+          { label: "Distressed Neonate", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "distressed_neonate", minimum: 4, progress: ["distressedNeonateContacts", "distressedNeonateSimulation"] },
+          { label: "OB Delivery Normal/Abnormal", group: "Patient Contact or Simulation", category: "simulation_skills", subcategory: "ob_delivery_normal_abnormal", minimum: 4, progress: ["obDeliveryContacts", "uncomplicatedOBDelivery", "complicatedOBDeliveryProlapsedCord", "complicatedOBDeliveryBreechDelivery"] },
           { label: "Defibrillation", group: "Skills", category: "simulation_skills", subcategory: "defibrillation", minimum: 4, progress: ["defibrillation", "performingDefibrillation"], credit: "performingDefibrillation" },
           { label: "Synchronized Cardioversion", group: "Skills", category: "simulation_skills", subcategory: "synchronized_cardioversion", minimum: 2, progress: ["synchronizedCardioversion", "performingSynchronizedCardioversion"], credit: "performingSynchronizedCardioversion" },
           { label: "Transcutaneous Pacing", group: "Skills", category: "simulation_skills", subcategory: "transcutaneous_pacing", minimum: 2, progress: ["transcutaneousPacing", "performingTranscutaneousPacing"], credit: "performingTranscutaneousPacing" },
@@ -893,7 +895,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "labSkills",
-        title: "Required Lab Skills",
+        title: "Isolated Lab Skills",
         items: [
           { label: "Stretcher Operations Manual/Automatic", category: "labSkills", subcategory: "stretcher operations manual automatic", minimum: null, progress: ["stretcherOperationsManualAutomatic"] },
           { label: "Lifting and Transferring a Patient to a Stretcher", category: "labSkills", subcategory: "lifting transferring patient stretcher", minimum: null, progress: ["liftingTransferringPatientStretcher"] },
@@ -955,6 +957,18 @@ export function getStateForm(cohort: { type: string; courseType?: string | null 
     ?? STATE_FORMS[FORM_BY_COHORT_TYPE[cohort.type.toLowerCase()] ?? "2023 Paramedic"];
 }
 
+/** A line shown under a group's heading, explaining what counts toward it */
+export const GROUP_NOTES: Record<string, string> = {
+  "Patient Contact or Simulation": "May be obtained through field or clinical experience, or high-fidelity simulation.",
+};
+
+/** Every state form's name, for picking which form a requirement set is for */
+export const STATE_FORM_NAMES = Object.keys(STATE_FORMS) as (CourseType | "EMR")[];
+
+/** A state form by its name, or undefined when there is no such form */
+export const getStateFormByName = (name: string): StateForm | undefined =>
+  STATE_FORMS[name as CourseType | "EMR"];
+
 export interface LabRequirement {
   name: string;
   /** Progress totals it adds to */
@@ -972,8 +986,12 @@ const MEDICATION_TYPES = STATE_FORMS["2023 EMT"].sections.find(section => sectio
   .filter(item => item.group === "Medicine Administration");
 
 /** What can be evaluated in a lab, and what group members can be credited with in a simulation */
+/** A section's items as the state's form prints them: items RECAP shows elsewhere (printedIn) go back where they came from */
+export const printedItems = (form: StateForm, id: SectionId): FormItem[] =>
+  form.sections.flatMap(section => section.items.filter(item => item.printedIn ? item.printedIn === id : section.id === id));
+
 export function getLabRequirements(form: StateForm) {
-  const items = (id: SectionId) => form.sections.find(section => section.id === id)?.items ?? [];
+  const items = (id: SectionId) => printedItems(form, id);
   const toLab = (item: FormItem, progressKey: string): LabRequirement =>
     ({ name: itemName(item), progressKeys: [progressKey], checklist: item.checklist ?? item.label, optional: item.category === "labOptional" });
   const hasOptional = items("optional").length > 0;
@@ -1000,7 +1018,7 @@ export function getLabRequirements(form: StateForm) {
   const isBasic = form.level === "emt" || form.level === "emr";
   for (const item of items("labSkills")) {
     const isListed = groupSkills.some(({ name }) => name.toLowerCase() === item.label.toLowerCase());
-    if ((isBasic || item.group === "EMT Required Lab Skills") && !isListed) groupSkills.push(toLab(item, item.progress[0]));
+    if ((isBasic || item.group === "EMT Required Lab Skills" || item.inSimulations) && !isListed) groupSkills.push(toLab(item, item.progress[0]));
   }
   groupSkills.push(...optional);
   return { skill, simulation, groupSkills };

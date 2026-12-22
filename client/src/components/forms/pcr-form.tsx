@@ -88,7 +88,24 @@ interface PCRFormProps {
   shiftType?: string;
 }
 
+/** Where the patient went. Hospital (clinical) shifts follow the patient through the hospital; field shifts end at transport or refusal. */
+const FIELD_DISPOSITIONS = ["Transported Patient", "Patient Refusal"];
+const HOSPITAL_DISPOSITIONS = [
+  "Discharged Home",
+  "Admitted to Floor",
+  "Admitted to Observation",
+  "Admitted to ICU/Critical Care",
+  "Admitted to Labor and Delivery",
+  "Taken to Surgery or Cath Lab",
+  "Transferred to Another Facility",
+  "Left Against Medical Advice (AMA)",
+  "Still Being Treated at End of Shift",
+  "Deceased",
+];
+
 export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting, shiftType }: PCRFormProps) {
+  const isHospital = shiftType === "clinical";
+  const dispositions = isHospital ? HOSPITAL_DISPOSITIONS : FIELD_DISPOSITIONS;
   const [showVitalSigns, setShowVitalSigns] = useState(false);
   const [showInterventions, setShowInterventions] = useState(false);
   const [medicationCounter, setMedicationCounter] = useState(0);
@@ -546,7 +563,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
           />
 
           {/* Disposition and Transport */}
-          <PageSection icon={Ambulance} color="blue" title="Disposition and Transport">
+          <PageSection icon={Ambulance} color="blue" title={isHospital ? "Disposition" : "Disposition and Transport"}>
             <div className="space-y-4">
               <FormField
                 control={form.control}
@@ -561,8 +578,10 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="Transported Patient">Transported Patient</SelectItem>
-                        <SelectItem value="Patient Refusal">Patient Refusal</SelectItem>
+                        {/* A PCR saved before these options keeps its answer */}
+                        {[...dispositions, ...(field.value && !dispositions.includes(field.value) ? [field.value] : [])].map(option => (
+                          <SelectItem key={option} value={option}>{option}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -574,10 +593,10 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                 name="transportDestination"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Transport Destination</FormLabel>
+                    <FormLabel>{isHospital ? "Unit or Facility" : "Transport Destination"}</FormLabel>
                     <FormControl>
                       <Input 
-                        placeholder="Enter hospital or facility name" 
+                        placeholder={isHospital ? "Where the patient went, e.g. 4 West, Cardiac ICU or another hospital" : "Enter hospital or facility name"} 
                         {...field}
                       />
                     </FormControl>

@@ -40,6 +40,7 @@ export function documentationStatus(policy: PcrPolicy, shift: ShiftTimes, signup
 /** A finished shift whose documentation no admin has audited yet */
 export interface ShiftToAudit {
   scheduledShiftId: string;
+  shiftId: string;
   studentId: string;
   studentName: string;
   shiftTitle: string;

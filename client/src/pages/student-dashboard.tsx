@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ColorPage, PageSection, StatCard } from "@/components/layout/color-page";
-import { Progress } from "@/components/ui/progress";
+import { ColorPage } from "@/components/layout/color-page";
+import { NavySection, NAVY } from "@/components/layout/navy-theme";
+import { OverallProgressCard } from "@/components/progress/overall-progress-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -11,7 +12,6 @@ import {
   CheckCircle,
   Calendar,
   Activity,
-  TrendingUp,
   MapPin,
   Bell,
   Building2,
@@ -88,10 +88,7 @@ export default function StudentDashboard() {
   });
 
   const formItems = stateForm?.sections.flatMap(section => section.items) ?? [];
-  const totalItem = (key: string) => formItems.find(item => item.progress.length === 1 && item.progress[0] === key);
   const done = (item: RequiredItem | undefined) => (item && progress ? completedTotal(item, progress) ?? 0 : 0);
-  const hoursItem = totalItem("totalHours");
-  const contactsItem = totalItem("totalPatientContacts");
 
   // Each requirement counts the same, however large its total. Doing more of one doesn't make up for another.
   const required = formItems.filter(item => item.requiredTotal > 0 && !item.copied && item.progress.length > 0);
@@ -215,22 +212,21 @@ export default function StudentDashboard() {
     const isUrgent = urgency === "critical" || urgency === "high";
     const isLocked = documentationLocked;
 
-    const borderColor = isLocked ? "border-green-500" : isUrgent ? "border-orange-500" : "border-blue-500";
-    const bgColor = isLocked ? "bg-green-50 dark:bg-green-950/20" : isUrgent ? "bg-orange-50 dark:bg-orange-950/20" : "bg-blue-50 dark:bg-blue-950/20";
-    const progressBg = isLocked ? "bg-green-500" : isUrgent ? "bg-orange-500" : "bg-blue-500";
+    // Navy while there's time, red when it's running out, green once locked
+    const edgeColor = isLocked ? "#16a34a" : isUrgent ? "#dc2626" : NAVY;
 
     const isLocking = lockDocumentationMutation.isPending &&
       (lockDocumentationMutation.variables as any)?.scheduledShiftId === scheduledShiftId;
 
     return (
-      <div className={`p-4 rounded-lg border-l-4 ${borderColor} ${bgColor}`}>
+      <div className="rounded-lg border border-l-4 border-slate-200 bg-white p-4" style={{ borderLeftColor: edgeColor }}>
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
             <Timer className="h-3.5 w-3.5 text-muted-foreground" />
             <span className="text-sm text-muted-foreground font-medium">{shift.title}</span>
           </div>
           {isLocked && (
-            <Badge className="text-xs bg-green-100 text-green-800 border-green-300">
+            <Badge variant="outline" className="text-xs border-green-600 text-green-700">
               <Lock className="h-3 w-3 mr-1" />
               Locked
             </Badge>
@@ -260,15 +256,15 @@ export default function StudentDashboard() {
           </div>
         )}
 
-        <div className="w-full bg-muted rounded-full h-2 mb-3 overflow-hidden">
+        <div className="w-full bg-slate-200 rounded-full h-2 mb-3 overflow-hidden">
           <div
-            className={`${progressBg} h-2 rounded-full transition-all`}
-            style={{ width: isLocked ? "100%" : `${progressPercentage}%` }}
+            className="h-2 rounded-full transition-all"
+            style={{ width: isLocked ? "100%" : `${progressPercentage}%`, backgroundColor: edgeColor }}
           />
         </div>
 
         {isLocked ? (
-          <div className="flex items-center justify-center gap-1.5 text-xs text-purple-600 dark:text-purple-400 py-1">
+          <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500 py-1">
             <Lock className="h-3.5 w-3.5" />
             <span className="font-medium">Documentation locked — contact instructor to unlock</span>
           </div>
@@ -317,18 +313,6 @@ export default function StudentDashboard() {
     },
   });
 
-  const getShiftIcon = (item: any) => {
-    const shift = item?.shift || item;
-    const title = (shift?.title || "").toLowerCase();
-    if (title.includes("field") || title.includes("ambulance") || title.includes("ems")) {
-      return <Activity className="h-4 w-4 text-orange-600" />;
-    }
-    if (title.includes("ed") || title.includes("emergency dept")) {
-      return <Stethoscope className="h-4 w-4 text-red-600" />;
-    }
-    return <Building2 className="h-4 w-4 text-blue-600" />;
-  };
-
   const userInitials = user?.name?.split(' ')?.map((n: string) => n[0])?.join('')?.slice(0, 2)?.toUpperCase() || "ST";
 
   return (
@@ -375,7 +359,7 @@ export default function StudentDashboard() {
             <p className="text-sm mt-0.5">{cohortName}</p>
             {cohortLevel && (
               <div className="flex gap-2 mt-1.5">
-                <Badge className="text-xs uppercase tracking-wide">{cohortLevel}</Badge>
+                <Badge className="text-xs uppercase tracking-wide text-white" style={{ backgroundColor: NAVY }}>{cohortLevel}</Badge>
               </div>
             )}
           </>
@@ -421,25 +405,14 @@ export default function StudentDashboard() {
           </Popover>
         }
       >
-        {/* Stats Row */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <StatCard icon={TrendingUp} label="Overall Progress" value={`${overallProgressPct}%`} color="green">
-            <p className="text-sm text-muted-foreground mt-1">across {required.length} requirements</p>
-            <Progress value={overallProgressPct} className="mt-3 h-2 w-36" />
-          </StatCard>
-          <StatCard icon={Clock} label="Experience Hours" value={+done(hoursItem).toFixed(1)} color="blue">
-            {!!hoursItem?.requiredTotal && <p className="text-sm text-muted-foreground mt-1">of {hoursItem.requiredTotal} required</p>}
-          </StatCard>
-          <StatCard icon={CheckCircle} label="Patient Contacts" value={done(contactsItem)} color="purple">
-            {!!contactsItem?.requiredTotal && <p className="text-sm text-muted-foreground mt-1">of {contactsItem.requiredTotal} required</p>}
-          </StatCard>
-        </div>
+        <OverallProgressCard percent={overallProgressPct} requirementCount={required.length} href="/student-progress" />
 
         {/* Two-column layout: Upcoming Shifts + Documentation Countdown */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
           {/* Upcoming Shifts — wider left column */}
           <div className="lg:col-span-3">
-            <PageSection icon={Calendar} color="blue" title="Upcoming Shifts" hint="Your schedule for the next 7 days" className="space-y-3">
+            <NavySection icon={Calendar} title="Upcoming Shifts" className="space-y-3"
+              badge={<span className="shrink-0 rounded-full border-2 bg-white px-3 py-0.5 text-sm font-semibold" style={{ borderColor: NAVY, color: NAVY }}>Next 7 days</span>}>
                 {upcomingShiftsFiltered.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-8">
                     No upcoming shifts scheduled.{" "}
@@ -450,47 +423,38 @@ export default function StudentDashboard() {
                 ) : (
                   upcomingShiftsFiltered.map((item: any) => {
                     const shift = item?.shift || item;
+                    const date = shift.date ? parseShiftDate(shift.date) : null;
                     return (
-                      <div
+                      <Link
                         key={item.id || shift.id}
-                        className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/30 transition-colors"
+                        href="/student-my-shifts"
+                        className="flex items-center gap-4 rounded-xl border border-slate-200 p-3 transition-colors hover:border-slate-300 hover:bg-slate-50"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="p-2 bg-muted rounded-lg shrink-0">
-                            {getShiftIcon(item)}
-                          </div>
-                          <div>
-                            <p className="font-medium">{shift.title}</p>
-                            <p className="text-sm text-muted-foreground flex items-center gap-1 mt-0.5">
-                              <Calendar className="h-3 w-3" />
-                              {shift.date
-                                ? format(parseShiftDate(shift.date), "MMM d, yyyy")
-                                : "—"}
-                              {shift.startTime && shift.endTime && (
-                                <> • {shift.startTime} - {shift.endTime}</>
-                              )}
-                            </p>
-                            {item.status === "pending" ? (
-                              <p className="text-sm text-amber-700 mt-0.5">Waiting for approval</p>
-                            ) : item.assignedUnit ? (
-                              <p className="text-sm font-medium mt-0.5">Unit: {item.assignedUnit}</p>
-                            ) : siteAssignsUnits(shift.shiftType) && (
-                              <p className="text-sm text-amber-700 mt-0.5">Unit not confirmed yet</p>
-                            )}
-                            {shift.location && (
-                              <p className="text-sm text-muted-foreground flex items-center gap-1 mt-0.5">
-                                <MapPin className="h-3 w-3" />
-                                {shift.location}
-                              </p>
-                            )}
-                          </div>
+                        <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-lg bg-slate-100">
+                          <span className="text-xs font-bold uppercase tracking-wide text-slate-600">{date ? format(date, "MMM") : "—"}</span>
+                          <span className="text-2xl font-bold leading-none" style={{ color: NAVY }}>{date ? format(date, "d") : ""}</span>
                         </div>
-                        <Link href="/student-my-shifts">
-                          <Button variant="outline" size="sm">
-                            View Shift
-                          </Button>
-                        </Link>
-                      </div>
+                        <div className="min-w-0 space-y-1 border-l border-slate-200 pl-4">
+                          <p className="font-bold" style={{ color: NAVY }}>{shift.title}</p>
+                          {shift.startTime && shift.endTime && (
+                            <p className="flex items-center gap-2 text-sm text-slate-700">
+                              <Clock className="h-4 w-4 shrink-0 text-slate-500" />{shift.startTime} – {shift.endTime}
+                            </p>
+                          )}
+                          {shift.location && (
+                            <p className="flex items-center gap-2 text-sm text-slate-700">
+                              <MapPin className="h-4 w-4 shrink-0 text-slate-500" />{shift.location}
+                            </p>
+                          )}
+                          {item.status === "pending" ? (
+                            <p className="text-sm text-amber-700">Waiting for approval</p>
+                          ) : item.assignedUnit ? (
+                            <p className="text-sm font-medium text-slate-700">Unit: {item.assignedUnit}</p>
+                          ) : siteAssignsUnits(shift.shiftType) && (
+                            <p className="text-sm text-amber-700">Unit not confirmed yet</p>
+                          )}
+                        </div>
+                      </Link>
                     );
                   })
                 )}
@@ -502,12 +466,12 @@ export default function StudentDashboard() {
                     </Button>
                   </Link>
                 )}
-            </PageSection>
+            </NavySection>
           </div>
 
           {/* Documentation Countdown — narrower right column */}
           <div className="lg:col-span-2">
-            <PageSection icon={Timer} color="orange" title="Documentation Countdown" hint="Time remaining to complete shift documentation" className="space-y-3">
+            <NavySection icon={Timer} title="Documentation Countdown" hint="Time remaining to complete shift documentation" className="space-y-3">
                 {activeCountdowns.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-8">
                     No pending documentation.
@@ -517,7 +481,7 @@ export default function StudentDashboard() {
                     <DocumentationCountdownCard key={countdown.shift.id || index} countdown={countdown} />
                   ))
                 )}
-            </PageSection>
+            </NavySection>
           </div>
         </div>
       </ColorPage>

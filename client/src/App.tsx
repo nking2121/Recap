@@ -16,7 +16,7 @@ import StudentShifts from "@/pages/student-shifts";
 import ShiftScheduling from "@/pages/shift-scheduling";
 import LabSessionScheduling from "@/pages/lab-session-scheduling";
 import InstructorShiftSignup from "@/pages/instructor-shift-signup";
-import { ManageAemtRequirements, ManageEmtRequirements, ManageParamedicRequirements } from "@/pages/manage-requirements";
+import { ManageAemtRequirements, ManageEmtRequirements, ManageParamedicRequirements, ManageRequirementSet } from "@/pages/manage-requirements";
 import ManageEmrRequirements from "@/pages/manage-emr-requirements";
 import Reports from "@/pages/reports";
 import AdminReports from "@/pages/admin-reports";
@@ -104,6 +104,7 @@ function Router() {
             <Route path="/shift-scheduling" component={ShiftScheduling} />
             <Route path="/field-clinical-shift-settings" component={FieldClinicalShiftSettings} />
             <Route path="/manage-paramedic-requirements" component={ManageParamedicRequirements} />
+            <Route path="/manage-requirement-set" component={ManageRequirementSet} />
             <Route path="/manage-aemt-requirements" component={ManageAemtRequirements} />
             <Route path="/manage-emt-requirements" component={ManageEmtRequirements} />
             <Route path="/manage-emr-requirements" component={ManageEmrRequirements} />

@@ -1,9 +1,10 @@
-import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type SignupWindow, type InsertSignupWindow, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, loginSessions, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, signupWindows, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
+import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type RequirementSet, type RequirementSetItem, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type SignupWindow, type InsertSignupWindow, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, loginSessions, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, requirementSets, requirementSetItems, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, signupWindows, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
 import type { RecentLabEvaluation } from "@shared/labEvaluations";
 import { PATIENT_CARE_SHIFT_TYPES, preceptorEvaluationLinks } from "@shared/schema";
 import type { EvaluationRequest, PreceptorEvaluationFormData, SubmittedVia, UnevaluatedShift } from "@shared/preceptorEvaluation";
 import { DEFAULT_LAB_POLICY, DEFAULT_PCR_POLICY, documentationDeadline, documentationStatus, dropProblem, findSignupWindow, siteAssignsUnits, sortByCallTime, type LabPolicy, type PcrPolicy, type ShiftToAudit } from "@shared/shiftPolicies";
 import { shiftEnd } from "@shared/shiftTimes";
+import { getStateForm, getStateFormByName } from "@shared/stateForms";
 import { isolatedSkillCredits, pcrCredits, type ShiftCredit } from "./services/shiftCredits";
 import { randomBytes, randomUUID } from "crypto";
 
@@ -78,6 +79,16 @@ export interface IStorage {
   createOrUpdateCohortRequirement(requirement: InsertCohortRequirement): Promise<CohortRequirement>;
   bulkUpdateCohortRequirements(cohortId: string, requirements: InsertCohortRequirement[]): Promise<CohortRequirement[]>;
   deleteCohortRequirement(id: string): Promise<boolean>;
+  requirementSetForCohort(cohortId: string): Promise<string>;
+  getRequirementSets(): Promise<(RequirementSet & { itemCount: number; cohorts: { id: string; name: string }[] })[]>;
+  getRequirementSet(id: string): Promise<RequirementSet | undefined>;
+  createRequirementSet(values: { name: string; formName: string; description?: string | null; createdBy?: string | null }): Promise<RequirementSet>;
+  updateRequirementSet(id: string, values: { name?: string; description?: string | null }): Promise<RequirementSet | undefined>;
+  deleteRequirementSet(id: string): Promise<boolean>;
+  getRequirementSetItems(setId: string): Promise<RequirementSetItem[]>;
+  saveRequirementSetItems(setId: string, items: { category: string; subcategory: string; requiredTotal: number }[]): Promise<void>;
+  deleteRequirementSetItem(id: string): Promise<boolean>;
+  setCohortRequirementSet(cohortId: string, setId: string | null): Promise<void>;
   getCohortRequirementsWithDefaults(cohortId: string, certificationLevel: string): Promise<any[]>;
   getOemsParamedicRequirementsForStudent(): Promise<any[]>;
   
@@ -145,7 +156,7 @@ export interface IStorage {
   getLabEvaluations(labSessionId: string): Promise<StudentLabCompletion[]>;
   createLabEvaluation(evaluation: InsertStudentLabCompletion, credits: LabCredit[]): Promise<StudentLabCompletion>;
   getLabEvaluationsByStudent(studentId: string): Promise<StudentLabCompletion[]>;
-  reviewLabEvaluation(id: string, instructorId: string, credits: LabCredit[] | null): Promise<StudentLabCompletion | undefined>;
+  reviewLabEvaluation(id: string, instructorId: string, credits: LabCredit[] | null, changes?: Partial<InsertStudentLabCompletion>): Promise<StudentLabCompletion | undefined>;
   deleteLabEvaluation(evaluation: StudentLabCompletion): Promise<void>;
 
   // Student Progress Tracking
@@ -538,48 +549,109 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  // Cohort Requirements
+  // Cohort Requirements: a cohort's own totals are the items of the named requirement set it uses
   async getCohortRequirements(cohortId: string): Promise<CohortRequirement[]> {
-    return await db.select().from(cohortRequirements).where(eq(cohortRequirements.cohortId, cohortId));
+    const cohort = await this.getCohort(cohortId);
+    if (!cohort?.requirementSetId) return [];
+    const items = await this.getRequirementSetItems(cohort.requirementSetId);
+    // Shaped like the old per-cohort rows, so every reader keeps working
+    return items.map(item => ({
+      id: item.id, cohortId, category: item.category, subcategory: item.subcategory, requiredTotal: item.requiredTotal,
+      isOverride: true, notes: null, createdBy: null, createdAt: new Date(0), updatedAt: new Date(0),
+    }));
+  }
+
+  /** The set a cohort uses, making one named after the cohort when it has none yet */
+  async requirementSetForCohort(cohortId: string): Promise<string> {
+    const cohort = await this.getCohort(cohortId);
+    if (!cohort) throw new Error("Cohort not found");
+    if (cohort.requirementSetId) return cohort.requirementSetId;
+    const set = await this.createRequirementSet({ name: cohort.name, formName: getStateForm(cohort).name });
+    await db.update(cohorts).set({ requirementSetId: set.id }).where(eq(cohorts.id, cohortId));
+    return set.id;
   }
 
   async createOrUpdateCohortRequirement(insertRequirement: InsertCohortRequirement): Promise<CohortRequirement> {
-    const [existing] = await db.select().from(cohortRequirements)
-      .where(and(
-        eq(cohortRequirements.cohortId, insertRequirement.cohortId),
-        eq(cohortRequirements.category, insertRequirement.category),
-        eq(cohortRequirements.subcategory, insertRequirement.subcategory)
-      ));
-
-    if (existing) {
-      const [updated] = await db.update(cohortRequirements)
-        .set({ 
-          requiredTotal: insertRequirement.requiredTotal,
-          updatedAt: new Date()
-        })
-        .where(eq(cohortRequirements.id, existing.id))
-        .returning();
-      return updated;
-    } else {
-      const [created] = await db.insert(cohortRequirements)
-        .values(insertRequirement)
-        .returning();
-      return created;
-    }
+    const setId = await this.requirementSetForCohort(insertRequirement.cohortId);
+    await this.saveRequirementSetItems(setId, [{
+      category: insertRequirement.category, subcategory: insertRequirement.subcategory, requiredTotal: insertRequirement.requiredTotal ?? 0,
+    }]);
+    const rows = await this.getCohortRequirements(insertRequirement.cohortId);
+    return rows.find(row => row.category === insertRequirement.category && row.subcategory === insertRequirement.subcategory)!;
   }
 
   async bulkUpdateCohortRequirements(cohortId: string, requirements: InsertCohortRequirement[]): Promise<CohortRequirement[]> {
-    const results: CohortRequirement[] = [];
-    for (const requirement of requirements) {
-      const result = await this.createOrUpdateCohortRequirement(requirement);
-      results.push(result);
-    }
-    return results;
+    const setId = await this.requirementSetForCohort(cohortId);
+    await this.saveRequirementSetItems(setId, requirements.map(r => ({ category: r.category, subcategory: r.subcategory, requiredTotal: r.requiredTotal ?? 0 })));
+    return this.getCohortRequirements(cohortId);
   }
 
   async deleteCohortRequirement(id: string): Promise<boolean> {
-    const result = await db.delete(cohortRequirements).where(eq(cohortRequirements.id, id));
+    return this.deleteRequirementSetItem(id);
+  }
+
+  // Named requirement sets
+  async getRequirementSets(): Promise<(RequirementSet & { itemCount: number; cohorts: { id: string; name: string }[] })[]> {
+    const sets = await db.select().from(requirementSets).orderBy(requirementSets.name);
+    const items = await db.select({ setId: requirementSetItems.setId, category: requirementSetItems.category, subcategory: requirementSetItems.subcategory })
+      .from(requirementSetItems);
+    const users = await db.select({ id: cohorts.id, name: cohorts.name, setId: cohorts.requirementSetId }).from(cohorts);
+    // Only totals for items on the set's form count: older ones have no effect
+    const onForm = (formName: string) => new Set((getStateFormByName(formName)?.sections ?? [])
+      .flatMap(section => section.items.filter(item => !item.sum)).map(item => `${item.category}:${item.subcategory}`));
+    return sets.map(set => ({
+      ...set,
+      itemCount: (keys => items.filter(i => i.setId === set.id && keys.has(`${i.category}:${i.subcategory}`)).length)(onForm(set.formName)),
+      cohorts: users.filter(c => c.setId === set.id).map(({ id, name }) => ({ id, name })),
+    }));
+  }
+
+  async getRequirementSet(id: string): Promise<RequirementSet | undefined> {
+    const [set] = await db.select().from(requirementSets).where(eq(requirementSets.id, id));
+    return set;
+  }
+
+  async createRequirementSet(values: { name: string; formName: string; description?: string | null; createdBy?: string | null }): Promise<RequirementSet> {
+    const [set] = await db.insert(requirementSets).values(values).returning();
+    return set;
+  }
+
+  async updateRequirementSet(id: string, values: { name?: string; description?: string | null }): Promise<RequirementSet | undefined> {
+    const [set] = await db.update(requirementSets).set({ ...values, updatedAt: new Date() }).where(eq(requirementSets.id, id)).returning();
+    return set;
+  }
+
+  /** Deletes the set; cohorts that used it go back to the program defaults */
+  async deleteRequirementSet(id: string): Promise<boolean> {
+    return db.transaction(async tx => {
+      await tx.update(cohorts).set({ requirementSetId: null }).where(eq(cohorts.requirementSetId, id));
+      const result = await tx.delete(requirementSets).where(eq(requirementSets.id, id));
+      return (result.rowCount ?? 0) > 0;
+    });
+  }
+
+  async getRequirementSetItems(setId: string): Promise<RequirementSetItem[]> {
+    return db.select().from(requirementSetItems).where(eq(requirementSetItems.setId, setId));
+  }
+
+  async saveRequirementSetItems(setId: string, items: { category: string; subcategory: string; requiredTotal: number }[]): Promise<void> {
+    if (items.length === 0) return;
+    await db.insert(requirementSetItems)
+      .values(items.map(item => ({ ...item, setId })))
+      .onConflictDoUpdate({
+        target: [requirementSetItems.setId, requirementSetItems.category, requirementSetItems.subcategory],
+        set: { requiredTotal: sql`excluded.required_total` },
+      });
+    await db.update(requirementSets).set({ updatedAt: new Date() }).where(eq(requirementSets.id, setId));
+  }
+
+  async deleteRequirementSetItem(id: string): Promise<boolean> {
+    const result = await db.delete(requirementSetItems).where(eq(requirementSetItems.id, id));
     return (result.rowCount ?? 0) > 0;
+  }
+
+  async setCohortRequirementSet(cohortId: string, setId: string | null): Promise<void> {
+    await db.update(cohorts).set({ requirementSetId: setId }).where(eq(cohorts.id, cohortId));
   }
 
   async getCohortRequirementsWithDefaults(cohortId: string, certificationLevel: string): Promise<any[]> {
@@ -1129,10 +1201,11 @@ export class DatabaseStorage implements IStorage {
 
   // Approves what a student entered, giving the credits it earned, or declines it when credits is null.
   // Only a pending entry can be reviewed, so two instructors can't both credit it.
-  async reviewLabEvaluation(id: string, instructorId: string, credits: LabCredit[] | null): Promise<StudentLabCompletion | undefined> {
+  /** Approves (with credits) or declines a student's entry, saving any changes the instructor made while reviewing it */
+  async reviewLabEvaluation(id: string, instructorId: string, credits: LabCredit[] | null, changes: Partial<InsertStudentLabCompletion> = {}): Promise<StudentLabCompletion | undefined> {
     const reviewed = await db.transaction(async (tx) => {
       const [row] = await tx.update(studentLabCompletions)
-        .set({ reviewStatus: credits ? "approved" : "declined", instructorId, updatedAt: new Date() })
+        .set({ ...changes, reviewStatus: credits ? "approved" : "declined", instructorId, updatedAt: new Date() })
         .where(and(eq(studentLabCompletions.id, id), eq(studentLabCompletions.reviewStatus, "pending")))
         .returning();
       if (row && credits) await this.addLabCredits(tx, row, credits);
@@ -1476,7 +1549,7 @@ export class DatabaseStorage implements IStorage {
 
   async getPreceptorEvaluationsToReview() {
     const rows = await db
-      .select({ evaluation: preceptorEvaluations, studentName: users.name, site: shifts.location, shiftDate: shifts.date })
+      .select({ evaluation: preceptorEvaluations, studentName: users.name, site: shifts.location, shiftDate: shifts.date, shiftTitle: shifts.title })
       .from(preceptorEvaluations)
       .innerJoin(users, eq(users.id, preceptorEvaluations.studentId))
       .innerJoin(shifts, eq(shifts.id, preceptorEvaluations.shiftId))
@@ -1504,6 +1577,7 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(shifts.date));
     return rows.map(({ scheduled, shift, studentName }) => ({
       scheduledShiftId: scheduled.id,
+      shiftId: shift.id,
       studentId: scheduled.studentId,
       studentName,
       shiftTitle: shift.title,
@@ -1547,6 +1621,7 @@ export class DatabaseStorage implements IStorage {
       const { state, deadline } = documentationStatus(policy, times, scheduled, now);
       return [{
         scheduledShiftId: scheduled.id,
+        shiftId: shift.id,
         studentId: scheduled.studentId,
         studentName,
         shiftTitle: shift.title,

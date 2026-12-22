@@ -12,9 +12,10 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
+import { SECTION_COLORS } from "@/components/shifts/section-bar";
 import {
   ArrowLeft, Building2, CalendarDays, Check, CheckCircle2, ClipboardCheck, FileText,
-  FlaskConical, LayoutGrid, MapPin, Send, ShieldCheck, UserRound,
+  Clock, FlaskConical, LayoutGrid, Lock, Mail, MapPin, Phone, Send, ShieldCheck, UserRound,
 } from "lucide-react";
 import {
   CERTIFICATION_LEVELS, PROGRAM_FEATURES, PROGRAM_TYPES, programRegistrationSchema,
@@ -31,20 +32,31 @@ const SELLING_POINTS = [
 const FEATURE_ICONS: Record<string, typeof FileText> = { clinical: FileText, labs: FlaskConical, scheduling: CalendarDays };
 
 /** A numbered part of the form */
-function Step({ n, icon: Icon, title, hint, children }: { n: number; icon: typeof FileText; title: string; hint?: string; children: ReactNode }) {
+function Step({ n, icon: Icon, title, hint, color, children }: {
+  n: number; icon: typeof FileText; title: string; hint?: string; color: keyof typeof SECTION_COLORS; children: ReactNode;
+}) {
   return (
-    <section className="space-y-4">
-      <div className="flex items-center gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">{n}</span>
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-            <Icon className="h-4 w-4 text-blue-600" /> {title}
-          </h2>
-          {hint && <p className="text-sm text-slate-500">{hint}</p>}
+    <section className="overflow-hidden rounded-xl bg-slate-100 shadow-lg">
+      <div className={cn("flex items-center gap-3 border-l-8 px-5 py-3", SECTION_COLORS[color])}>
+        <Icon className="h-6 w-6 shrink-0" />
+        <div className="flex-1">
+          <h2 className="text-lg font-semibold leading-tight">{title}</h2>
+          {hint && <p className="text-sm opacity-80">{hint}</p>}
         </div>
+        <span className="text-xs font-semibold uppercase tracking-wider opacity-70">Step {n} of 4</span>
       </div>
-      <div className="space-y-4 sm:pl-11">{children}</div>
+      <div className="space-y-5 p-5 sm:p-6">{children}</div>
     </section>
+  );
+}
+
+/** A choice that looks like what it is: a box to tick */
+function TickBox({ on }: { on: boolean }) {
+  return (
+    <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition-colors",
+      on ? "border-white bg-white text-blue-600" : "border-slate-400 bg-white")}>
+      {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+    </span>
   );
 }
 
@@ -150,17 +162,28 @@ export default function ProgramRegistration() {
           ) : (
             <Form {...form}>
               <form onSubmit={form.handleSubmit(data => submit.mutate(data))} noValidate
-                className="space-y-10 rounded-2xl bg-white p-6 shadow-xl sm:p-10">
-                <div>
-                  <h2 className="text-2xl font-bold text-slate-900">Program Registration</h2>
-                  <p className="mt-1 text-slate-500">Tell us about your program. It takes about two minutes.</p>
+                className={cn("space-y-6",
+                  // Roomier white fields on the gray cards
+                  "[&_input]:h-11 [&_input]:border-slate-300 [&_input]:bg-white [&_textarea]:border-slate-300 [&_textarea]:bg-white [&_button[role=combobox]]:h-11 [&_button[role=combobox]]:border-slate-300 [&_button[role=combobox]]:bg-white")}>
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2 className="text-2xl font-bold text-white">Program Registration</h2>
+                    <p className="mt-1 text-slate-300">Tell us about your program and we'll be in touch.</p>
+                  </div>
+                  <span className="flex items-center gap-1.5 rounded-full bg-slate-700 px-3 py-1 text-xs font-medium text-slate-200">
+                    <Clock className="h-3.5 w-3.5" /> About 2 minutes
+                  </span>
                 </div>
 
-                <Step n={1} icon={Building2} title="Your Program">
+                <div className="space-y-6">
+                <Step n={1} icon={Building2} title="Your Program" color="blue">
                   <FormField control={form.control} name="institutionName" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Program or school name</FormLabel>
-                      <FormControl><Input {...field} placeholder="e.g., North Georgia Technical College" autoComplete="organization" /></FormControl>
+                      <div className="relative">
+                          <Building2 className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <FormControl><Input {...field} placeholder="e.g., North Georgia Technical College" autoComplete="organization" className="pl-10" /></FormControl>
+                        </div>
                       <FormMessage />
                     </FormItem>
                   )} />
@@ -187,20 +210,21 @@ export default function ProgramRegistration() {
                   </div>
                   <FormField control={form.control} name="certificationLevels" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Levels you teach</FormLabel>
+                      <FormLabel>Levels you teach <span className="font-normal text-slate-500">— select all that apply</span></FormLabel>
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" aria-label="Levels you teach">
                         {CERTIFICATION_LEVELS.map(level => {
                           const on = field.value?.includes(level.value);
                           return (
                             <button key={level.value} type="button" aria-pressed={on}
                               onClick={() => field.onChange(toggle(field.value, level.value))}
-                              className={cn("rounded-lg border-2 px-3 py-3 text-left transition-colors",
-                                on ? "border-blue-600 bg-blue-50" : "border-slate-200 hover:border-slate-300")}>
-                              <span className="flex items-center justify-between font-semibold text-slate-900">
-                                {level.label}
-                                {on && <Check className="h-4 w-4 text-blue-600" />}
+                              className={cn("flex cursor-pointer items-start gap-3 rounded-lg border-2 px-3 py-3 text-left shadow-sm transition-all",
+                                on ? "border-blue-600 bg-blue-600 text-white shadow-md"
+                                   : "border-slate-300 bg-white text-slate-900 hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md")}>
+                              <span className="mt-0.5"><TickBox on={!!on} /></span>
+                              <span>
+                                <span className="block font-semibold">{level.label}</span>
+                                <span className={cn("block text-xs", on ? "text-blue-100" : "text-slate-500")}>{level.detail}</span>
                               </span>
-                              <span className="block text-xs text-slate-500">{level.detail}</span>
                             </button>
                           );
                         })}
@@ -210,7 +234,7 @@ export default function ProgramRegistration() {
                   )} />
                 </Step>
 
-                <Step n={2} icon={LayoutGrid} title="What You Need" hint="Use all of RECAP, or only the parts your program needs.">
+                <Step n={2} icon={LayoutGrid} title="What You Need" hint="Select all that apply. Use all of RECAP, or only the parts you need." color="purple">
                   <FormField control={form.control} name="features" render={({ field }) => (
                     <FormItem>
                       <div className="space-y-3">
@@ -220,23 +244,21 @@ export default function ProgramRegistration() {
                           return (
                             <button key={feature.value} type="button" aria-pressed={on} disabled={feature.included}
                               onClick={() => field.onChange(toggle(field.value, feature.value))}
-                              className={cn("flex w-full items-start gap-4 rounded-lg border-2 p-4 text-left transition-colors",
-                                on ? "border-blue-600 bg-blue-50" : "border-slate-200 hover:border-slate-300",
-                                feature.included && "cursor-default")}>
+                              className={cn("flex w-full items-center gap-4 rounded-lg border-2 p-4 text-left shadow-sm transition-all",
+                                on ? "border-blue-600 bg-blue-600 text-white shadow-md"
+                                   : "border-slate-300 bg-white text-slate-900 hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md",
+                                feature.included ? "cursor-default" : "cursor-pointer")}>
+                              <TickBox on={!!on} />
                               <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
-                                on ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500")}>
+                                on ? "bg-white/15 text-white" : "bg-slate-100 text-slate-500")}>
                                 <Icon className="h-5 w-5" />
                               </span>
                               <span className="flex-1">
-                                <span className="flex items-center gap-2 font-semibold text-slate-900">
+                                <span className="flex flex-wrap items-center gap-2 font-semibold">
                                   {feature.label}
-                                  {feature.included && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">Always included</span>}
+                                  {feature.included && <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium">Always included</span>}
                                 </span>
-                                <span className="block text-sm text-slate-500">{feature.detail}</span>
-                              </span>
-                              <span className={cn("mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded border-2",
-                                on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300")}>
-                                {on && <Check className="h-3.5 w-3.5" />}
+                                <span className={cn("block text-sm", on ? "text-blue-100" : "text-slate-500")}>{feature.detail}</span>
                               </span>
                             </button>
                           );
@@ -246,12 +268,15 @@ export default function ProgramRegistration() {
                   )} />
                 </Step>
 
-                <Step n={3} icon={UserRound} title="Your Contact Information">
+                <Step n={3} icon={UserRound} title="Your Contact Information" color="green">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <FormField control={form.control} name="contactName" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Your name</FormLabel>
-                        <FormControl><Input {...field} autoComplete="name" /></FormControl>
+                        <div className="relative">
+                          <UserRound className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <FormControl><Input {...field} autoComplete="name" className="pl-10" /></FormControl>
+                        </div>
                         <FormMessage />
                       </FormItem>
                     )} />
@@ -265,21 +290,27 @@ export default function ProgramRegistration() {
                     <FormField control={form.control} name="contactEmail" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Email</FormLabel>
-                        <FormControl><Input {...field} type="email" autoComplete="email" /></FormControl>
+                        <div className="relative">
+                          <Mail className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <FormControl><Input {...field} type="email" autoComplete="email" className="pl-10" /></FormControl>
+                        </div>
                         <FormMessage />
                       </FormItem>
                     )} />
                     <FormField control={form.control} name="contactPhone" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Phone</FormLabel>
-                        <FormControl><Input {...field} type="tel" placeholder="(770) 555-0123" autoComplete="tel" /></FormControl>
+                        <div className="relative">
+                          <Phone className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <FormControl><Input {...field} type="tel" placeholder="(770) 555-0123" autoComplete="tel" className="pl-10" /></FormControl>
+                        </div>
                         <FormMessage />
                       </FormItem>
                     )} />
                   </div>
                 </Step>
 
-                <Step n={4} icon={MapPin} title="Program Location">
+                <Step n={4} icon={MapPin} title="Program Location" color="orange">
                   <FormField control={form.control} name="streetAddress" render={({ field }) => (
                     <FormItem>
                       <FormLabel>Street address</FormLabel>
@@ -322,12 +353,19 @@ export default function ProgramRegistration() {
                   <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" {...form.register("website")} />
                 </Step>
 
-                <div className="flex flex-col-reverse gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
-                  <Link href="/" className="text-center text-sm text-slate-500 hover:text-slate-700">Cancel</Link>
-                  <Button type="submit" size="lg" disabled={submit.isPending} className="bg-blue-600 px-8 hover:bg-blue-700">
+                </div>
+
+                <div className="flex flex-col-reverse gap-4 rounded-xl bg-slate-700/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="flex items-center justify-center gap-2 text-sm text-slate-300 sm:justify-start">
+                    <Lock className="h-3.5 w-3.5" /> We only use this to contact you about RECAP.
+                  </p>
+                  <div className="flex flex-col-reverse items-center gap-3 sm:flex-row">
+                  <Link href="/" className="text-sm text-slate-300 hover:text-white">Cancel</Link>
+                  <Button type="submit" size="lg" disabled={submit.isPending} className="h-11 w-full bg-blue-600 px-8 font-semibold hover:bg-blue-700 sm:w-auto">
                     <Send className="mr-2 h-4 w-4" />
                     {submit.isPending ? "Sending..." : "Send Registration"}
                   </Button>
+                  </div>
                 </div>
               </form>
             </Form>

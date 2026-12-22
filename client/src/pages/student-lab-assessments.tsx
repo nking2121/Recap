@@ -87,7 +87,7 @@ export default function StudentLabAssessments() {
               <div className="flex shrink-0 gap-2">
                 {assessment.reviewStatus === "pending" && <Badge variant="secondary">Awaiting review</Badge>}
                 {assessment.reviewStatus === "declined" && <Badge variant="outline">Not approved</Badge>}
-                <Badge variant={assessment.result === "successful" ? "default" : "destructive"} className="capitalize">
+                <Badge variant={assessment.result === "successful" ? "default" : "destructive"} className={`capitalize ${assessment.result === "successful" ? "bg-green-600 hover:bg-green-600" : ""}`}>
                   {assessment.result}
                 </Badge>
               </div>
