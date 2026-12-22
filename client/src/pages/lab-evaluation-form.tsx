@@ -63,7 +63,7 @@ function earnedScore(scores: (Score | "NA" | undefined)[]) {
   return applicable > 0 ? `${earned} of ${applicable} points (${Math.round((earned / applicable) * 100)}%)` : null;
 }
 
-const SECTION_BAR = "rounded bg-blue-100 px-3 py-1.5 text-sm font-semibold text-blue-950 dark:bg-blue-900 dark:text-blue-50";
+const SECTION_BAR = "rounded bg-slate-100 px-3 py-1.5 text-sm font-semibold text-navy-950 dark:bg-navy-950 dark:text-slate-50";
 
 interface ChecklistSection {
   title: string;
@@ -305,8 +305,8 @@ export default function LabEvaluationForm() {
           <p className="text-slate-300">
             Choose a lab from{" "}
             {isStudent
-              ? <Link href="/lab-assessments" className="text-blue-300 hover:underline">Lab Assessments</Link>
-              : <><Link href="/instructor-my-lab-shifts" className="text-blue-300 hover:underline">My Lab Shifts</Link> to evaluate its students</>}.
+              ? <Link href="/lab-assessments" className="text-slate-300 hover:underline">Lab Assessments</Link>
+              : <><Link href="/instructor-my-lab-shifts" className="text-slate-300 hover:underline">My Lab Shifts</Link> to evaluate its students</>}.
           </p>
         )}
       </ColorPage>
@@ -396,7 +396,7 @@ export default function LabEvaluationForm() {
 
             {checklist.length > 0 && (
               <PageSection icon={ListChecks} color="purple" title="Checklist" className="space-y-4">
-                <div className="flex items-center gap-3 rounded-md bg-blue-50 p-3 dark:bg-blue-950">
+                <div className="flex items-center gap-3 rounded-md bg-slate-50 p-3 dark:bg-navy-950">
                   <Checkbox
                     id="check-all"
                     checked={isAllChecked ? true : checked.length > 0 || Object.keys(scores).length > 0 ? "indeterminate" : false}
@@ -563,7 +563,7 @@ export default function LabEvaluationForm() {
             const score = earnedScore(steps.map(step => step.score));
             const needsReview = evaluation.reviewStatus === "pending";
             return (
-            <div key={evaluation.id} className={`flex items-center justify-between gap-4 rounded-md border p-3 ${reviewing?.id === evaluation.id ? "border-blue-500 bg-blue-50 ring-1 ring-blue-300" : ""}`}>
+            <div key={evaluation.id} className={`flex items-center justify-between gap-4 rounded-md border p-3 ${reviewing?.id === evaluation.id ? "border-navy-600 bg-slate-50 ring-1 ring-slate-300" : ""}`}>
               <div>
                 <p className="font-medium">{evaluation.studentName}</p>
                 <p className="text-sm text-muted-foreground">{[evaluation.subcategory, evaluation.evaluatorName ? `Evaluated by ${evaluation.evaluatorName}` : evaluation.instructorName].filter(Boolean).join(" • ")}</p>

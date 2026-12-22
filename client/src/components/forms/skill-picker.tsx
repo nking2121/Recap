@@ -5,8 +5,8 @@ import { SHIFT_SKILL_GROUPS, SHIFT_SKILLS, type ShiftSkill, type ShiftSkillGroup
 
 const GROUP_STYLES: Record<ShiftSkillGroup, { icon: LucideIcon; tint: string; open: string; hover: string }> = {
   "Cardiac Skills": { icon: HeartPulse, tint: "bg-rose-100 text-rose-600", open: "border-rose-300 bg-rose-50 text-rose-900", hover: "hover:border-rose-300" },
-  "Airway Skills": { icon: Wind, tint: "bg-sky-100 text-sky-600", open: "border-sky-300 bg-sky-50 text-sky-900", hover: "hover:border-sky-300" },
-  "IV/IO/Blood Draw Skills": { icon: Droplet, tint: "bg-violet-100 text-violet-600", open: "border-violet-300 bg-violet-50 text-violet-900", hover: "hover:border-violet-300" },
+  "Airway Skills": { icon: Wind, tint: "bg-slate-100 text-navy-800", open: "border-slate-300 bg-slate-50 text-navy-950", hover: "hover:border-slate-300" },
+  "IV/IO/Blood Draw Skills": { icon: Droplet, tint: "bg-slate-100 text-navy-800", open: "border-slate-300 bg-slate-50 text-navy-950", hover: "hover:border-slate-300" },
   "Medications": { icon: Pill, tint: "bg-amber-100 text-amber-600", open: "border-amber-300 bg-amber-50 text-amber-900", hover: "hover:border-amber-300" },
 };
 

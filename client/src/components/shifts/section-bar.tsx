@@ -1,14 +1,11 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
-export const SECTION_COLORS = {
-  green: "border-green-600 bg-green-100 text-green-900",
-  blue: "border-blue-600 bg-blue-100 text-blue-900",
-  purple: "border-purple-600 bg-purple-100 text-purple-900",
-  orange: "border-orange-600 bg-orange-100 text-orange-900",
-};
+// Every section bar is the same gray with a navy edge; the names stay so callers needn't change
+const NAVY_BAR = "border-[#13294b] bg-slate-100 text-[#13294b]";
+export const SECTION_COLORS = { green: NAVY_BAR, blue: NAVY_BAR, purple: NAVY_BAR, orange: NAVY_BAR };
 
-/** The colored bar that starts each section of a shift, with the section's button on its right */
+/** The bar that starts each section of a shift, with the section's button on its right */
 export function SectionBar({ icon: Icon, title, color, children }: {
   icon: LucideIcon;
   title: string;

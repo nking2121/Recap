@@ -264,7 +264,7 @@ export default function ManageCohorts() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "active": return "bg-green-100 text-green-800";
-      case "completed": return "bg-blue-100 text-blue-800";
+      case "completed": return "bg-slate-100 text-navy-900";
       case "pending": return "bg-yellow-100 text-yellow-800";
       default: return "bg-gray-100 text-gray-800";
     }
@@ -369,7 +369,7 @@ export default function ManageCohorts() {
                     <div
                       key={cohort.id}
                       className={`p-4 border rounded-lg cursor-pointer transition-colors ${
-                        isSelected ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:bg-gray-50'
+                        isSelected ? 'border-navy-600 bg-slate-50' : 'border-gray-200 hover:bg-gray-50'
                       }`}
                       onClick={() => setSelectedCohort(cohort)}
                     >
@@ -486,7 +486,7 @@ export default function ManageCohorts() {
                       <Card>
                         <CardContent className="pt-6">
                           <div className="flex items-center space-x-2">
-                            <Users className="w-8 h-8 text-blue-600" />
+                            <Users className="w-8 h-8 text-navy-800" />
                             <div>
                               <p className="text-2xl font-bold">{getCohortStudents(selectedCohort.id).length}</p>
                               <p className="text-sm text-gray-600">Total Students</p>
@@ -512,7 +512,7 @@ export default function ManageCohorts() {
                       <Card>
                         <CardContent className="pt-6">
                           <div className="flex items-center space-x-2">
-                            <TrendingUp className="w-8 h-8 text-purple-600" />
+                            <TrendingUp className="w-8 h-8 text-navy-800" />
                             <div>
                               <p className="text-2xl font-bold">
                                 {getCohortStudents(selectedCohort.id).filter((s: any) => getMockProgressData(s.id).overallCompletion >= 80).length}
@@ -925,7 +925,7 @@ export default function ManageCohorts() {
                       {shiftPCRs.length > 0 && (
                         <div className="text-center">
                           <div className="text-sm text-gray-600 mb-1">Documentation</div>
-                          <div className="text-lg font-semibold text-blue-600">Complete</div>
+                          <div className="text-lg font-semibold text-navy-800">Complete</div>
                         </div>
                       )}
                       {shiftSkills.length > 0 && (
@@ -1141,7 +1141,7 @@ export default function ManageCohorts() {
                       <div>
                         <h4 className="font-medium text-gray-700 mb-2">Additional Interventions:</h4>
                         {selectedPCR.interventionInstances.map((intervention: any, index: number) => (
-                          <div key={intervention.id || index} className="border-l-2 border-blue-200 pl-3 mb-3">
+                          <div key={intervention.id || index} className="border-l-2 border-slate-200 pl-3 mb-3">
                             <div className="font-medium text-sm">{intervention.type}</div>
                             {intervention.details && Object.keys(intervention.details).length > 0 && (
                               <div className="text-xs text-gray-600 mt-1">
@@ -1165,7 +1165,7 @@ export default function ManageCohorts() {
                     {selectedPCR.medicationInstances && selectedPCR.medicationInstances.length > 0 ? (
                       <div className="space-y-3">
                         {selectedPCR.medicationInstances.map((med: any, index: number) => (
-                          <div key={med.id || index} className="border-l-2 border-blue-200 pl-3">
+                          <div key={med.id || index} className="border-l-2 border-slate-200 pl-3">
                             <div className="font-medium">{med.medication || med.type}</div>
                             <div className="text-sm text-gray-600 space-y-1">
                               {med.dose && <div>Dose: {med.dose}</div>}

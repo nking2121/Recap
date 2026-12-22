@@ -947,28 +947,28 @@ export default function ManageProgram() {
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-white p-1.5 shadow-lg md:grid-cols-4">
           <TabsTrigger
             value="students"
-            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-blue-600 data-[state=active]:text-white data-[state=active]:shadow-md"
+            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-navy-800 data-[state=active]:text-white data-[state=active]:shadow-md"
           >
             <Users className="h-4 w-4" />
             Students
           </TabsTrigger>
           <TabsTrigger
             value="cohorts"
-            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-green-600 data-[state=active]:text-white data-[state=active]:shadow-md"
+            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-navy-800 data-[state=active]:text-white data-[state=active]:shadow-md"
           >
             <GraduationCap className="h-4 w-4" />
             Cohorts
           </TabsTrigger>
           <TabsTrigger
             value="instructors"
-            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md"
+            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-navy-800 data-[state=active]:text-white data-[state=active]:shadow-md"
           >
             <UserCheck className="h-4 w-4" />
             Instructors
           </TabsTrigger>
           <TabsTrigger
             value="requirements"
-            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-orange-600 data-[state=active]:text-white data-[state=active]:shadow-md"
+            className="flex items-center justify-center gap-2 rounded-lg px-4 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-100 data-[state=active]:bg-navy-800 data-[state=active]:text-white data-[state=active]:shadow-md"
           >
             <BookOpen className="h-4 w-4" />
             Requirements
@@ -1038,16 +1038,16 @@ export default function ManageProgram() {
                       <Link
                         key={student.id}
                         href={`/admin/student/${student.id}`}
-                        className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
+                        className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-navy-400 hover:shadow-md"
                       >
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-navy-800 text-sm font-semibold text-white">
                           {personInitials(student)}
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold text-slate-900">{personName(student)}</p>
                           {student.email && <p className="truncate text-xs text-muted-foreground">{student.email}</p>}
                         </div>
-                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-blue-600" />
+                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-navy-800" />
                       </Link>
                     ))}
                   </div>
@@ -1068,7 +1068,7 @@ export default function ManageProgram() {
                   <Filter className="h-4 w-4 mr-2" />
                   Filter
                 </Button>
-                <Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => setShowAddCohortDialog(true)}>
+                <Button size="sm" onClick={() => setShowAddCohortDialog(true)}>
                   <Plus className="h-4 w-4 mr-2" />
                   Add Cohort
                 </Button>
@@ -1077,15 +1077,15 @@ export default function ManageProgram() {
           >
               {cohortsLoading ? (
                 <div className="text-center py-12 text-muted-foreground">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-navy-800 mx-auto mb-4"></div>
                   <p>Loading cohorts...</p>
                 </div>
               ) : cohorts && cohorts.length > 0 ? (
                 <div className="space-y-4">
                   {/* Filter Summary */}
                   {(cohortFilters.status !== 'all' || cohortFilters.type !== 'all' || cohortFilters.instructor !== 'all') && (
-                    <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg border border-blue-200">
-                      <div className="flex items-center gap-2 text-sm text-blue-700">
+                    <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-200">
+                      <div className="flex items-center gap-2 text-sm text-navy-900">
                         <Filter className="h-4 w-4" />
                         <span>Active Filters:</span>
                         {cohortFilters.status !== 'all' && (
@@ -1108,7 +1108,7 @@ export default function ManageProgram() {
                         variant="ghost" 
                         size="sm" 
                         onClick={resetFilters}
-                        className="text-blue-600 hover:text-blue-800"
+                        className="text-navy-800 hover:text-navy-900"
                       >
                         Clear All
                       </Button>
@@ -1119,7 +1119,7 @@ export default function ManageProgram() {
                     {filteredCohorts.map((cohort) => {
                       const status = getCohortStatus(cohort);
                       const tone =
-                        status === "active" ? { edge: "border-l-blue-600", chip: "bg-blue-600 text-white" } :
+                        status === "active" ? { edge: "border-l-navy-800", chip: "bg-navy-800 text-white" } :
                         status === "completed" ? { edge: "border-l-green-600", chip: "bg-green-100 text-green-800" } :
                         status === "planning" ? { edge: "border-l-slate-400", chip: "bg-slate-100 text-slate-700" } :
                         { edge: "border-l-red-500", chip: "bg-red-100 text-red-800" };
@@ -1203,7 +1203,7 @@ export default function ManageProgram() {
                     className="h-9 w-56 bg-white pl-10"
                   />
                 </div>
-                <Button size="sm" className="bg-purple-600 hover:bg-purple-700" onClick={() => setIsAddInstructorDialogOpen(true)}>
+                <Button size="sm" className="bg-navy-800 hover:bg-navy-900" onClick={() => setIsAddInstructorDialogOpen(true)}>
                   <Plus className="h-4 w-4 mr-2" />
                   Add Instructor
                 </Button>
@@ -1254,11 +1254,11 @@ export default function ManageProgram() {
                   </div>
                   <div className="grid gap-4">
                     {filteredInstructors.map((instructor) => (
-                      <div key={instructor.id} className="rounded-xl border border-l-[6px] border-slate-200 border-l-purple-500 bg-white p-4 shadow-sm">
+                      <div key={instructor.id} className="rounded-xl border border-l-[6px] border-slate-200 border-l-navy-600 bg-white p-4 shadow-sm">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-4">
                             <Avatar className="h-10 w-10">
-                              <AvatarFallback className="bg-purple-600 font-semibold text-white">
+                              <AvatarFallback className="bg-navy-800 font-semibold text-white">
                                 {instructor.firstName?.charAt(0)}{instructor.lastName?.charAt(0)}
                               </AvatarFallback>
                             </Avatar>
@@ -1364,7 +1364,7 @@ export default function ManageProgram() {
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <GraduationCap className="h-5 w-5 text-blue-600" />
+              <GraduationCap className="h-5 w-5 text-navy-800" />
               Manage Cohort: {managingCohort?.name}
             </DialogTitle>
           </DialogHeader>
@@ -1506,7 +1506,7 @@ export default function ManageProgram() {
                       <Button type="button" variant="outline" onClick={() => setIsManageCohortDialogOpen(false)}>
                         Cancel
                       </Button>
-                      <Button type="submit" className="bg-blue-600 hover:bg-blue-700" disabled={updateCohortMutation.isPending}>
+                      <Button type="submit" className="bg-navy-800 hover:bg-navy-900" disabled={updateCohortMutation.isPending}>
                         {updateCohortMutation.isPending ? "Saving..." : "Save Changes"}
                       </Button>
                     </div>
@@ -1559,7 +1559,7 @@ export default function ManageProgram() {
                   {inviteEmailList.length > 0 && (
                     <div className="space-y-1">
                       {inviteEmailList.map((email) => (
-                        <div key={email} className="flex items-center justify-between px-3 py-1.5 bg-blue-50 rounded text-sm">
+                        <div key={email} className="flex items-center justify-between px-3 py-1.5 bg-slate-50 rounded text-sm">
                           <span>{email}</span>
                           <button
                             onClick={() => setInviteEmailList((prev) => prev.filter((e) => e !== email))}
@@ -1610,10 +1610,10 @@ export default function ManageProgram() {
                         allStudents.map((student: any) => (
                           <div
                             key={student.id}
-                            className="p-3 grid grid-cols-3 gap-4 text-sm items-center cursor-pointer hover:bg-blue-50 transition-colors"
+                            className="p-3 grid grid-cols-3 gap-4 text-sm items-center cursor-pointer hover:bg-slate-50 transition-colors"
                             onClick={() => setLocation(`/admin/student/${student.id}`)}
                           >
-                            <span className="font-medium text-blue-700 underline-offset-2 hover:underline">
+                            <span className="font-medium text-navy-900 underline-offset-2 hover:underline">
                               {student.name || `${student.firstName || ''} ${student.lastName || ''}`.trim() || 'Unknown'}
                             </span>
                             <span className="text-gray-500">{student.email || '—'}</span>
@@ -1699,8 +1699,8 @@ export default function ManageProgram() {
             </div>
 
             {selectedStudentForEnrollment && (
-              <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
-                <p className="text-sm text-blue-800">
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <p className="text-sm text-navy-900">
                   <strong>Ready to enroll:</strong> {
                     availableStudents?.find((s: any) => s.id === selectedStudentForEnrollment)?.name ||
                     `${availableStudents?.find((s: any) => s.id === selectedStudentForEnrollment)?.firstName || ''} ${availableStudents?.find((s: any) => s.id === selectedStudentForEnrollment)?.lastName || ''}`.trim() ||
@@ -1724,7 +1724,7 @@ export default function ManageProgram() {
               <Button
                 onClick={handleEnrollStudent}
                 disabled={!selectedStudentForEnrollment || enrollStudentMutation.isPending}
-                className="bg-blue-600 hover:bg-blue-700"
+                className="bg-navy-800 hover:bg-navy-900"
               >
                 {enrollStudentMutation.isPending ? "Enrolling..." : "Enroll Student"}
               </Button>
@@ -2414,7 +2414,7 @@ export default function ManageProgram() {
                 </Button>
                 <Button 
                   type="submit"
-                  className="bg-blue-600 hover:bg-blue-700"
+                  className="bg-navy-800 hover:bg-navy-900"
                   disabled={createCohortMutation.isPending}
                 >
                   {createCohortMutation.isPending ? "Creating..." : 

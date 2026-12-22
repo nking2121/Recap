@@ -146,7 +146,7 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
             {options.map((option, i) => (
               <label
                 key={option.label}
-                className="relative flex items-center justify-center min-h-12 px-3 rounded-md border bg-background text-sm font-medium cursor-pointer has-[:checked]:bg-blue-600 has-[:checked]:border-blue-600 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2"
+                className="relative flex items-center justify-center min-h-12 px-3 rounded-md border bg-background text-sm font-medium cursor-pointer has-[:checked]:bg-navy-800 has-[:checked]:border-navy-800 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2"
               >
                 <input
                   type="radio"

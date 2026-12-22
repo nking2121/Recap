@@ -315,7 +315,7 @@ export default function StudentShiftScheduling() {
           <div className="flex items-center space-x-2">
           <Button 
             onClick={() => setIsCreateDialogOpen(true)}
-            className="bg-blue-600 hover:bg-blue-700"
+            className="bg-navy-800 hover:bg-navy-900"
           >
             <Plus className="w-4 h-4 mr-2" />
             Create Shift
@@ -323,7 +323,7 @@ export default function StudentShiftScheduling() {
           <Button 
             onClick={() => setIsManageRotationsDialogOpen(true)}
             variant="outline"
-            className="border-purple-600 text-purple-600 hover:bg-purple-50"
+            className="border-navy-800 text-navy-800 hover:bg-slate-50"
           >
             <Settings className="w-4 h-4 mr-2" />
             Manage Rotations
@@ -446,7 +446,7 @@ export default function StudentShiftScheduling() {
                 <div 
                   key={day.toISOString()} 
                   className={`min-h-[100px] p-2 border rounded-lg ${
-                    isToday(day) ? "bg-blue-50 border-blue-200" : "bg-background"
+                    isToday(day) ? "bg-slate-50 border-slate-200" : "bg-background"
                   } ${!isSameMonth(day, currentDate) ? "opacity-50" : ""}`}
                 >
                   <div className="font-medium text-sm mb-1">
@@ -651,7 +651,7 @@ export default function StudentShiftScheduling() {
                 <Button 
                   type="submit"
                   disabled={createShiftMutation.isPending}
-                  className="bg-blue-600 hover:bg-blue-700"
+                  className="bg-navy-800 hover:bg-navy-900"
                 >
                   {createShiftMutation.isPending ? "Creating..." : "Create Shift"}
                 </Button>
@@ -888,11 +888,11 @@ export default function StudentShiftScheduling() {
             ) : (
               <div className="grid gap-4">
                 {rotations.map((rotation: any) => (
-                  <Card key={rotation.id} className="border-l-4 border-l-purple-600">
+                  <Card key={rotation.id} className="border-l-4 border-l-navy-800">
                     <CardHeader className="pb-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-3">
-                          <Building2 className="w-5 h-5 text-purple-600" />
+                          <Building2 className="w-5 h-5 text-navy-800" />
                           <div>
                             <CardTitle className="text-lg">{rotation.name}</CardTitle>
                             <p className="text-sm text-gray-600">
@@ -901,7 +901,7 @@ export default function StudentShiftScheduling() {
                           </div>
                         </div>
                         <div className="flex items-center space-x-2">
-                          <Badge variant="outline" className="text-purple-600">
+                          <Badge variant="outline" className="text-navy-800">
                             {rotation.shiftCount} shifts
                           </Badge>
                           <Button

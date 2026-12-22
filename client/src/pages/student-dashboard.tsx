@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ColorPage } from "@/components/layout/color-page";
 import { NavySection, NAVY } from "@/components/layout/navy-theme";
 import { OverallProgressCard } from "@/components/progress/overall-progress-card";
+import { ShiftDateBlock } from "@/components/shifts/shift-date-block";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -430,10 +431,7 @@ export default function StudentDashboard() {
                         href="/student-my-shifts"
                         className="flex items-center gap-4 rounded-xl border border-slate-200 p-3 transition-colors hover:border-slate-300 hover:bg-slate-50"
                       >
-                        <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-lg bg-slate-100">
-                          <span className="text-xs font-bold uppercase tracking-wide text-slate-600">{date ? format(date, "MMM") : "—"}</span>
-                          <span className="text-2xl font-bold leading-none" style={{ color: NAVY }}>{date ? format(date, "d") : ""}</span>
-                        </div>
+                        <ShiftDateBlock date={date} />
                         <div className="min-w-0 space-y-1 border-l border-slate-200 pl-4">
                           <p className="font-bold" style={{ color: NAVY }}>{shift.title}</p>
                           {shift.startTime && shift.endTime && (

@@ -272,7 +272,7 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
           <Button
             type="submit"
             disabled={submitMutation.isPending}
-            className="flex-1 bg-blue-600 hover:bg-blue-700"
+            className="flex-1 bg-navy-800 hover:bg-navy-900"
           >
             {submitMutation.isPending ? (
               "Submitting..."

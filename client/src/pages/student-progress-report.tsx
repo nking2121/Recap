@@ -178,7 +178,7 @@ export default function StudentProgressReport() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <FileText className="h-6 w-6 text-purple-600" />
+            <FileText className="h-6 w-6 text-navy-800" />
             Individual Student Progress Report
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
@@ -186,7 +186,7 @@ export default function StudentProgressReport() {
           </p>
         </div>
         {selectedStudent && (
-          <Button onClick={exportToStateForm} className="bg-purple-600 hover:bg-purple-700">
+          <Button onClick={exportToStateForm} className="bg-navy-800 hover:bg-navy-900">
             <Download className="h-4 w-4 mr-2" />
             Export State Form
           </Button>
@@ -265,7 +265,7 @@ export default function StudentProgressReport() {
                     {mockProgressData.student.currentStatus}
                   </Badge>
                   <div className="mt-2">
-                    <p className="text-2xl font-bold text-purple-600">{mockProgressData.overallProgress.completionPercentage}%</p>
+                    <p className="text-2xl font-bold text-navy-800">{mockProgressData.overallProgress.completionPercentage}%</p>
                     <p className="text-sm text-gray-500">Overall Completion</p>
                   </div>
                 </div>
@@ -334,7 +334,7 @@ export default function StudentProgressReport() {
                 </TabsList>
 
                 <TabsContent value="hours">
-                  <Card className="bg-blue-100 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800">
+                  <Card className="bg-slate-100 dark:bg-navy-950/20 border-slate-200 dark:border-navy-900">
                     <CardHeader>
                       <CardTitle className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -395,7 +395,7 @@ export default function StudentProgressReport() {
                 </TabsContent>
 
                 <TabsContent value="assessments">
-                  <Card className="bg-blue-100 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800">
+                  <Card className="bg-slate-100 dark:bg-navy-950/20 border-slate-200 dark:border-navy-900">
                     <CardHeader>
                       <CardTitle className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -411,8 +411,8 @@ export default function StudentProgressReport() {
                     <CardContent>
                       <div className="space-y-8">
                         <div>
-                          <div className="bg-gradient-to-r from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/30 rounded-lg p-4 mb-6">
-                            <h4 className="text-xl font-bold text-center text-blue-800 dark:text-blue-200">
+                          <div className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-navy-950/30 dark:to-navy-950/30 rounded-lg p-4 mb-6">
+                            <h4 className="text-xl font-bold text-center text-navy-900 dark:text-slate-200">
                               By Age
                             </h4>
                           </div>
@@ -451,8 +451,8 @@ export default function StudentProgressReport() {
                         </div>
                         
                         <div className="border-t-2 border-gray-300 dark:border-gray-600 pt-8">
-                          <div className="bg-gradient-to-r from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/30 rounded-lg p-4 mb-6">
-                            <h4 className="text-xl font-bold text-center text-blue-800 dark:text-blue-200">
+                          <div className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-navy-950/30 dark:to-navy-950/30 rounded-lg p-4 mb-6">
+                            <h4 className="text-xl font-bold text-center text-navy-900 dark:text-slate-200">
                               By Pathology
                             </h4>
                           </div>
@@ -515,7 +515,7 @@ export default function StudentProgressReport() {
                 </TabsContent>
 
                 <TabsContent value="cardiac_skills">
-                  <Card className="bg-blue-100 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800">
+                  <Card className="bg-slate-100 dark:bg-navy-950/20 border-slate-200 dark:border-navy-900">
                     <CardHeader>
                       <CardTitle className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -586,7 +586,7 @@ export default function StudentProgressReport() {
                 </TabsContent>
 
                 <TabsContent value="airway_skills">
-                  <Card className="bg-blue-100 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800">
+                  <Card className="bg-slate-100 dark:bg-navy-950/20 border-slate-200 dark:border-navy-900">
                     <CardHeader>
                       <CardTitle className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -647,7 +647,7 @@ export default function StudentProgressReport() {
                 </TabsContent>
 
                 <TabsContent value="iv_medication">
-                  <Card className="bg-blue-100 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800">
+                  <Card className="bg-slate-100 dark:bg-navy-950/20 border-slate-200 dark:border-navy-900">
                     <CardHeader>
                       <CardTitle className="flex items-center justify-between">
                         <div className="flex items-center gap-2">

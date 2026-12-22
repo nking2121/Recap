@@ -168,7 +168,7 @@ export default function StudentShifts() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "completed": return "bg-green-100 text-green-800";
-      case "scheduled": return "bg-blue-100 text-blue-800";
+      case "scheduled": return "bg-slate-100 text-navy-900";
       case "cancelled": return "bg-red-100 text-red-800";
       default: return "bg-gray-100 text-gray-800";
     }
@@ -290,15 +290,15 @@ export default function StudentShifts() {
                   <p className="text-2xl font-bold text-green-600">{completedShifts.length}</p>
                   <p className="text-sm text-green-700">Completed</p>
                 </div>
-                <div className="text-center p-3 bg-blue-50 rounded-lg">
-                  <p className="text-2xl font-bold text-blue-600">{upcomingShifts.length}</p>
-                  <p className="text-sm text-blue-700">Upcoming</p>
+                <div className="text-center p-3 bg-slate-50 rounded-lg">
+                  <p className="text-2xl font-bold text-navy-800">{upcomingShifts.length}</p>
+                  <p className="text-sm text-navy-900">Upcoming</p>
                 </div>
-                <div className="text-center p-3 bg-purple-50 rounded-lg">
-                  <p className="text-2xl font-bold text-purple-600">
+                <div className="text-center p-3 bg-slate-50 rounded-lg">
+                  <p className="text-2xl font-bold text-navy-800">
                     {completedShifts.reduce((sum, shift) => sum + shift.hours, 0)}
                   </p>
-                  <p className="text-sm text-purple-700">Total Hours</p>
+                  <p className="text-sm text-navy-900">Total Hours</p>
                 </div>
               </div>
             </CardContent>
@@ -478,7 +478,7 @@ export default function StudentShifts() {
                                   <span>Mark as Absent</span>
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem className="flex items-center space-x-2 text-blue-600">
+                                <DropdownMenuItem className="flex items-center space-x-2 text-navy-800">
                                   <Settings className="w-4 h-4" />
                                   <span>Edit Evaluation</span>
                                 </DropdownMenuItem>

@@ -544,10 +544,10 @@ export default function AdminShiftCalendar() {
   // Get shift type color
   const getShiftTypeColor = (shiftType: string) => {
     switch (shiftType) {
-      case "clinical": return "bg-blue-500";
+      case "clinical": return "bg-navy-600";
       case "field": return "bg-green-500";
       case "capstone": return "bg-orange-500";
-      case "lab": return "bg-purple-500";
+      case "lab": return "bg-navy-600";
       default: return "bg-gray-500";
     }
   };
@@ -555,10 +555,10 @@ export default function AdminShiftCalendar() {
   // Pale, dashed look for shifts nobody has signed up for yet
   const getOpenShiftColor = (shiftType: string) => {
     switch (shiftType) {
-      case "clinical": return "border-blue-500 bg-blue-50 text-blue-800";
+      case "clinical": return "border-navy-600 bg-slate-50 text-navy-900";
       case "field": return "border-green-600 bg-green-50 text-green-800";
       case "capstone": return "border-orange-500 bg-orange-50 text-orange-800";
-      case "lab": return "border-purple-500 bg-purple-50 text-purple-800";
+      case "lab": return "border-navy-600 bg-slate-50 text-navy-900";
       default: return "border-gray-500 bg-gray-50 text-gray-800";
     }
   };
@@ -595,7 +595,7 @@ export default function AdminShiftCalendar() {
                 form.reset(blankShift());
                 setIsCreateDialogOpen(true);
               }}
-              className="bg-blue-600 hover:bg-blue-700"
+              className="bg-navy-800 hover:bg-navy-900"
             >
               <Plus className="w-4 h-4 mr-2" />
               Create Shift
@@ -607,7 +607,7 @@ export default function AdminShiftCalendar() {
                 setIsCreateRotationDialogOpen(true);
               }}
               variant="outline"
-              className="border-purple-600 text-purple-600 hover:bg-purple-50"
+              className="border-navy-800 text-navy-800 hover:bg-slate-50"
             >
               <Settings className="w-4 h-4 mr-2" />
               Create Rotation
@@ -615,7 +615,7 @@ export default function AdminShiftCalendar() {
             <Button 
               onClick={() => setIsManageRotationsDialogOpen(true)}
               variant="outline"
-              className="border-orange-600 text-orange-600 hover:bg-orange-50"
+              className="border-navy-800 text-navy-800 hover:bg-slate-50"
             >
               <Eye className="w-4 h-4 mr-2" />
               Manage Rotations
@@ -688,7 +688,7 @@ export default function AdminShiftCalendar() {
                      <div
                        key={index}
                        className={`min-h-[120px] p-2 border rounded-lg ${
-                         isToday(day) ? "bg-blue-50 border-blue-200" : ""
+                         isToday(day) ? "bg-slate-50 border-slate-200" : ""
                        } ${isSameMonth(day, currentDate) ? "" : "text-muted-foreground"}`}
                      >
                        <div className="text-sm font-medium mb-2">

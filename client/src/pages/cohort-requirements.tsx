@@ -247,7 +247,7 @@ export default function CohortRequirements() {
                     {cohort.startDate.toLocaleDateString()} - {cohort.endDate.toLocaleDateString()}
                   </div>
                 </div>
-                <div className="text-xs text-blue-600 font-medium bg-blue-50 px-2 py-1 rounded inline-block">
+                <div className="text-xs text-navy-800 font-medium bg-slate-50 px-2 py-1 rounded inline-block">
                   {getCertificationLevel(cohort.type)}
                 </div>
               </div>
@@ -312,10 +312,10 @@ export default function CohortRequirements() {
           </DialogHeader>
           <div className="space-y-6">
             <div className="grid grid-cols-2 gap-4">
-              <div className="bg-blue-50 p-4 rounded-lg">
-                <h4 className="font-semibold text-blue-900">Total Clinical Hours</h4>
-                <p className="text-2xl font-bold text-blue-600">167</p>
-                <p className="text-sm text-blue-700">out of 900 required</p>
+              <div className="bg-slate-50 p-4 rounded-lg">
+                <h4 className="font-semibold text-navy-950">Total Clinical Hours</h4>
+                <p className="text-2xl font-bold text-navy-800">167</p>
+                <p className="text-sm text-navy-900">out of 900 required</p>
               </div>
               <div className="bg-green-50 p-4 rounded-lg">
                 <h4 className="font-semibold text-green-900">Patient Assessments</h4>
@@ -329,10 +329,10 @@ export default function CohortRequirements() {
                 <p className="text-xl font-bold text-red-600">64</p>
                 <p className="text-sm text-red-700">out of 100 required</p>
               </div>
-              <div className="bg-purple-50 p-4 rounded-lg">
-                <h4 className="font-semibold text-purple-900">Airway Skills</h4>
-                <p className="text-xl font-bold text-purple-600">112</p>
-                <p className="text-sm text-purple-700">out of 165 required</p>
+              <div className="bg-slate-50 p-4 rounded-lg">
+                <h4 className="font-semibold text-navy-950">Airway Skills</h4>
+                <p className="text-xl font-bold text-navy-800">112</p>
+                <p className="text-sm text-navy-900">out of 165 required</p>
               </div>
               <div className="bg-orange-50 p-4 rounded-lg">
                 <h4 className="font-semibold text-orange-900">IV & Medication</h4>

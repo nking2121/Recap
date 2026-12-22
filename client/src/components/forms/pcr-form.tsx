@@ -342,7 +342,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                               aria-pressed={unit === ageUnit}
                               onClick={() => form.setValue("patientAgeUnit", unit, { shouldDirty: true })}
                               className={`px-3 text-sm font-medium capitalize transition-colors ${
-                                unit === ageUnit ? "bg-blue-600 text-white" : "bg-background hover:bg-muted"
+                                unit === ageUnit ? "bg-navy-800 text-white" : "bg-background hover:bg-muted"
                               }`}
                             >
                               {unit}
@@ -532,11 +532,11 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                 type="button"
                 aria-expanded={isOpen}
                 onClick={toggle}
-                className={`flex items-center gap-3 rounded-xl border-2 p-4 text-left font-medium shadow-lg transition-all hover:border-blue-400 ${
-                  isOpen ? "border-blue-400 bg-blue-50 text-blue-900" : "border-white bg-white text-gray-800"
+                className={`flex items-center gap-3 rounded-xl border-2 p-4 text-left font-medium shadow-lg transition-all hover:border-navy-400 ${
+                  isOpen ? "border-navy-400 bg-slate-50 text-navy-950" : "border-white bg-white text-gray-800"
                 }`}
               >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-navy-800 text-white">
                   <Icon className="h-5 w-5" />
                 </span>
                 <span className="flex-1">{isOpen ? "Hide" : "Add"} {label}</span>

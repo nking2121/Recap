@@ -41,13 +41,13 @@ export function TodaysSchedule() {
         {shiftsToday?.map(({ signups, ...shift }) => {
           const slots = shift.studentSlots || 1;
           return (
-            <ScheduleRow key={shift.id} href={`/admin-shift-calendar?shift=${shift.id}`} look="border-blue-500 bg-blue-50 hover:bg-blue-100">
+            <ScheduleRow key={shift.id} href={`/admin-shift-calendar?shift=${shift.id}`} look="border-navy-600 bg-slate-50 hover:bg-slate-100">
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-sm">{shift.startTime} - {shift.endTime} • {shift.title}</p>
                 {shift.site !== shift.title && <p className="text-xs text-muted-foreground">{shift.site}</p>}
-                {signups.length === 0 && <p className="text-xs text-blue-700">No one signed up</p>}
+                {signups.length === 0 && <p className="text-xs text-navy-900">No one signed up</p>}
                 {signups.map(signup => (
-                  <p key={signup.scheduledShiftId} className="text-xs text-blue-700">
+                  <p key={signup.scheduledShiftId} className="text-xs text-navy-900">
                     {[
                       signup.name,
                       signup.unit,
@@ -57,7 +57,7 @@ export function TodaysSchedule() {
                   </p>
                 ))}
               </div>
-              <Badge className="shrink-0 bg-blue-600">{signups.length >= slots ? "Full" : `${signups.length} of ${slots} filled`}</Badge>
+              <Badge className="shrink-0 bg-navy-800">{signups.length >= slots ? "Full" : `${signups.length} of ${slots} filled`}</Badge>
             </ScheduleRow>
           );
         })}
@@ -65,10 +65,10 @@ export function TodaysSchedule() {
 
       <ScheduleCard title="Lab Shift Schedule" icon={ClipboardCheck} color="green" noun="lab" count={labsToday?.length} failed={labs.isError}>
         {labsToday?.map(lab => (
-          <ScheduleRow key={lab.id} href={`/lab-session-scheduling?session=${lab.id}`} look="border-green-500 bg-green-50 hover:bg-green-100">
+          <ScheduleRow key={lab.id} href={`/lab-session-scheduling?session=${lab.id}`} look="border-navy-800 bg-slate-50 hover:bg-slate-100">
             <div className="min-w-0 flex-1">
               <p className="font-medium text-sm">{lab.startTime} - {lab.endTime} • {lab.cohortName ?? lab.title}</p>
-              <p className="text-xs text-green-700">{lab.instructors.map(({ name }) => name).join(", ") || "Needs an instructor"}</p>
+              <p className="text-xs text-slate-600">{lab.instructors.map(({ name }) => name).join(", ") || "Needs an instructor"}</p>
             </div>
           </ScheduleRow>
         ))}

@@ -91,13 +91,13 @@ function ManageRequirements({ level, courseTypes }: { level: string; courseTypes
         </Link>
 
         {/* Stays in view while scrolling, so Save is always at hand */}
-        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-4 rounded-xl border-l-8 border-orange-600 bg-white p-5 shadow-lg">
+        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-4 rounded-xl border-l-8 border-navy-800 bg-white p-5 shadow-lg">
           <div className="flex min-w-0 items-center gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-orange-600">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-navy-800">
               <ClipboardList className="h-6 w-6" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wide text-orange-700">{kind}</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{kind}</p>
               <h1 className="truncate text-2xl font-bold text-slate-900">{title}</h1>
               {subtitle && <p className="text-sm text-slate-600">{subtitle}. You set the totals.</p>}
             </div>
@@ -111,7 +111,7 @@ function ManageRequirements({ level, courseTypes }: { level: string; courseTypes
             <Button variant="outline" disabled={changed.length === 0} onClick={() => setEdits({})}>
               <RotateCcw className="h-4 w-4 mr-2" />Undo Changes
             </Button>
-            <Button className="bg-orange-600 hover:bg-orange-700" disabled={changed.length === 0 || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+            <Button disabled={changed.length === 0 || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
               <Save className="h-4 w-4 mr-2" />{saveMutation.isPending ? "Saving..." : "Save Requirements"}
             </Button>
           </div>
@@ -146,10 +146,10 @@ function ManageRequirements({ level, courseTypes }: { level: string; courseTypes
                 return (
                   <TabsTrigger
                     key={section.id} value={section.id}
-                    className="group flex h-full flex-col items-start justify-between gap-2 whitespace-normal rounded-xl border border-slate-200 bg-white p-4 text-left text-slate-800 shadow-md transition hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-lg data-[state=active]:border-orange-600 data-[state=active]:bg-orange-600 data-[state=active]:text-white data-[state=active]:shadow-lg"
+                    className="group flex h-full flex-col items-start justify-between gap-2 whitespace-normal rounded-xl border border-slate-200 bg-white p-4 text-left text-slate-800 shadow-md transition hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-lg data-[state=active]:border-navy-800 data-[state=active]:bg-navy-800 data-[state=active]:text-white data-[state=active]:shadow-lg"
                   >
                     <span className="text-sm font-semibold leading-snug">{section.title}</span>
-                    <span className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 group-data-[state=active]:text-orange-100">
+                    <span className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 group-data-[state=active]:text-slate-300">
                       {count} item{count === 1 ? "" : "s"}
                       {edited > 0 && (
                         <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">{edited} unsaved</span>
@@ -189,7 +189,7 @@ function ManageRequirements({ level, courseTypes }: { level: string; courseTypes
                           key={id}
                           className={cn("flex items-center justify-between gap-4 rounded-lg border p-3 transition-colors",
                             dirty ? "border-amber-400 bg-amber-50 ring-1 ring-amber-300"
-                              : item.sum ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white hover:border-orange-300")}
+                              : item.sum ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white hover:border-slate-400")}
                         >
                           <div className="min-w-0">
                             <Label htmlFor={id} className="font-medium leading-snug text-slate-900">{item.label}</Label>
@@ -197,7 +197,7 @@ function ManageRequirements({ level, courseTypes }: { level: string; courseTypes
                               {dirty ? `Was ${item.requiredTotal} • ${hint}` : hint}
                             </p>
                             {(setId || cohortId) && item.overrideId && !dirty && (
-                              <span className="mt-1 inline-block rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-800">
+                              <span className="mt-1 inline-block rounded bg-navy-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-navy-800">
                                 Custom total
                               </span>
                             )}

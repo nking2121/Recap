@@ -46,7 +46,7 @@ export default function InstructorDashboard() {
                           {format(parseISO(shift.date), "MMM d")} • {shift.startTime}-{shift.endTime}
                         </div>
                       </div>
-                      <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                      <Badge variant="outline" className="bg-slate-50 text-navy-900 border-slate-200">
                         Confirmed
                       </Badge>
                     </div>

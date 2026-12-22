@@ -565,7 +565,7 @@ export default function Reports() {
           <TabsContent value="shift-reports" className="space-y-6">
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-semibold">Cohort Field/Clinical Progress Report</h2>
-              <Button onClick={generateShiftReport} className="bg-blue-600 hover:bg-blue-700">
+              <Button onClick={generateShiftReport} className="bg-navy-800 hover:bg-navy-900">
                 <Download className="h-4 w-4 mr-2" />
                 Export Field/Clinical Report
               </Button>
@@ -658,7 +658,7 @@ export default function Reports() {
                       <div className="text-right">
                         {selectedSkill && selectedSkill !== "all-skills" ? (
                           <div>
-                            <span className="text-lg font-semibold text-blue-600">
+                            <span className="text-lg font-semibold text-navy-800">
                               {getRequirementValue(student, selectedSkill)}
                             </span>
                             <p className="text-xs text-gray-500 mt-1">
@@ -687,7 +687,7 @@ export default function Reports() {
           <TabsContent value="lab-reports" className="space-y-6">
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-semibold">Cohort Lab Requirements Report</h2>
-              <Button onClick={generateLabReport} className="bg-green-600 hover:bg-green-700">
+              <Button onClick={generateLabReport}>
                 <Download className="h-4 w-4 mr-2" />
                 Export Lab Report
               </Button>

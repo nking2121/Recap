@@ -108,7 +108,7 @@ export function CalendarFilterBar({ bar, shown, total, noun, month }: {
           <div key={label} className="w-full space-y-1 sm:w-52">
             <Label htmlFor={`${id}-${index}`}>{label}</Label>
             <Select value={value ?? ALL} onValueChange={choice => bar.onChoose(label, choice)}>
-              <SelectTrigger id={`${id}-${index}`} className={value ? "border-blue-500 bg-blue-50 text-blue-900" : ""}>
+              <SelectTrigger id={`${id}-${index}`} className={value ? "border-navy-600 bg-slate-50 text-navy-950" : ""}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

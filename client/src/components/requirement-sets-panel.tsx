@@ -112,7 +112,7 @@ export function RequirementSetsPanel() {
             <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900"><Layers className="h-5 w-5 text-orange-600" />Requirement Sets</h3>
             <p className="text-sm text-muted-foreground">Named totals your cohorts can share. Changing a set changes it for every cohort that uses it.</p>
           </div>
-          <Button className="bg-orange-600 hover:bg-orange-700" onClick={() => setCreating(true)}>
+          <Button onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4 mr-2" />New Set
           </Button>
         </div>
@@ -148,7 +148,7 @@ export function RequirementSetsPanel() {
                   )) : <span className="italic text-slate-400">no cohorts yet</span>}
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-                  <Button size="sm" className="bg-orange-600 hover:bg-orange-700" asChild>
+                  <Button size="sm" asChild>
                     <Link href={setLink(set.id)}><BookOpen className="h-4 w-4 mr-2" />Edit Totals</Link>
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setRenaming(set)}><Pencil className="h-4 w-4 mr-2" />Rename</Button>
@@ -177,7 +177,7 @@ export function RequirementSetsPanel() {
                 <div className="min-w-0">
                   <p className="font-medium text-slate-900">
                     {cohort.name}
-                    {cohort.status === "active" && <span className="ml-2 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">Active</span>}
+                    {cohort.status === "active" && <span className="ml-2 rounded-full bg-navy-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">Active</span>}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {formName} form{options.length === 0 && " • no sets for this form yet"}
@@ -288,7 +288,7 @@ function NewSetDialog({ sets, onClose }: { sets: RequirementSet[]; onClose: () =
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button className="bg-orange-600 hover:bg-orange-700" disabled={!name.trim() || !formName || create.isPending} onClick={() => create.mutate()}>
+          <Button disabled={!name.trim() || !formName || create.isPending} onClick={() => create.mutate()}>
             {copyFrom === "defaults" ? <Plus className="h-4 w-4 mr-2" /> : <Copy className="h-4 w-4 mr-2" />}
             {create.isPending ? "Creating..." : "Create and Set Totals"}
           </Button>
@@ -333,7 +333,7 @@ function RenameSetDialog({ set, onClose }: { set: RequirementSet; onClose: () =>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button className="bg-orange-600 hover:bg-orange-700" disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>
+          <Button disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? "Saving..." : "Save"}
           </Button>
         </DialogFooter>

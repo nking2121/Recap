@@ -108,13 +108,13 @@ export default function MyShifts() {
   const getShiftIcon = (shiftType: string) => {
     switch (shiftType) {
       case 'clinical':
-        return <User className="w-4 h-4 text-blue-600" />;
+        return <User className="w-4 h-4 text-navy-800" />;
       case 'field':
         return <MapPin className="w-4 h-4 text-green-600" />;
       case 'capstone':
         return <GraduationCap className="w-4 h-4 text-orange-600" />;
       case 'lab':
-        return <Clock className="w-4 h-4 text-purple-600" />;
+        return <Clock className="w-4 h-4 text-navy-800" />;
       default:
         return <Calendar className="w-4 h-4 text-gray-600" />;
     }
@@ -124,13 +124,13 @@ export default function MyShifts() {
   const getShiftTypeColor = (shiftType: string) => {
     switch (shiftType) {
       case 'clinical':
-        return 'border-blue-200 bg-blue-50';
+        return 'border-slate-200 bg-slate-50';
       case 'field':
         return 'border-green-200 bg-green-50';
       case 'capstone':
         return 'border-orange-200 bg-orange-50';
       case 'lab':
-        return 'border-purple-200 bg-purple-50';
+        return 'border-slate-200 bg-slate-50';
       default:
         return 'border-gray-200 bg-gray-50';
     }
@@ -140,7 +140,7 @@ export default function MyShifts() {
     return (
       <div className="flex items-center justify-center py-12">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-navy-800 mx-auto mb-4"></div>
           <p className="text-muted-foreground">Loading your shifts...</p>
         </div>
       </div>
@@ -174,9 +174,9 @@ export default function MyShifts() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-600">Upcoming</p>
-                <p className="text-2xl font-bold text-blue-600">{categorizedShifts.upcoming.length}</p>
+                <p className="text-2xl font-bold text-navy-800">{categorizedShifts.upcoming.length}</p>
               </div>
-              <Calendar className="w-8 h-8 text-blue-600" />
+              <Calendar className="w-8 h-8 text-navy-800" />
             </div>
           </CardContent>
         </Card>

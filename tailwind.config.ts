@@ -11,6 +11,11 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       colors: {
+        // RECAP navy; 800 is the navy of the stat cards and section headings
+        navy: {
+          50: "#f1f4f9", 100: "#e3e8f1", 200: "#c5d0e2", 300: "#9fb0cc", 400: "#6b82a8",
+          500: "#3f5a85", 600: "#26406b", 700: "#1b3358", 800: "#13294b", 900: "#0d1d36", 950: "#08132a",
+        },
         background: "var(--background)",
         foreground: "var(--foreground)",
         card: {

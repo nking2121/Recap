@@ -203,7 +203,7 @@ export default function LabSessionScheduling() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <Beaker className="h-6 w-6 text-blue-600" />
+            <Beaker className="h-6 w-6 text-navy-800" />
             Lab Session Scheduling
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
@@ -213,7 +213,7 @@ export default function LabSessionScheduling() {
         <div className="flex items-center gap-3">
           <Button
             onClick={() => openCreateDialog()}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700"
+            className="flex items-center gap-2 bg-navy-800 hover:bg-navy-900"
           >
             <Plus className="h-4 w-4" />
             New Lab Session
@@ -282,7 +282,7 @@ export default function LabSessionScheduling() {
                   className={`
                     min-h-[120px] p-2 border rounded-lg cursor-pointer transition-colors
                     ${isCurrentMonth ? 'bg-white dark:bg-gray-800' : 'bg-gray-50 dark:bg-gray-700'}
-                    ${isToday(day) ? 'ring-2 ring-blue-500' : ''}
+                    ${isToday(day) ? 'ring-2 ring-navy-600' : ''}
                     hover:bg-gray-50 dark:hover:bg-gray-700
                   `}
                   onClick={() => openCreateDialog(dateKey)}
@@ -290,7 +290,7 @@ export default function LabSessionScheduling() {
                   <div className={`
                     text-sm font-medium mb-1
                     ${isCurrentMonth ? 'text-gray-900 dark:text-white' : 'text-gray-400'}
-                    ${isToday(day) ? 'text-blue-600 font-bold' : ''}
+                    ${isToday(day) ? 'text-navy-800 font-bold' : ''}
                   `}>
                     {format(day, "d")}
                   </div>
@@ -299,7 +299,7 @@ export default function LabSessionScheduling() {
                     {sessionsForDay.slice(0, 3).map((session: any) => (
                       <div
                         key={session.id}
-                        className="text-xs p-1 rounded border cursor-pointer bg-blue-100 text-blue-800 border-blue-200"
+                        className="text-xs p-1 rounded border cursor-pointer bg-slate-100 text-navy-900 border-slate-200"
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedSession(session);
@@ -330,7 +330,7 @@ export default function LabSessionScheduling() {
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <FlaskConical className="h-5 w-5 text-blue-600" />
+              <FlaskConical className="h-5 w-5 text-navy-800" />
               {editingSession ? "Edit Lab Session" : "Schedule New Lab Session"}
             </DialogTitle>
           </DialogHeader>
@@ -406,7 +406,7 @@ export default function LabSessionScheduling() {
               {/* Assign Instructors */}
               <div className="border rounded-lg p-4 space-y-3">
                 <div className="flex items-center gap-2 font-medium text-sm">
-                  <UserPlus className="h-4 w-4 text-blue-600" />
+                  <UserPlus className="h-4 w-4 text-navy-800" />
                   Assign Instructors
                 </div>
                 <p className="text-xs text-gray-500">
@@ -441,7 +441,7 @@ export default function LabSessionScheduling() {
                   </div>
                 )}
                 {assignedInstructorIds.length > 0 && (
-                  <p className="text-xs text-blue-600">{assignedInstructorIds.length} instructor{assignedInstructorIds.length !== 1 ? 's' : ''} assigned</p>
+                  <p className="text-xs text-navy-800">{assignedInstructorIds.length} instructor{assignedInstructorIds.length !== 1 ? 's' : ''} assigned</p>
                 )}
               </div>
 
@@ -449,7 +449,7 @@ export default function LabSessionScheduling() {
               {!editingSession && <div className="border rounded-lg p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 font-medium text-sm">
-                    <Repeat className="h-4 w-4 text-blue-600" />
+                    <Repeat className="h-4 w-4 text-navy-800" />
                     Repeat on Multiple Dates
                   </div>
                   <label className="flex items-center gap-2 text-sm cursor-pointer">
@@ -505,9 +505,9 @@ export default function LabSessionScheduling() {
                             )}
                             className={`py-1 rounded text-xs font-medium transition-colors ${
                               selected
-                                ? "bg-blue-600 text-white"
+                                ? "bg-navy-800 text-white"
                                 : "hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"
-                            } ${isToday(day) ? "ring-1 ring-blue-400" : ""}`}
+                            } ${isToday(day) ? "ring-1 ring-navy-400" : ""}`}
                           >
                             {format(day, "d")}
                           </button>
@@ -518,12 +518,12 @@ export default function LabSessionScheduling() {
                     {repeatDates.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-1">
                         {repeatDates.sort().map(iso => (
-                          <span key={iso} className="inline-flex items-center gap-1 text-xs bg-blue-100 text-blue-800 rounded-full px-2 py-0.5">
+                          <span key={iso} className="inline-flex items-center gap-1 text-xs bg-slate-100 text-navy-900 rounded-full px-2 py-0.5">
                             {format(parseISO(iso), "MMM d")}
                             <button
                               type="button"
                               onClick={() => setRepeatDates(prev => prev.filter(d => d !== iso))}
-                              className="hover:text-blue-600"
+                              className="hover:text-navy-800"
                             >
                               <X className="h-3 w-3" />
                             </button>
@@ -532,7 +532,7 @@ export default function LabSessionScheduling() {
                       </div>
                     )}
                     {repeatDates.length > 0 && (
-                      <p className="text-xs text-blue-600">
+                      <p className="text-xs text-navy-800">
                         {1 + repeatDates.length} total sessions will be created (base date + {repeatDates.length} repeat{repeatDates.length !== 1 ? 's' : ''})
                       </p>
                     )}
@@ -551,7 +551,7 @@ export default function LabSessionScheduling() {
                 <Button
                   type="submit"
                   disabled={isSaving}
-                  className="bg-blue-600 hover:bg-blue-700"
+                  className="bg-navy-800 hover:bg-navy-900"
                 >
                   {isSaving ? "Saving..." : editingSession ? "Save Changes" : "Create Lab Session"}
                 </Button>

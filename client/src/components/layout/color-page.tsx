@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { SECTION_COLORS } from "@/components/shifts/section-bar";
+import { NavySection, NavyStatCard } from "@/components/layout/navy-theme";
 
 /** The colored page behind every form (dark) and dashboard (soft blue-gray). It shows at the sides and between the sections. */
 export function ColorPage({ title, description, media, action, dashboard, children }: {
@@ -33,8 +34,8 @@ export function ColorPage({ title, description, media, action, dashboard, childr
   );
 }
 
-/** One card of the page, with a colored header */
-export function PageSection({ id, icon: Icon, title, hint, badge, required, color, className = "", children }: {
+/** One card of the page: a gray header with the title on a navy tab. The color is no longer used. */
+export function PageSection({ color: _color, ...props }: {
   id?: string;
   icon: LucideIcon;
   title: string;
@@ -42,51 +43,22 @@ export function PageSection({ id, icon: Icon, title, hint, badge, required, colo
   /** Shown at the right of the header */
   badge?: ReactNode;
   required?: boolean;
-  color: keyof typeof SECTION_COLORS;
+  color?: keyof typeof SECTION_COLORS;
   /** For the part under the header */
   className?: string;
   children: ReactNode;
 }) {
-  return (
-    <section id={id} className="h-full overflow-hidden rounded-xl bg-card shadow-lg">
-      <div className={`flex items-center gap-3 border-l-8 px-5 py-3 ${SECTION_COLORS[color]}`}>
-        <Icon className="h-6 w-6 shrink-0" />
-        <div className="flex-1">
-          <h2 className="text-lg font-semibold leading-tight">
-            {title}{required && <span className="text-destructive"> *</span>}
-          </h2>
-          {hint && <p className="text-sm opacity-80">{hint}</p>}
-        </div>
-        {badge}
-      </div>
-      <div className={`p-5 ${className}`}>{children}</div>
-    </section>
-  );
+  return <NavySection {...props} />;
 }
 
-const STAT_COLORS = {
-  green: { edge: "border-green-600", icon: "bg-green-100 text-green-600" },
-  blue: { edge: "border-blue-600", icon: "bg-blue-100 text-blue-600" },
-  purple: { edge: "border-purple-600", icon: "bg-purple-100 text-purple-600" },
-  orange: { edge: "border-orange-600", icon: "bg-orange-100 text-orange-600" },
-};
-
-/** One large number on a dashboard */
-export function StatCard({ icon: Icon, label, value, color, children }: {
+/** One large number on a dashboard, on a navy card. The color is no longer used. */
+export function StatCard({ color: _color, ...props }: {
   icon: LucideIcon;
   label: string;
   value: ReactNode;
-  color: keyof typeof STAT_COLORS;
+  color?: string;
+  href?: string;
   children?: ReactNode;
 }) {
-  return (
-    <div className={`flex items-start justify-between gap-3 rounded-xl border-l-8 bg-card p-5 shadow-lg ${STAT_COLORS[color].edge}`}>
-      <div>
-        <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        <p className="text-4xl font-bold">{value}</p>
-        {children}
-      </div>
-      <div className={`flex h-12 w-12 items-center justify-center rounded-lg ${STAT_COLORS[color].icon}`}><Icon className="h-6 w-6" /></div>
-    </div>
-  );
+  return <NavyStatCard {...props} />;
 }

@@ -199,7 +199,7 @@ export function ShiftReviewCard() {
                       )}
                       <div className="flex flex-wrap gap-1.5">
                         {row.audit && <Badge variant="outline" className="border-orange-300 bg-orange-50 text-orange-800">Needs audit</Badge>}
-                        {row.evaluationToReview && <Badge variant="outline" className="border-blue-300 bg-blue-50 text-blue-800">Evaluation by {row.evaluationToReview.preceptorName}</Badge>}
+                        {row.evaluationToReview && <Badge variant="outline" className="border-slate-300 bg-slate-50 text-navy-900">Evaluation by {row.evaluationToReview.preceptorName}</Badge>}
                         {row.missingEvaluation && <Badge variant="outline" className="border-red-300 bg-red-50 text-red-800">No evaluation</Badge>}
                         {row.evaluationToReview?.contactCoordinator && (
                           <Badge variant="outline" className="border-red-400 bg-red-100 text-red-800"><Phone className="mr-1 h-3 w-3" />Preceptor asked to be contacted</Badge>
@@ -220,7 +220,7 @@ export function ShiftReviewCard() {
                       <Button size="sm" variant="outline" onClick={() => setRequesting(row.missingEvaluation!)}>Request Evaluation</Button>
                     )}
                     {row.audit && (
-                      <Button size="sm" variant="outline" className="border-orange-600 text-orange-700 hover:bg-orange-50" asChild>
+                      <Button size="sm" variant="outline" className="border-navy-800 text-navy-800 hover:bg-slate-50" asChild>
                         <Link href={`/admin/student/${row.studentId}?shift=${row.audit.scheduledShiftId}`}>Audit</Link>
                       </Button>
                     )}

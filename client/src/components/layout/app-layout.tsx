@@ -55,7 +55,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   }
   
   return (
-    <div className="min-h-screen flex bg-gray-50">
+    <div className="min-h-screen flex bg-slate-300">
       <Sidebar 
         portalType={portalType} 
         isCollapsed={isSidebarCollapsed}

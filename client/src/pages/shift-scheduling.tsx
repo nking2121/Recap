@@ -1162,7 +1162,7 @@ export default function ShiftScheduling() {
                               key={shift.id}
                               className={`text-xs p-1 rounded cursor-pointer hover:shadow-sm transition-shadow border ${
                                 isFilled 
-                                  ? "bg-blue-100 text-blue-800 border-blue-200" 
+                                  ? "bg-slate-100 text-navy-900 border-slate-200" 
                                   : "bg-green-100 text-green-800 border-green-200"
                               }`}
                               onClick={() => setSelectedLabSession(shift)}
@@ -1179,7 +1179,7 @@ export default function ShiftScheduling() {
                               </div>
                               <div className="flex items-center space-x-1 text-[10px]">
                                 <GraduationCap className="w-3 h-3" />
-                                <span className={isFilled ? "text-blue-600" : "text-green-600"}>
+                                <span className={isFilled ? "text-navy-800" : "text-green-600"}>
                                   {shift.employee || "Available to Teach"}
                                 </span>
                               </div>
@@ -1424,7 +1424,7 @@ export default function ShiftScheduling() {
                   <Badge 
                     variant="outline" 
                     className={selectedLabSession.status === "filled" 
-                      ? "bg-blue-100 text-blue-800 border-blue-200" 
+                      ? "bg-slate-100 text-navy-900 border-slate-200" 
                       : "bg-green-100 text-green-800 border-green-200"
                     }
                   >
@@ -1482,7 +1482,7 @@ export default function ShiftScheduling() {
                         setIsEditLabDialogOpen(true);
                         setSelectedLabSession(null);
                       }}
-                      className="text-blue-600 border-blue-200 hover:bg-blue-50"
+                      className="text-navy-800 border-slate-200 hover:bg-slate-50"
                     >
                       Edit Assignment
                     </Button>

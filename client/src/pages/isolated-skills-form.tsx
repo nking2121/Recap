@@ -194,8 +194,8 @@ export default function IsolatedSkillsForm() {
                 render={() => (
                   <FormItem>
                     {selectedSkillDef && !isChangingSkill ? (
-                      <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-blue-600 bg-blue-50 px-3 py-2">
-                        <span className="font-medium text-blue-800">{selectedSkillDef.label}</span>
+                      <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-navy-800 bg-slate-50 px-3 py-2">
+                        <span className="font-medium text-navy-900">{selectedSkillDef.label}</span>
                         <Button type="button" variant="outline" size="sm" onClick={() => setIsChangingSkill(true)}>Change</Button>
                       </div>
                     ) : (

@@ -6,7 +6,7 @@ export default function QuickActions() {
     {
       icon: Plus,
       label: "New Patient",
-      color: "text-blue-600",
+      color: "text-navy-800",
       onClick: () => console.log("New Patient")
     },
     {
@@ -18,7 +18,7 @@ export default function QuickActions() {
     {
       icon: TestTube,
       label: "Lab Order",
-      color: "text-purple-600",
+      color: "text-navy-800",
       onClick: () => console.log("Lab Order")
     },
     {

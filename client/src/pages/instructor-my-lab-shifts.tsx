@@ -69,7 +69,7 @@ export default function InstructorMyLabShifts() {
         {!isLoading && upcoming.length === 0 && (
           <p className="text-muted-foreground">
             No upcoming labs.{" "}
-            <Link href="/instructor-shift-signup" className="text-blue-600 hover:underline">
+            <Link href="/instructor-shift-signup" className="text-navy-800 hover:underline">
               See the lab schedule
             </Link>{" "}
             to sign up.
@@ -80,7 +80,7 @@ export default function InstructorMyLabShifts() {
       {past.length > 0 && (
         <section className="space-y-4">
           <h2 className="text-xl font-semibold flex items-center gap-2">
-            <CheckCircle className="h-5 w-5 text-blue-600" />
+            <CheckCircle className="h-5 w-5 text-navy-800" />
             Past ({past.length})
           </h2>
           {past.map(session => sessionCard(session, false))}

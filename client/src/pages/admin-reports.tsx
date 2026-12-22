@@ -299,11 +299,11 @@ export default function AdminReports() {
                   <div className="text-sm text-gray-500">Students At Risk</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-2xl font-bold text-blue-600">{reportData.overallStats.averageCompletion}%</div>
+                  <div className="text-2xl font-bold text-navy-800">{reportData.overallStats.averageCompletion}%</div>
                   <div className="text-sm text-gray-500">Average Completion</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-2xl font-bold text-purple-600">{reportData.overallStats.totalHoursCompleted}</div>
+                  <div className="text-2xl font-bold text-navy-800">{reportData.overallStats.totalHoursCompleted}</div>
                   <div className="text-sm text-gray-500">Total Hours</div>
                 </div>
               </div>
@@ -535,7 +535,7 @@ export default function AdminReports() {
 
     const getColorClasses = (color: string) => {
       const colors = {
-        blue: "bg-blue-100 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800",
+        blue: "bg-slate-100 dark:bg-navy-950/20 border-slate-200 dark:border-navy-900",
         green: "bg-green-100 dark:bg-green-950/20 border-green-200 dark:border-green-800"
       };
       return colors[color as keyof typeof colors] || colors.blue;
@@ -559,7 +559,7 @@ export default function AdminReports() {
         <div className="mb-6">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-3">
-              <BarChart3 className="h-8 w-8 text-blue-600" />
+              <BarChart3 className="h-8 w-8 text-navy-800" />
               <h1 className="text-3xl font-bold">Individual Progress Report</h1>
             </div>
             <div className="flex gap-2">
@@ -631,9 +631,9 @@ export default function AdminReports() {
                       <TabsTrigger 
                         key={category.id} 
                         value={category.id} 
-                        className="flex flex-col items-center gap-1 text-xs px-3 py-3 min-h-[70px] rounded-md border border-transparent data-[state=active]:border-blue-200 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 dark:data-[state=active]:border-blue-400 shadow-sm data-[state=active]:shadow-md transition-all duration-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+                        className="flex flex-col items-center gap-1 text-xs px-3 py-3 min-h-[70px] rounded-md border border-transparent data-[state=active]:border-slate-200 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 dark:data-[state=active]:border-navy-400 shadow-sm data-[state=active]:shadow-md transition-all duration-200 hover:bg-gray-50 dark:hover:bg-gray-700"
                       >
-                        <Icon className="h-5 w-5 flex-shrink-0 text-gray-600 dark:text-gray-300 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400" />
+                        <Icon className="h-5 w-5 flex-shrink-0 text-gray-600 dark:text-gray-300 data-[state=active]:text-navy-800 dark:data-[state=active]:text-navy-400" />
                         <span className="text-center leading-tight font-medium">{category.name}</span>
                       </TabsTrigger>
                     );
@@ -669,8 +669,8 @@ export default function AdminReports() {
                             <div className="space-y-8">
                               {category.sections.map((section, sectionIndex) => (
                                 <div key={section.id} className={sectionIndex > 0 ? "border-t-2 border-gray-300 dark:border-gray-600 pt-8" : ""}>
-                                  <div className="bg-gradient-to-r from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/30 rounded-lg p-4 mb-6">
-                                    <h4 className="text-xl font-bold text-center text-blue-800 dark:text-blue-200">
+                                  <div className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-navy-950/30 dark:to-navy-950/30 rounded-lg p-4 mb-6">
+                                    <h4 className="text-xl font-bold text-center text-navy-900 dark:text-slate-200">
                                       {section.name}
                                     </h4>
                                   </div>

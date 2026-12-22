@@ -32,6 +32,8 @@ import { ObjectUploader } from "@/components/ObjectUploader";
 import { EvaluationDetails } from "@/components/evaluations/evaluation-details";
 import { PCRViewDialog } from "@/components/pcr/pcr-view-dialog";
 import { SectionBar } from "@/components/shifts/section-bar";
+import { ShiftDateBlock } from "@/components/shifts/shift-date-block";
+import { NAVY_TAB, NAVY_TABS_LIST } from "@/components/layout/navy-theme";
 import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
 import { queryClient } from "@/lib/queryClient";
 import { format, isAfter, isBefore, startOfDay } from "date-fns";
@@ -397,7 +399,7 @@ export default function StudentMyShifts() {
   // The student's unit, or a reminder that the site has not confirmed it yet
   const ShiftAssignmentNote = ({ shift }: { shift: any }) => {
     if (shift.signupStatus === "pending") {
-      return <p className="text-sm mb-4 -mt-2 text-amber-700 dark:text-amber-400">Waiting for your program to approve this signup</p>;
+      return <p className="text-sm text-amber-700">Waiting for your program to approve this signup</p>;
     }
     if (!siteAssignsUnits(shift.shiftType)) return null;
     const notConfirmed = !shift.assignedUnit && !shift.assignedStartTime ? "Unit and start time"
@@ -405,7 +407,7 @@ export default function StudentMyShifts() {
       : !shift.assignedStartTime ? "Start time"
       : null;
     return (
-      <div className="text-sm mb-4 -mt-2">
+      <div className="text-sm">
         {shift.assignedUnit && <p className="font-medium">Unit: {shift.assignedUnit}</p>}
         {notConfirmed && shift.status !== "completed" && (
           <p className="text-amber-700 dark:text-amber-400">{notConfirmed} not confirmed yet</p>
@@ -414,134 +416,74 @@ export default function StudentMyShifts() {
     );
   };
 
-  const ShiftCard = ({ shift, showActions = false }: { shift: any, showActions?: boolean }) => {
-    
+  const ShiftCard = ({ shift }: { shift: any, showActions?: boolean }) => {
     const isUpcoming = shift.status === "upcoming";
     const isInProgress = shift.status === "in-progress";
     const isLeadership = shift.type === "leadership_shift";
     const docStatus = getShiftDocumentationStatus(shift);
-    
-    const getCardStyling = () => {
-      if (isLeadership) {
-        return isUpcoming 
-          ? "border-l-4 border-l-orange-600 bg-orange-100/60 dark:bg-orange-950/30 shadow-orange-100/20" 
-          : isInProgress
-          ? "border-l-4 border-l-orange-500 bg-orange-50/70 dark:bg-orange-950/25 shadow-orange-200/30"
-          : "border-l-4 border-l-orange-400 bg-orange-50/40 dark:bg-orange-950/15";
-      }
-      
-      return isUpcoming 
-        ? "border-l-4 border-l-blue-500 bg-blue-50/50 dark:bg-blue-950/20" 
-        : isInProgress
-        ? "border-l-4 border-l-yellow-500 bg-yellow-50/50 dark:bg-yellow-950/20"
-        : "border-l-4 border-l-gray-300 dark:border-l-gray-600";
-    };
-    
+    const evaluation = getShiftEvaluation(shift.id);
+    // Status colors only where they mean something: green done, amber waiting, red closed
+    const docTone = ({
+      green: "border-green-600 text-green-700",
+      yellow: "border-amber-500 text-amber-700",
+      red: "border-red-500 text-red-700",
+      purple: "border-navy-800 text-navy-800",
+    } as Record<string, string>)[docStatus.color] ?? "border-slate-300 text-slate-600";
+
     return (
-      <Card 
-        className={`cursor-pointer hover:shadow-md transition-all duration-200 ${getCardStyling()}`} 
+      <div
+        role="button"
+        tabIndex={0}
+        className="flex cursor-pointer items-center gap-4 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50"
         onClick={() => setSelectedShift(shift)}
+        onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedShift(shift); } }}
       >
-        <CardContent className="p-6">
-          <div className="flex justify-between items-start mb-4">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <h3 className="font-semibold text-lg">{shift.title}</h3>
-
-                {/* Documentation Status Badge */}
-                {!isUpcoming && (
-                  <Badge
-                    variant="outline"
-                    className={`
-                      ${docStatus.color === "green" ? "border-green-500 text-green-700 dark:text-green-400" : ""}
-                      ${docStatus.color === "yellow" ? "border-yellow-500 text-yellow-700 dark:text-yellow-400" : ""}
-                      ${docStatus.color === "red" ? "border-red-500 text-red-700 dark:text-red-400" : ""}
-                      ${docStatus.color === "purple" ? "border-purple-500 bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300" : ""}
-                    `}
-                  >
-                    {docStatus.status === "locked" ? (
-                      <Lock className="h-3 w-3 mr-1" />
-                    ) : docStatus.status === "open" || docStatus.status === "in-progress" ? (
-                      <Unlock className="h-3 w-3 mr-1" />
-                    ) : (
-                      <Lock className="h-3 w-3 mr-1" />
-                    )}
-                    {docStatus.status === "locked" ? "Documentation Locked" :
-                     docStatus.status === "open" ? "Open" :
-                     docStatus.status === "in-progress" ? "Active" :
-                     docStatus.status === "awaiting-approval" ? "Not Approved" : "Closed"}
-                  </Badge>
-                )}
-                
-                {/* Preceptor Evaluation Status Badge */}
-                {(() => {
-                  const evaluation = getShiftEvaluation(shift.id);
-                  if (evaluation) {
-                    return evaluation.reviewed ? (
-                      <Badge variant="default" className="bg-green-600 hover:bg-green-700">
-                        <CheckCircle className="h-3 w-3 mr-1" />
-                        Evaluation Complete
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary">
-                        <Clock className="h-3 w-3 mr-1" />
-                        Evaluation Awaiting Review
-                      </Badge>
-                    );
-                  }
-                  return null;
-                })()}
-              </div>
-              <div className="flex items-center gap-2 text-muted-foreground mt-1">
-                <MapPin className="h-4 w-4" />
-                <span className="text-sm">{shift.location}</span>
-              </div>
-              {/* Documentation Status Message */}
-              {!isUpcoming && (
-                <div className={`flex items-center gap-1 mt-1 text-xs ${
-                  docStatus.color === "green" ? "text-green-600 dark:text-green-400" :
-                  docStatus.color === "yellow" ? "text-yellow-600 dark:text-yellow-400" :
-                  docStatus.color === "red" ? "text-red-600 dark:text-red-400" :
-                  docStatus.color === "purple" ? "text-purple-600 dark:text-purple-400" : ""
-                }`}>
-                  <Clock className="h-3 w-3" />
-                  <span>{docStatus.message}</span>
-                </div>
-              )}
-            </div>
-            {isUpcoming && (
-              <div className={`flex items-center gap-1 ${
-                isLeadership 
-                  ? "text-orange-600 dark:text-orange-400" 
-                  : "text-blue-600 dark:text-blue-400"
-              }`}>
-                <Clock className="h-4 w-4" />
-                <span className="text-sm font-medium">{shift.signupStatus === "pending" ? "Not Approved" : "Scheduled"}</span>
-              </div>
+        <ShiftDateBlock date={shift.date ? parseShiftDate(shift.date) : null} />
+        <div className="min-w-0 flex-1 space-y-1 border-l border-slate-200 pl-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-bold text-navy-800">{shift.title}</p>
+            {isLeadership && <Badge variant="outline" className="border-navy-800 text-navy-800">Leadership</Badge>}
+            {!isUpcoming && (
+              <Badge variant="outline" className={docTone}>
+                {docStatus.status === "open" || docStatus.status === "in-progress"
+                  ? <Unlock className="mr-1 h-3 w-3" /> : <Lock className="mr-1 h-3 w-3" />}
+                {docStatus.status === "locked" ? "Documentation Locked" :
+                 docStatus.status === "open" ? "Open" :
+                 docStatus.status === "in-progress" ? "Active" :
+                 docStatus.status === "awaiting-approval" ? "Not Approved" : "Closed"}
+              </Badge>
             )}
-            {isInProgress && (
-              <div className="flex items-center gap-1 text-yellow-600 dark:text-yellow-400">
-                <Activity className="h-4 w-4" />
-                <span className="text-sm font-medium">Active</span>
-              </div>
-            )}
+            {evaluation && (evaluation.reviewed ? (
+              <Badge className="bg-green-600 hover:bg-green-600"><CheckCircle className="mr-1 h-3 w-3" />Evaluation Complete</Badge>
+            ) : (
+              <Badge variant="secondary"><Clock className="mr-1 h-3 w-3" />Evaluation Awaiting Review</Badge>
+            ))}
           </div>
-
-        <div className="flex items-center gap-2 mb-4">
-          <Calendar className="h-4 w-4 text-muted-foreground" />
-          <span className="text-sm">{formatShiftTime(shift.date, shift.startTime, shift.endTime)}</span>
+          <p className="flex items-center gap-2 text-sm text-slate-700">
+            <Clock className="h-4 w-4 shrink-0 text-slate-500" />{shift.startTime} – {shift.endTime}
+          </p>
+          {shift.location && (
+            <p className="flex items-center gap-2 text-sm text-slate-700">
+              <MapPin className="h-4 w-4 shrink-0 text-slate-500" />{shift.location}
+            </p>
+          )}
+          {!isUpcoming && docStatus.status !== "locked" && docStatus.message && <p className="text-xs text-slate-500">{docStatus.message}</p>}
+          <ShiftAssignmentNote shift={shift} />
+          {shift.notes && <p className="text-sm text-slate-500">{shift.notes}</p>}
         </div>
-        <ShiftAssignmentNote shift={shift} />
-
-        {shift.notes && (
-          <p className="text-sm text-muted-foreground mb-4">{shift.notes}</p>
+        {isUpcoming && (
+          <span className="shrink-0 self-start text-sm font-medium text-navy-800">
+            {shift.signupStatus === "pending" ? "Not Approved" : "Scheduled"}
+          </span>
         )}
-
-
-      </CardContent>
-    </Card>
-  );
-};
+        {isInProgress && (
+          <span className="flex shrink-0 items-center gap-1 self-start text-sm font-medium text-amber-700">
+            <Activity className="h-4 w-4" />Active
+          </span>
+        )}
+      </div>
+    );
+  };
 
   const ShiftDetailDialog = ({ shift }: { shift: any }) => {
     if (!shift) return null;
@@ -574,7 +516,7 @@ export default function StudentMyShifts() {
                     ${docStatus.color === "green" ? "border-green-500 text-green-700 dark:text-green-400" : ""}
                     ${docStatus.color === "yellow" ? "border-yellow-500 text-yellow-700 dark:text-yellow-400" : ""}
                     ${docStatus.color === "red" ? "border-red-500 text-red-700 dark:text-red-400" : ""}
-                    ${docStatus.color === "purple" ? "border-purple-500 bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300" : ""}
+                    ${docStatus.color === "purple" ? "border-navy-600 bg-slate-50 text-navy-900 dark:bg-navy-950/30 dark:text-slate-300" : ""}
                   `}
                 >
                   {docStatus.status === "locked" || docClosed ? (
@@ -633,7 +575,6 @@ export default function StudentMyShifts() {
                   {!shift.leadershipEvaluation && (docOpen) && (
                     <Button 
                       size="sm" 
-                      className="bg-orange-600 hover:bg-orange-700"
                       onClick={() => {
                         // Use the enrollment ID stored in the transformed shift
                         if (shift.enrollmentId) {
@@ -725,7 +666,6 @@ export default function StudentMyShifts() {
                   {!getShiftEvaluation(shift.id) && docStatus.status !== "upcoming" && docStatus.status !== "awaiting-approval" && (
                     <Button
                       size="sm"
-                      className="bg-green-600 hover:bg-green-700 text-white border-green-700"
                       onClick={() => setEvaluationShiftId(shift.enrollmentId)}
                     >
                       <Plus className="h-4 w-4 mr-2" />
@@ -813,7 +753,7 @@ export default function StudentMyShifts() {
                     <div key={pcr.id} role="button" tabIndex={0} title="Read the full PCR"
                       onClick={() => setViewingPCR(pcr)}
                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setViewingPCR(pcr); } }}
-                      className="p-4 border rounded-lg bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800 cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-colors">
+                      className="p-4 border rounded-lg bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800 cursor-pointer hover:border-navy-400 hover:bg-slate-50 transition-colors">
                       <div className="flex items-center justify-between">
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-2">
@@ -878,7 +818,7 @@ export default function StudentMyShifts() {
                 {docOpen && skillsAllowed && (
                   <Button 
                     size="sm" 
-                    className="bg-purple-600 text-white hover:bg-purple-700"
+                    className="bg-navy-800 text-white hover:bg-navy-900"
                     onClick={() => {
                       // Navigate directly to the isolated skills form
                       window.location.href = `/isolated-skills-form?shiftId=${shift.id}`;
@@ -963,7 +903,7 @@ export default function StudentMyShifts() {
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <h4 className="font-medium flex items-center gap-2">
-                    <File className="h-4 w-4 text-blue-600" />
+                    <File className="h-4 w-4 text-navy-800" />
                     GEMSIS Reports
                   </h4>
                   {(docOpen) && (
@@ -972,7 +912,7 @@ export default function StudentMyShifts() {
                       maxFileSize={10485760} // 10MB
                       onGetUploadParameters={handleGemsisUploadParameters}
                       onComplete={handleGemsisUploadComplete}
-                      buttonClassName="bg-blue-600 hover:bg-blue-700"
+                      buttonClassName="bg-navy-800 hover:bg-navy-900"
                     >
                       <Upload className="h-4 w-4 mr-2" />
                       Upload Files
@@ -997,7 +937,7 @@ export default function StudentMyShifts() {
                     {gemsisReports.map((report: any) => (
                       <div key={report.id} className="flex items-center justify-between p-3 border rounded-lg bg-gray-50 dark:bg-gray-900">
                         <div className="flex items-center gap-3">
-                          <File className="h-4 w-4 text-blue-600" />
+                          <File className="h-4 w-4 text-navy-800" />
                           <div>
                             <div className="font-medium text-sm">{report.fileName}</div>
                             <div className="text-xs text-muted-foreground">
@@ -1060,10 +1000,10 @@ export default function StudentMyShifts() {
 
       {/* Tabs for filtering */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="upcoming">Upcoming ({upcomingCount})</TabsTrigger>
-          <TabsTrigger value="inProgress">In Progress ({inProgressCount})</TabsTrigger>
-          <TabsTrigger value="completed">Completed ({completedCount})</TabsTrigger>
+        <TabsList className={NAVY_TABS_LIST}>
+          <TabsTrigger value="upcoming" className={NAVY_TAB}>Upcoming ({upcomingCount})</TabsTrigger>
+          <TabsTrigger value="inProgress" className={NAVY_TAB}>In Progress ({inProgressCount})</TabsTrigger>
+          <TabsTrigger value="completed" className={NAVY_TAB}>Completed ({completedCount})</TabsTrigger>
         </TabsList>
 
         {/* Upcoming Shifts */}

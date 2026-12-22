@@ -14,13 +14,13 @@
   --border: hsl(214, 32%, 91%);
   --input: hsl(214, 32%, 91%);
   
-  /* 30% - Secondary (Blue) */
-  --primary: hsl(217, 91%, 60%);
+  /* 30% - Navy, matching the RECAP stat cards and section headings */
+  --primary: hsl(216, 60%, 18%);
   --primary-foreground: hsl(0, 0%, 100%);
   --secondary: hsl(214, 32%, 91%);
   --secondary-foreground: hsl(215, 25%, 27%);
-  --accent: hsl(217, 91%, 95%);
-  --accent-foreground: hsl(217, 91%, 60%);
+  --accent: hsl(216, 35%, 94%);
+  --accent-foreground: hsl(216, 60%, 18%);
   
   /* 10% - Accent (Emerald Green) */
   --accent-color: hsl(160, 84%, 39%);
@@ -38,7 +38,7 @@
   /* Component specific */
   --popover: hsl(0, 0%, 100%);
   --popover-foreground: hsl(215, 25%, 27%);
-  --ring: hsl(217, 91%, 60%);
+  --ring: hsl(216, 60%, 30%);
   --radius: 0.5rem;
   
   /* Legacy medical colors for backward compatibility */

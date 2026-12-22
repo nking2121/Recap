@@ -97,7 +97,7 @@ export default function PCRFormPage() {
           </p>
           <button 
             onClick={() => setLocation("/login-portal")}
-            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+            className="mt-4 px-4 py-2 bg-navy-800 text-white rounded hover:bg-navy-900"
           >
             Go to Login
           </button>
@@ -116,7 +116,7 @@ export default function PCRFormPage() {
           </p>
           <button 
             onClick={() => setLocation("/student-my-shifts")}
-            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+            className="mt-4 px-4 py-2 bg-navy-800 text-white rounded hover:bg-navy-900"
           >
             Back to My Shifts
           </button>

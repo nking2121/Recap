@@ -8,7 +8,7 @@ export function GoogleMapsLink({ address, children }: { address?: string | null;
       href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address.trim())}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline"
+      className="inline-flex items-center gap-1 text-sm text-navy-800 hover:underline"
     >
       {children}
       <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />

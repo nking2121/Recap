@@ -6,11 +6,13 @@ import { Link } from "wouter";
 export const NAVY = "#13294b";
 
 /** One card of the page: a gray header with the title on a navy tab */
-export function NavySection({ id, icon: Icon, title, hint, badge, className = "", children }: {
+export function NavySection({ id, icon: Icon, title, hint, badge, required, className = "", children }: {
   id?: string;
   icon: LucideIcon;
   title: string;
-  hint?: string;
+  hint?: ReactNode;
+  /** Marks a section the form can't be sent without */
+  required?: boolean;
   /** Shown at the right of the header */
   badge?: ReactNode;
   /** For the part under the header */
@@ -25,7 +27,9 @@ export function NavySection({ id, icon: Icon, title, hint, badge, className = ""
           style={{ backgroundColor: NAVY }}
         >
           <Icon className="h-5 w-5 shrink-0" />
-          <h2 className="text-base font-bold uppercase leading-tight tracking-wide">{title}</h2>
+          <h2 className="text-base font-bold uppercase leading-tight tracking-wide">
+            {title}{required && <span className="text-red-400"> *</span>}
+          </h2>
         </div>
         <div className="flex-1" />
         {badge}
@@ -75,18 +79,15 @@ export function NavyStatCard({ icon: Icon, label, value, href, children }: {
   return href ? <Link href={href} className="block h-full">{card}</Link> : card;
 }
 
-/** Progress toward a requirement; a met requirement gets a green outline */
+/** Progress toward a requirement */
 export function RequirementBar({ done, required }: { done: number; required: number }) {
-  const isMet = required > 0 && done >= required;
   const percent = required > 0 ? Math.min(100, (done / required) * 100) : 0;
   return (
     <div
-      className={`rounded-full p-[3px] ring-2 ${isMet ? "ring-green-600" : "ring-transparent"}`}
+      className="h-2 overflow-hidden rounded-full bg-slate-200"
       role="progressbar" aria-valuemin={0} aria-valuemax={required} aria-valuenow={done}
     >
-      <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-        <div className="h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: NAVY }} />
-      </div>
+      <div className="h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: NAVY }} />
     </div>
   );
 }

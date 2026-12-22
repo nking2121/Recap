@@ -40,7 +40,7 @@ export default function InstructorShiftSignup() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <Beaker className="h-6 w-6 text-blue-600" />
+            <Beaker className="h-6 w-6 text-navy-800" />
             Lab Calendar
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
@@ -111,7 +111,7 @@ export default function InstructorShiftSignup() {
                         key={session.id}
                         className={`text-xs p-1 rounded cursor-pointer hover:shadow-sm transition-shadow border ${
                           isCovered
-                            ? "bg-blue-100 text-blue-800 border-blue-200"
+                            ? "bg-slate-100 text-navy-900 border-slate-200"
                             : "bg-green-100 text-green-800 border-green-200"
                         } ${isMine(session) ? "ring-2 ring-green-500" : ""} ${isPastLab(session) ? "opacity-50" : ""}`}
                         onClick={() => setSelectedId(session.id)}
@@ -170,7 +170,6 @@ export default function InstructorShiftSignup() {
                   </Button>
                 ) : (
                   <Button
-                    className="bg-green-600 hover:bg-green-700"
                     onClick={() => signUp.mutate(selectedSession.id)}
                     disabled={signUp.isPending}
                   >

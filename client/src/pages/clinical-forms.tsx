@@ -132,7 +132,7 @@ export default function ClinicalForms() {
                   <p className="text-sm text-gray-900">{form.createdAt.toLocaleString()}</p>
                 </div>
                 <div className="flex items-center justify-between pt-3">
-                  <span className="text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded">
+                  <span className="text-xs bg-slate-50 text-navy-900 px-2 py-1 rounded">
                     {form.formType.toUpperCase()}
                   </span>
                   <Button variant="outline" size="sm">

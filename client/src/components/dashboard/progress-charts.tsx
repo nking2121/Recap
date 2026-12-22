@@ -33,7 +33,7 @@ export default function ProgressCharts({ data }: ProgressChartsProps) {
   const medicationData = formatChartData(data.medicationSkills);
 
   // Simple bar chart using CSS (no external dependencies)
-  const SimpleBarChart = ({ data, title, color = 'bg-blue-500' }: { 
+  const SimpleBarChart = ({ data, title, color = 'bg-navy-600' }: { 
     data: { name: string; value: number }[], 
     title: string,
     color?: string 
@@ -73,7 +73,7 @@ export default function ProgressCharts({ data }: ProgressChartsProps) {
     percentage, 
     size = 120, 
     strokeWidth = 8, 
-    color = 'text-blue-600' 
+    color = 'text-navy-800' 
   }: { 
     percentage: number, 
     size?: number, 
@@ -176,7 +176,7 @@ export default function ProgressCharts({ data }: ProgressChartsProps) {
                 <ProgressRing 
                   percentage={overallProgress.hours} 
                   size={140}
-                  color="text-blue-600"
+                  color="text-navy-800"
                 />
               </CardContent>
             </Card>
@@ -193,7 +193,7 @@ export default function ProgressCharts({ data }: ProgressChartsProps) {
                 <ProgressRing 
                   percentage={overallProgress.contacts} 
                   size={140}
-                  color="text-purple-600"
+                  color="text-navy-800"
                 />
               </CardContent>
             </Card>
@@ -203,7 +203,7 @@ export default function ProgressCharts({ data }: ProgressChartsProps) {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <Card>
               <CardContent className="pt-6">
-                <div className="text-2xl font-bold text-blue-600">
+                <div className="text-2xl font-bold text-navy-800">
                   {data.hours.totalHours?.toFixed(1) || 0}
                 </div>
                 <p className="text-xs text-muted-foreground">Total Hours</p>
@@ -219,7 +219,7 @@ export default function ProgressCharts({ data }: ProgressChartsProps) {
             </Card>
             <Card>
               <CardContent className="pt-6">
-                <div className="text-2xl font-bold text-purple-600">
+                <div className="text-2xl font-bold text-navy-800">
                   {Object.values(data.cardiacSkills).reduce((sum, count) => sum + count, 0)}
                 </div>
                 <p className="text-xs text-muted-foreground">Cardiac Skills</p>
@@ -249,7 +249,7 @@ export default function ProgressCharts({ data }: ProgressChartsProps) {
               <SimpleBarChart 
                 data={hoursData} 
                 title="Clinical Hours"
-                color="bg-blue-500"
+                color="bg-navy-600"
               />
             </CardContent>
           </Card>
@@ -304,7 +304,7 @@ export default function ProgressCharts({ data }: ProgressChartsProps) {
                 <SimpleBarChart 
                   data={medicationData} 
                   title="Medication Skills"
-                  color="bg-purple-500"
+                  color="bg-navy-600"
                 />
               </CardContent>
             </Card>
@@ -326,7 +326,7 @@ export default function ProgressCharts({ data }: ProgressChartsProps) {
                 <SimpleBarChart 
                   data={patientData} 
                   title="Patient Age Groups"
-                  color="bg-indigo-500"
+                  color="bg-navy-600"
                 />
               </CardContent>
             </Card>

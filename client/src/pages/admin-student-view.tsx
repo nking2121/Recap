@@ -112,7 +112,7 @@ function SkillDialog({ skill, onClose }: { skill: any; onClose: () => void }) {
               <Separator />
               <div>
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Student Notes</h4>
-                <p className="text-sm whitespace-pre-wrap bg-blue-50 rounded p-3">{skill.studentNotes}</p>
+                <p className="text-sm whitespace-pre-wrap bg-slate-50 rounded p-3">{skill.studentNotes}</p>
               </div>
             </>
           )}
@@ -268,7 +268,7 @@ export default function AdminStudentView() {
         </Button>
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
-            <User className="h-6 w-6 text-blue-600" />
+            <User className="h-6 w-6 text-navy-800" />
             {student ? `${student.firstName || ""} ${student.lastName || ""}`.trim() || student.name || student.username : "Loading..."}
           </h1>
           <div className="flex items-center gap-3 mt-1 text-sm text-muted-foreground flex-wrap">
@@ -295,7 +295,7 @@ export default function AdminStudentView() {
           </p>
 
           {shiftsLoading ? (
-            <div className="text-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto" /></div>
+            <div className="text-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-navy-800 mx-auto" /></div>
           ) : enrolledShifts.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Calendar className="h-12 w-12 mx-auto mb-3 opacity-40" /><p>No shifts found.</p>
@@ -312,9 +312,9 @@ export default function AdminStudentView() {
 
             return (
               <Card key={scheduledShiftId} id={`shift-${scheduledShiftId}`} className={`border-l-4 ${
-                docStatus.color === "purple" ? "border-l-purple-500" :
+                docStatus.color === "purple" ? "border-l-navy-600" :
                 docStatus.color === "green" ? "border-l-green-500" :
-                docStatus.color === "blue" ? "border-l-blue-400" : "border-l-gray-300"
+                docStatus.color === "blue" ? "border-l-navy-400" : "border-l-gray-300"
               }`}>
                 <CardContent className="p-4">
                   {/* Shift Header */}
@@ -324,9 +324,9 @@ export default function AdminStudentView() {
                         {isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />}
                         <span className="font-medium">{shift.title || shift.location || "Shift"}</span>
                         <Badge variant="outline" className={
-                          docStatus.color === "purple" ? "border-purple-400 text-purple-700 bg-purple-50" :
+                          docStatus.color === "purple" ? "border-navy-400 text-navy-900 bg-slate-50" :
                           docStatus.color === "green" ? "border-green-400 text-green-700 bg-green-50" :
-                          docStatus.color === "blue" ? "border-blue-400 text-blue-700 bg-blue-50" : ""
+                          docStatus.color === "blue" ? "border-navy-400 text-navy-900 bg-slate-50" : ""
                         }>
                           {docStatus.status === "locked" || docStatus.status === "closed" ? <Lock className="h-3 w-3 mr-1" /> : <Unlock className="h-3 w-3 mr-1" />}
                           {docStatus.label}
@@ -359,18 +359,18 @@ export default function AdminStudentView() {
                         </Button>
                       )}
                       {docStatus.status === "closed" && (
-                        <Button size="sm" variant="outline" className="text-orange-600 border-orange-300 hover:bg-orange-50" disabled={isLocking}
+                        <Button size="sm" variant="outline" className="text-navy-800 border-slate-300 hover:bg-slate-50" disabled={isLocking}
                           onClick={() => lockMutation.mutate({ scheduledShiftId, locked: false })}>
                           <Unlock className="h-3 w-3 mr-1" /> Reopen
                         </Button>
                       )}
                       {docStatus.status === "locked" ? (
-                        <Button size="sm" variant="outline" className="text-orange-600 border-orange-300 hover:bg-orange-50" disabled={isLocking}
+                        <Button size="sm" variant="outline" className="text-navy-800 border-slate-300 hover:bg-slate-50" disabled={isLocking}
                           onClick={() => lockMutation.mutate({ scheduledShiftId, locked: false })}>
                           <Unlock className="h-3 w-3 mr-1" /> Unlock
                         </Button>
                       ) : (
-                        <Button size="sm" variant="outline" className="text-purple-600 border-purple-300 hover:bg-purple-50"
+                        <Button size="sm" variant="outline" className="text-navy-800 border-slate-300 hover:bg-slate-50"
                           disabled={docStatus.status === "upcoming" || docStatus.status === "awaiting-approval" || isLocking}
                           onClick={() => lockMutation.mutate({ scheduledShiftId, locked: true })}>
                           <Lock className="h-3 w-3 mr-1" /> Lock
@@ -395,7 +395,7 @@ export default function AdminStudentView() {
                       )}
                       {docsLoading ? (
                         <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
-                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600" /> Loading documentation...
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-navy-800" /> Loading documentation...
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -409,7 +409,7 @@ export default function AdminStudentView() {
                               <p className="text-sm text-muted-foreground italic">No PCRs documented</p>
                             ) : shiftPCRs.map((pcr: any, i: number) => (
                               <button key={i} onClick={() => setViewingPCR(pcr)}
-                                className="w-full text-left p-2 bg-gray-50 hover:bg-blue-50 rounded border hover:border-blue-300 transition-colors">
+                                className="w-full text-left p-2 bg-gray-50 hover:bg-slate-50 rounded border hover:border-slate-300 transition-colors">
                                 <div className="text-xs font-medium">
                                   {pcr.callTime && `${pcr.callTime} • `}{describeAge(pcr)} {pcr.patientGender ?? pcr.patient_gender ?? ""}
                                 </div>
@@ -422,7 +422,7 @@ export default function AdminStudentView() {
                                     Feedback left{pcr.reviewSeenAt ? " • read by student" : " • not read yet"}
                                   </div>
                                 )}
-                                <div className="text-xs text-blue-600 mt-1">Click to read full PCR{pcr.reviewNotes ? "" : " or leave feedback"} →</div>
+                                <div className="text-xs text-navy-800 mt-1">Click to read full PCR{pcr.reviewNotes ? "" : " or leave feedback"} →</div>
                               </button>
                             ))}
                           </div>
@@ -448,7 +448,7 @@ export default function AdminStudentView() {
                               </>
                             ) : shiftEvaluations.map((ev: any, i: number) => (
                               <button key={i} onClick={() => setViewingEval(ev)}
-                                className="w-full text-left p-2 bg-gray-50 hover:bg-blue-50 rounded border hover:border-blue-300 transition-colors">
+                                className="w-full text-left p-2 bg-gray-50 hover:bg-slate-50 rounded border hover:border-slate-300 transition-colors">
                                 <div className="text-xs font-medium">{ev.preceptorName ?? ev.preceptor_name}</div>
                                 {ev.preceptorTitle && <div className="text-xs text-muted-foreground">{ev.preceptorTitle}</div>}
                                 <div className="text-xs text-muted-foreground mt-0.5">
@@ -463,7 +463,7 @@ export default function AdminStudentView() {
                                     : <Badge className="text-xs bg-amber-100 text-amber-800 hover:bg-amber-100">Awaiting review</Badge>}
                                   {ev.contactCoordinator && <Badge variant="destructive" className="text-xs">Asked to be contacted</Badge>}
                                 </div>
-                                <div className="text-xs text-blue-600 mt-1">Click to read full evaluation →</div>
+                                <div className="text-xs text-navy-800 mt-1">Click to read full evaluation →</div>
                               </button>
                             ))}
                           </div>
@@ -477,14 +477,14 @@ export default function AdminStudentView() {
                               <p className="text-sm text-muted-foreground italic">No isolated skills documented</p>
                             ) : shiftSkills.map((skill: any, i: number) => (
                               <button key={i} onClick={() => setViewingSkill(skill)}
-                                className="w-full text-left p-2 bg-gray-50 hover:bg-blue-50 rounded border hover:border-blue-300 transition-colors">
+                                className="w-full text-left p-2 bg-gray-50 hover:bg-slate-50 rounded border hover:border-slate-300 transition-colors">
                                 <div className="text-xs font-medium">{findShiftSkill(skill.skillName)?.label ?? skill.skillName}</div>
                                 <Badge variant={skill.competencyLevel === "successful" ? "default" : "destructive"}
                                   className={`text-xs mt-0.5 capitalize ${skill.competencyLevel === "successful" ? "bg-green-600 hover:bg-green-600" : ""}`}>{skill.competencyLevel ?? "—"}</Badge>
                                 <div className="text-xs text-muted-foreground mt-0.5">
                                   {fmt(skill.submittedAt ?? skill.submitted_at ?? skill.createdAt)}
                                 </div>
-                                <div className="text-xs text-blue-600 mt-1">Click to read full report →</div>
+                                <div className="text-xs text-navy-800 mt-1">Click to read full report →</div>
                               </button>
                             ))}
                           </div>
@@ -502,7 +502,7 @@ export default function AdminStudentView() {
         {/* ── Progress Tab ── */}
         <TabsContent value="progress" className="mt-4 space-y-6">
           {progressLoading ? (
-            <div className="text-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto" /></div>
+            <div className="text-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-navy-800 mx-auto" /></div>
           ) : !progressFlat || !stateForm ? (
             <div className="text-center py-12 text-muted-foreground">
               <Activity className="h-12 w-12 mx-auto mb-3 opacity-40" /><p>No progress data found.</p>

@@ -15,7 +15,7 @@ export default function LabResults() {
       case "pending":
         return "bg-yellow-50 text-yellow-700 border-yellow-200";
       case "processing":
-        return "bg-blue-50 text-blue-700 border-blue-200";
+        return "bg-slate-50 text-navy-900 border-slate-200";
       default:
         return "bg-gray-50 text-gray-700 border-gray-200";
     }
@@ -28,7 +28,7 @@ export default function LabResults() {
       case "standard":
         return "bg-yellow-50 text-yellow-700 border-yellow-200";
       case "routine":
-        return "bg-blue-50 text-blue-700 border-blue-200";
+        return "bg-slate-50 text-navy-900 border-slate-200";
       default:
         return "bg-gray-50 text-gray-700 border-gray-200";
     }

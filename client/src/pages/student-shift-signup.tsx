@@ -129,7 +129,7 @@ export default function StudentShiftSignup() {
     if (hasSlots) {
       return isEMS 
         ? "bg-orange-100 text-orange-800 border-orange-200" 
-        : "bg-blue-100 text-blue-800 border-blue-200";
+        : "bg-slate-100 text-navy-900 border-slate-200";
     }
     
     return "bg-gray-100 text-gray-600 border-gray-200";
@@ -208,7 +208,7 @@ export default function StudentShiftSignup() {
                 <span>EMS Sites</span>
               </div>
               <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-blue-200 border border-blue-300"></div>
+                <div className="w-3 h-3 rounded bg-slate-200 border border-slate-300"></div>
                 <span>Hospitals</span>
               </div>
               <div className="flex items-center gap-1">
@@ -253,9 +253,9 @@ export default function StudentShiftSignup() {
                   key={index}
                   className={`min-h-[120px] p-2 border-r border-b last:border-r-0 ${
                     !isInCurrentMonth ? "bg-gray-50 text-gray-400" : "bg-white"
-                  } ${isCurrentDay ? "bg-blue-50" : ""}`}
+                  } ${isCurrentDay ? "bg-slate-50" : ""}`}
                 >
-                  <div className={`text-sm font-medium mb-2 ${isCurrentDay ? "text-blue-600" : ""}`}>
+                  <div className={`text-sm font-medium mb-2 ${isCurrentDay ? "text-navy-800" : ""}`}>
                     {day.getDate()}
                   </div>
                   <div className="space-y-1">

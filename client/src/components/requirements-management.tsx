@@ -512,7 +512,7 @@ export default function RequirementsManagement({
     return (
       <div className="flex justify-center py-8">
         <div className="text-center">
-          <div className="animate-spin h-8 w-8 border-4 border-blue-500 border-t-transparent rounded-full mx-auto mb-2"></div>
+          <div className="animate-spin h-8 w-8 border-4 border-navy-600 border-t-transparent rounded-full mx-auto mb-2"></div>
           <p>Loading {cohortLevel} requirements...</p>
         </div>
       </div>
@@ -575,12 +575,12 @@ export default function RequirementsManagement({
           </div>
           
           {useCustomRequirements ? (
-            <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-              <div className="flex items-center gap-2 text-blue-800">
+            <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
+              <div className="flex items-center gap-2 text-navy-900">
                 <Settings className="h-4 w-4" />
                 <span className="font-medium">Custom Mode Active</span>
               </div>
-              <p className="text-sm text-blue-700 mt-1">
+              <p className="text-sm text-navy-900 mt-1">
                 Changes will only affect {cohortName}. Other cohorts will continue using state defaults.
               </p>
             </div>
@@ -603,7 +603,7 @@ export default function RequirementsManagement({
         <TabsList className="grid w-full grid-cols-2 bg-gray-100 p-1">
           <TabsTrigger 
             value="field-clinical" 
-            className="flex items-center gap-2 data-[state=active]:bg-blue-500 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
+            className="flex items-center gap-2 data-[state=active]:bg-navy-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
           >
             <Truck className="h-4 w-4" />
             Field & Clinical
@@ -621,21 +621,21 @@ export default function RequirementsManagement({
 
         {/* Field/Clinical/Capstone Tab */}
         <TabsContent value="field-clinical">
-          <Card className="bg-blue-100 border-blue-200">
+          <Card className="bg-slate-100 border-slate-200">
             <CardContent className="pt-6">
               {cohortLevel.toLowerCase() === 'emt' ? (
                 <Tabs defaultValue="hours" className="w-full">
-                  <TabsList className="grid w-full grid-cols-2 bg-blue-50 p-1">
+                  <TabsList className="grid w-full grid-cols-2 bg-slate-50 p-1">
                     <TabsTrigger 
                       value="hours"
-                      className="flex items-center gap-2 data-[state=active]:bg-blue-500 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
+                      className="flex items-center gap-2 data-[state=active]:bg-navy-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
                     >
                       <Clock className="h-4 w-4" />
                       Field and Clinical Hours
                     </TabsTrigger>
                     <TabsTrigger 
                       value="contacts"
-                      className="flex items-center gap-2 data-[state=active]:bg-blue-500 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
+                      className="flex items-center gap-2 data-[state=active]:bg-navy-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
                     >
                       <Users className="h-4 w-4" />
                       Patient Contacts
@@ -666,17 +666,17 @@ export default function RequirementsManagement({
                   
                   <TabsContent value="contacts" className="space-y-4 mt-6">
                     <Tabs defaultValue="age" className="w-full">
-                      <TabsList className="grid w-full grid-cols-2 bg-blue-50 p-1">
+                      <TabsList className="grid w-full grid-cols-2 bg-slate-50 p-1">
                         <TabsTrigger 
                           value="age"
-                          className="flex items-center gap-2 data-[state=active]:bg-blue-500 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
+                          className="flex items-center gap-2 data-[state=active]:bg-navy-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
                         >
                           <Users className="h-4 w-4" />
                           By Age
                         </TabsTrigger>
                         <TabsTrigger 
                           value="pathology"
-                          className="flex items-center gap-2 data-[state=active]:bg-blue-500 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
+                          className="flex items-center gap-2 data-[state=active]:bg-navy-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200"
                         >
                           <Heart className="h-4 w-4" />
                           By Pathology
@@ -732,7 +732,7 @@ export default function RequirementsManagement({
                 </Tabs>
               ) : (
                 <Tabs defaultValue="hours" className="w-full">
-                  <div className="text-blue-600 mb-6">
+                  <div className="text-navy-800 mb-6">
                     <p className="text-sm">
                       These requirements must be completed during actual field ambulance shifts, clinical rotations, or capstone experiences with real patients.
                     </p>
@@ -744,7 +744,7 @@ export default function RequirementsManagement({
                   }`}>
                     <TabsTrigger 
                       value="hours" 
-                      className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-blue-50 data-[state=active]:border-blue-300"
+                      className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-slate-50 data-[state=active]:border-slate-300"
                   >
                     <Clock className="h-4 w-4 text-gray-600" />
                     <span className="text-[10px] text-center font-medium text-gray-700 leading-tight break-words max-w-full px-1">Field & Clinical Hours</span>
@@ -752,7 +752,7 @@ export default function RequirementsManagement({
                   {(cohortLevel.toLowerCase() === 'aemt' || cohortLevel.toLowerCase() === 'paramedic') && (
                     <TabsTrigger 
                       value="assessments" 
-                      className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-blue-50 data-[state=active]:border-blue-300"
+                      className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-slate-50 data-[state=active]:border-slate-300"
                     >
                       <Users className="h-4 w-4 text-gray-600" />
                       <span className="text-[10px] text-center font-medium text-gray-700 leading-tight break-words max-w-full px-1">Patient Assessments</span>
@@ -762,21 +762,21 @@ export default function RequirementsManagement({
                     <>
                       <TabsTrigger 
                         value="cardiac" 
-                        className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-blue-50 data-[state=active]:border-blue-300"
+                        className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-slate-50 data-[state=active]:border-slate-300"
                       >
                         <Activity className="h-4 w-4 text-gray-600" />
                         <span className="text-[10px] text-center font-medium text-gray-700 leading-tight break-words max-w-full px-1">Cardiac Skills</span>
                       </TabsTrigger>
                       <TabsTrigger 
                         value="airway" 
-                        className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-blue-50 data-[state=active]:border-blue-300"
+                        className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-slate-50 data-[state=active]:border-slate-300"
                       >
                         <Stethoscope className="h-4 w-4 text-gray-600" />
                         <span className="text-[10px] text-center font-medium text-gray-700 leading-tight break-words max-w-full px-1">Airway Skills</span>
                       </TabsTrigger>
                       <TabsTrigger 
                         value="iv-medication" 
-                        className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-blue-50 data-[state=active]:border-blue-300"
+                        className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-slate-50 data-[state=active]:border-slate-300"
                       >
                         <Syringe className="h-4 w-4 text-gray-600" />
                         <span className="text-[10px] text-center font-medium text-gray-700 leading-tight break-words max-w-full px-1">IV & Medication Skills</span>
@@ -786,7 +786,7 @@ export default function RequirementsManagement({
                   {(cohortLevel.toLowerCase() === 'aemt' || cohortLevel.toLowerCase() === 'paramedic') && (
                     <TabsTrigger 
                       value="capstone" 
-                      className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-blue-50 data-[state=active]:border-blue-300"
+                      className="flex flex-col items-center gap-1 p-1.5 bg-white rounded-lg border border-gray-200 cursor-pointer hover:shadow-sm transition-all min-h-[65px] data-[state=active]:bg-slate-50 data-[state=active]:border-slate-300"
                     >
                       <Award className="h-4 w-4 text-gray-600" />
                       <span className="text-[10px] text-center font-medium text-gray-700 leading-tight break-words max-w-full px-1">Capstone</span>
@@ -1060,7 +1060,7 @@ export default function RequirementsManagement({
                   </div>
                   
                   {/* Total Hours */}
-                  <div className="mt-6 p-4 bg-blue-50 rounded-lg border-l-4 border-blue-500">
+                  <div className="mt-6 p-4 bg-slate-50 rounded-lg border-l-4 border-navy-600">
                     <div className="space-y-2">
                       <Label className="text-lg font-semibold">Total Hours</Label>
                       <Input

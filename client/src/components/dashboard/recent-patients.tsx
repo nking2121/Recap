@@ -101,7 +101,7 @@ export default function RecentPatients() {
                   <td className="py-4 px-6">
                     <Button 
                       variant="ghost" 
-                      className="text-blue-600 hover:text-blue-700"
+                      className="text-navy-800 hover:text-navy-900"
                       onClick={() => setSelectedPatient(patient)}
                     >
                       View Details

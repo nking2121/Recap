@@ -111,7 +111,7 @@ export function PcrCountdownDashboard({ studentId }: PcrCountdownDashboardProps)
       <Card>
         <CardContent className="p-6">
           <div className="flex items-center justify-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-navy-800"></div>
             <span className="ml-2">Loading PCR data...</span>
           </div>
         </CardContent>
@@ -139,13 +139,13 @@ export function PcrCountdownDashboard({ studentId }: PcrCountdownDashboardProps)
     <div className="space-y-6">
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="border-l-4 border-l-blue-500">
+        <Card className="border-l-4 border-l-navy-600">
           <CardContent className="p-4">
             <div className="flex items-center space-x-3">
-              <Clock className="h-8 w-8 text-blue-600" />
+              <Clock className="h-8 w-8 text-navy-800" />
               <div>
                 <p className="text-sm text-gray-600">Pending PCRs</p>
-                <p className="text-2xl font-bold text-blue-600">{pendingPcrs.length}</p>
+                <p className="text-2xl font-bold text-navy-800">{pendingPcrs.length}</p>
               </div>
             </div>
           </CardContent>
@@ -181,7 +181,7 @@ export function PcrCountdownDashboard({ studentId }: PcrCountdownDashboardProps)
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
-              <Clock className="h-5 w-5 text-blue-600" />
+              <Clock className="h-5 w-5 text-navy-800" />
               <span>Pending PCR Completions</span>
               <Badge variant="secondary">{pendingPcrs.length}</Badge>
             </CardTitle>

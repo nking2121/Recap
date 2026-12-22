@@ -133,7 +133,7 @@ export function PCRViewDialog({ pcr, shiftType, onClose, mode = "student" }: { p
                   const val = (x: any) => (x !== undefined && x !== null && x !== "") ? x : "—";
                   return (
                     <div key={v.id} className="bg-gray-50 rounded p-3 border">
-                      <div className="text-xs font-semibold text-blue-700 mb-2">{v.time ? `@ ${v.time}` : "Vitals"}</div>
+                      <div className="text-xs font-semibold text-navy-900 mb-2">{v.time ? `@ ${v.time}` : "Vitals"}</div>
                       <div className="grid grid-cols-4 gap-x-4 gap-y-2 text-sm">
                         <div><span className="text-xs text-muted-foreground block">HR</span>{val(v.hr)}</div>
                         <div><span className="text-xs text-muted-foreground block">BP</span>{val(v.bp_systolic)}/{val(v.bp_diastolic)}</div>

@@ -187,8 +187,8 @@ export default function Dashboard() {
                   Active learners
                 </p>
               </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <Users className="text-blue-600 w-6 h-6" />
+              <div className="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center">
+                <Users className="text-navy-800 w-6 h-6" />
               </div>
             </div>
           </CardContent>
@@ -200,7 +200,7 @@ export default function Dashboard() {
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Active Cohorts</p>
                 <p className="text-3xl font-bold text-foreground">{activeCohorts || 8}</p>
-                <p className="text-sm text-blue-600 font-medium mt-1 flex items-center">
+                <p className="text-sm text-navy-800 font-medium mt-1 flex items-center">
                   <GraduationCap className="w-4 h-4 mr-1" />
                   Training programs
                 </p>
@@ -278,7 +278,7 @@ export default function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center">
-              <Plus className="w-5 h-5 mr-2 text-blue-600" />
+              <Plus className="w-5 h-5 mr-2 text-navy-800" />
               Quick Actions
             </CardTitle>
           </CardHeader>
@@ -286,7 +286,7 @@ export default function Dashboard() {
             <Link href="/manage-cohorts">
               <Button variant="outline" className="w-full justify-between h-auto p-3">
                 <div className="flex items-center space-x-3">
-                  <GraduationCap className="w-5 h-5 text-blue-600" />
+                  <GraduationCap className="w-5 h-5 text-navy-800" />
                   <span className="font-medium">Manage Cohorts</span>
                 </div>
                 <ArrowRight className="w-4 h-4 text-muted-foreground" />
@@ -306,7 +306,7 @@ export default function Dashboard() {
             <Link href="/lab-session-scheduling">
               <Button variant="outline" className="w-full justify-between h-auto p-3">
                 <div className="flex items-center space-x-3">
-                  <ClipboardCheck className="w-5 h-5 text-purple-600" />
+                  <ClipboardCheck className="w-5 h-5 text-navy-800" />
                   <span className="font-medium">Complete Lab Assessments</span>
                 </div>
                 <ArrowRight className="w-4 h-4 text-muted-foreground" />
@@ -316,7 +316,7 @@ export default function Dashboard() {
             <Link href="/manage-instructors">
               <Button variant="outline" className="w-full justify-between h-auto p-3">
                 <div className="flex items-center space-x-3">
-                  <Users className="w-5 h-5 text-indigo-600" />
+                  <Users className="w-5 h-5 text-navy-800" />
                   <span className="font-medium">Manage Instructors</span>
                 </div>
                 <ArrowRight className="w-4 h-4 text-muted-foreground" />
@@ -381,8 +381,8 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <div className="flex items-start space-x-3 p-3 border-l-4 border-blue-500 bg-blue-50 rounded">
-                <Users className="w-4 h-4 text-blue-600 mt-0.5" />
+              <div className="flex items-start space-x-3 p-3 border-l-4 border-navy-600 bg-slate-50 rounded">
+                <Users className="w-4 h-4 text-navy-800 mt-0.5" />
                 <div>
                   <p className="text-sm font-medium text-foreground">New student enrolled</p>
                   <p className="text-xs text-muted-foreground">Sarah Johnson joined Paramedic Cohort Fall 2024</p>
@@ -399,8 +399,8 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <div className="flex items-start space-x-3 p-3 border-l-4 border-purple-500 bg-purple-50 rounded">
-                <Target className="w-4 h-4 text-purple-600 mt-0.5" />
+              <div className="flex items-start space-x-3 p-3 border-l-4 border-navy-600 bg-slate-50 rounded">
+                <Target className="w-4 h-4 text-navy-800 mt-0.5" />
                 <div>
                   <p className="text-sm font-medium text-foreground">Requirements updated</p>
                   <p className="text-xs text-muted-foreground">EMR lab requirements reviewed and approved</p>
@@ -434,12 +434,12 @@ export default function Dashboard() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center">
-                  <Award className="w-5 h-5 mr-2 text-blue-600" />
+                  <Award className="w-5 h-5 mr-2 text-navy-800" />
                   Students Completed
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold text-blue-600">{progressMetrics.studentsCompleted}</div>
+                <div className="text-3xl font-bold text-navy-800">{progressMetrics.studentsCompleted}</div>
                 <p className="text-sm text-muted-foreground mt-2">Ready for certification</p>
                 <Progress value={progressMetrics.studentsCompleted / totalStudents * 100} className="mt-3" />
               </CardContent>
@@ -501,12 +501,12 @@ export default function Dashboard() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center">
-                  <Clock className="w-5 h-5 mr-2 text-blue-600" />
+                  <Clock className="w-5 h-5 mr-2 text-navy-800" />
                   Clinical Hours
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold text-blue-600">{completionTrends.clinicalHours}</div>
+                <div className="text-3xl font-bold text-navy-800">{completionTrends.clinicalHours}</div>
                 <p className="text-sm text-muted-foreground mt-2">Total hours logged</p>
               </CardContent>
             </Card>
@@ -527,12 +527,12 @@ export default function Dashboard() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center">
-                  <Heart className="w-5 h-5 mr-2 text-purple-600" />
+                  <Heart className="w-5 h-5 mr-2 text-navy-800" />
                   Simulations
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold text-purple-600">{completionTrends.simulations}</div>
+                <div className="text-3xl font-bold text-navy-800">{completionTrends.simulations}</div>
                 <p className="text-sm text-muted-foreground mt-2">Scenarios completed</p>
               </CardContent>
             </Card>
@@ -555,7 +555,7 @@ export default function Dashboard() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center">
-                <FileText className="w-5 h-5 mr-2 text-indigo-600" />
+                <FileText className="w-5 h-5 mr-2 text-navy-800" />
                 Recent Completions
               </CardTitle>
             </CardHeader>
@@ -563,8 +563,8 @@ export default function Dashboard() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between p-3 border border-border rounded-lg">
                   <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                      <Clock className="w-5 h-5 text-blue-600" />
+                    <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center">
+                      <Clock className="w-5 h-5 text-navy-800" />
                     </div>
                     <div>
                       <p className="font-medium text-foreground">Emergency Department Hours</p>
@@ -589,8 +589,8 @@ export default function Dashboard() {
 
                 <div className="flex items-center justify-between p-3 border border-border rounded-lg">
                   <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
-                      <Heart className="w-5 h-5 text-purple-600" />
+                    <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center">
+                      <Heart className="w-5 h-5 text-navy-800" />
                     </div>
                     <div>
                       <p className="font-medium text-foreground">Trauma Simulation</p>
@@ -611,7 +611,7 @@ export default function Dashboard() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center">
-                  <BarChart3 className="w-5 h-5 mr-2 text-blue-600" />
+                  <BarChart3 className="w-5 h-5 mr-2 text-navy-800" />
                   Progress by Certification Level
                 </CardTitle>
               </CardHeader>
@@ -664,11 +664,11 @@ export default function Dashboard() {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium">This Month</span>
-                    <span className="text-sm font-bold text-blue-600">+8%</span>
+                    <span className="text-sm font-bold text-navy-800">+8%</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium">This Quarter</span>
-                    <span className="text-sm font-bold text-purple-600">+23%</span>
+                    <span className="text-sm font-bold text-navy-800">+23%</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium">Year to Date</span>
@@ -684,7 +684,7 @@ export default function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center">
-              <Calendar className="w-5 h-5 mr-2 text-blue-600" />
+              <Calendar className="w-5 h-5 mr-2 text-navy-800" />
               Scheduling Overview
             </CardTitle>
           </CardHeader>
@@ -725,7 +725,7 @@ export default function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center">
-              <Settings className="w-5 h-5 mr-2 text-purple-600" />
+              <Settings className="w-5 h-5 mr-2 text-navy-800" />
               System Status
             </CardTitle>
           </CardHeader>
@@ -770,7 +770,7 @@ export default function Dashboard() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center">
-            <BookOpen className="w-5 h-5 mr-2 text-indigo-600" />
+            <BookOpen className="w-5 h-5 mr-2 text-navy-800" />
             Certification Level Management
           </CardTitle>
         </CardHeader>

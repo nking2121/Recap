@@ -285,7 +285,7 @@ export default function ManageInstructors() {
         </div>
         <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="bg-blue-600 hover:bg-blue-700">
+            <Button className="bg-navy-800 hover:bg-navy-900">
               <UserPlus className="w-4 h-4 mr-2" />
               Add New Instructor
             </Button>
@@ -293,7 +293,7 @@ export default function ManageInstructors() {
           <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center">
-                <UserPlus className="w-5 h-5 mr-2 text-blue-600" />
+                <UserPlus className="w-5 h-5 mr-2 text-navy-800" />
                 Add New Instructor
               </DialogTitle>
             </DialogHeader>
@@ -435,7 +435,7 @@ export default function ManageInstructors() {
                   </Button>
                   <Button 
                     type="submit"
-                    className="bg-blue-600 hover:bg-blue-700"
+                    className="bg-navy-800 hover:bg-navy-900"
                     disabled={createInstructorMutation.isPending}
                   >
                     {createInstructorMutation.isPending ? "Creating..." : "Create Instructor Account"}
@@ -456,7 +456,7 @@ export default function ManageInstructors() {
                 <p className="text-sm font-medium text-muted-foreground">Total Instructors</p>
                 <p className="text-2xl font-bold text-foreground">{Array.isArray(instructors) ? instructors.length : 0}</p>
               </div>
-              <Users className="w-8 h-8 text-blue-600" />
+              <Users className="w-8 h-8 text-navy-800" />
             </div>
           </CardContent>
         </Card>
@@ -525,8 +525,8 @@ export default function ManageInstructors() {
               {filteredInstructors.map((instructor: any) => (
                 <div key={instructor.id} className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors">
                   <div className="flex items-center space-x-4">
-                    <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-                      <Users className="w-6 h-6 text-blue-600" />
+                    <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center">
+                      <Users className="w-6 h-6 text-navy-800" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2 mb-1">
@@ -585,7 +585,7 @@ export default function ManageInstructors() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center">
-              <Key className="w-5 h-5 mr-2 text-indigo-600" />
+              <Key className="w-5 h-5 mr-2 text-navy-800" />
               Manage Login Access
             </DialogTitle>
           </DialogHeader>
@@ -683,7 +683,7 @@ export default function ManageInstructors() {
                 </Button>
                 <Button 
                   type="submit"
-                  className="bg-indigo-600 hover:bg-indigo-700"
+                  className="bg-navy-800 hover:bg-navy-900"
                   disabled={updateLoginMutation.isPending}
                 >
                   {updateLoginMutation.isPending ? "Updating..." : "Update Access"}
@@ -699,7 +699,7 @@ export default function ManageInstructors() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center">
-              <Edit className="w-5 h-5 mr-2 text-blue-600" />
+              <Edit className="w-5 h-5 mr-2 text-navy-800" />
               Edit Instructor
             </DialogTitle>
           </DialogHeader>
@@ -819,7 +819,7 @@ export default function ManageInstructors() {
                 </Button>
                 <Button 
                   type="submit"
-                  className="bg-blue-600 hover:bg-blue-700"
+                  className="bg-navy-800 hover:bg-navy-900"
                   disabled={updateInstructorMutation.isPending}
                 >
                   {updateInstructorMutation.isPending ? "Updating..." : "Update Instructor"}

@@ -362,7 +362,7 @@ export default function FieldClinicalShiftSettings() {
     }
     
     if (isBefore(now, start)) {
-      return { status: "Upcoming", color: "bg-blue-100 text-blue-800" };
+      return { status: "Upcoming", color: "bg-slate-100 text-navy-900" };
     }
     
     if (isAfter(now, end)) {
@@ -376,7 +376,7 @@ export default function FieldClinicalShiftSettings() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-2">
-          <Clock className="h-8 w-8 text-blue-600" />
+          <Clock className="h-8 w-8 text-navy-800" />
           Shift Settings
         </h1>
         <p className="text-gray-600 mt-1">Configure global policies and signup windows for field and clinical shifts</p>
@@ -391,10 +391,10 @@ export default function FieldClinicalShiftSettings() {
         <TabsContent value="policies" className="space-y-6 mt-6">
 
       {/* Global PCR Time Limit Settings */}
-      <Card className="border-amber-200 bg-amber-50 dark:bg-amber-900/10">
+      <Card>
         <CardHeader className="pb-4">
           <CardTitle className="text-lg flex items-center gap-2">
-            <Clock className="h-5 w-5 text-amber-600" />
+            <Clock className="h-5 w-5 text-navy-800" />
             Global PCR Completion Policy
           </CardTitle>
           <CardDescription>
@@ -444,8 +444,8 @@ export default function FieldClinicalShiftSettings() {
                 </Select>
               </div>
               
-              <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
-                <p className="text-sm text-blue-800 dark:text-blue-300">
+              <div className="p-3 bg-slate-50 dark:bg-navy-950/20 rounded-lg border border-slate-200 dark:border-navy-900">
+                <p className="text-sm text-navy-900 dark:text-slate-300">
                   <strong>Policy Effect:</strong> {globalPcrTimeLimit === "no_limit" ? "With no time limit, documentation stays open. With a limit," : `After ${getPcrTimeLimitText(globalPcrTimeLimit).toLowerCase()},`}{" "}
                   shift documentation will automatically close. To accept a late submission, open the student from Manage Program and click Reopen on that shift.
                   This policy applies to all EMR, EMT, AEMT, and Paramedic certification levels.
@@ -470,7 +470,6 @@ export default function FieldClinicalShiftSettings() {
             <Button 
               onClick={savePcrSettings}
               disabled={savePcrSettingsMutation.isPending || pcrSettingsLoading}
-              className="bg-green-600 hover:bg-green-700 text-white"
             >
               <Save className="h-4 w-4 mr-2" />
               {savePcrSettingsMutation.isPending ? "Saving..." : "Save PCR Policy Settings"}
@@ -480,10 +479,10 @@ export default function FieldClinicalShiftSettings() {
       </Card>
 
       {/* Isolated Skills Settings */}
-      <Card className="border-green-200 bg-green-50 dark:bg-green-900/10">
+      <Card>
         <CardHeader className="pb-4">
           <CardTitle className="text-lg flex items-center gap-2">
-            <Stethoscope className="h-5 w-5 text-green-600" />
+            <Stethoscope className="h-5 w-5 text-navy-800" />
             Isolated Skills Documentation Policy
           </CardTitle>
           <CardDescription>
@@ -527,7 +526,7 @@ export default function FieldClinicalShiftSettings() {
                       key={option.value}
                       className={`p-3 border rounded-lg cursor-pointer transition-all ${
                         allowedShiftTypes.includes(option.value)
-                          ? "border-green-300 bg-green-100 dark:bg-green-900/30"
+                          ? "border-navy-800 bg-slate-100"
                           : "border-gray-200 hover:border-gray-300"
                       }`}
                       onClick={() => toggleShiftType(option.value)}
@@ -548,8 +547,8 @@ export default function FieldClinicalShiftSettings() {
                 </div>
               </div>
               
-              <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
-                <p className="text-sm text-green-800 dark:text-green-300">
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <p className="text-sm text-slate-700">
                   <strong>Policy Effect:</strong> Students will see the isolated skills documentation option 
                   only for {allowedShiftTypes.length === 0 ? "no shift types" : allowedShiftTypes.join(", ")} shifts.
                   {allowedShiftTypes.length === 0 && " Please select at least one shift type."}
@@ -575,7 +574,6 @@ export default function FieldClinicalShiftSettings() {
             <Button 
               onClick={saveIsolatedSkillsSettings}
               disabled={saveIsolatedSkillsSettingsMutation.isPending || isolatedSkillsSettingsLoading}
-              className="bg-green-600 hover:bg-green-700 text-white"
             >
               <Save className="h-4 w-4 mr-2" />
               {saveIsolatedSkillsSettingsMutation.isPending ? "Saving..." : "Save Isolated Skills Policy"}
@@ -585,10 +583,10 @@ export default function FieldClinicalShiftSettings() {
       </Card>
 
       {/* Lab Assessment Settings */}
-      <Card className="border-purple-200 bg-purple-50 dark:bg-purple-900/10">
+      <Card>
         <CardHeader className="pb-4">
           <CardTitle className="text-lg flex items-center gap-2">
-            <Users className="h-5 w-5 text-purple-600" />
+            <Users className="h-5 w-5 text-navy-800" />
             Lab Assessment Input Policy
           </CardTitle>
           <CardDescription>
@@ -627,7 +625,7 @@ export default function FieldClinicalShiftSettings() {
                 key={option.value}
                 className={`p-4 border-2 rounded-lg cursor-pointer transition-all ${
                   labAssessmentMode === option.value
-                    ? "border-purple-300 bg-purple-100 dark:bg-purple-900/30"
+                    ? "border-slate-300 bg-slate-100 dark:bg-navy-950/30"
                     : "border-gray-200 hover:border-gray-300"
                 }`}
                 onClick={() => setLabAssessmentMode(option.value as "disabled" | "instructor" | "student" | "both")}
@@ -635,7 +633,7 @@ export default function FieldClinicalShiftSettings() {
                 <div className="flex items-start space-x-3">
                   <div className="flex-shrink-0 mt-1">
                     {labAssessmentMode === option.value ? (
-                      <CheckCircle className="h-5 w-5 text-purple-600" />
+                      <CheckCircle className="h-5 w-5 text-navy-800" />
                     ) : (
                       <div className="h-5 w-5 border-2 border-gray-300 rounded-full" />
                     )}
@@ -663,7 +661,7 @@ export default function FieldClinicalShiftSettings() {
             <Button 
               onClick={saveLabAssessmentSettings}
               disabled={saveLabAssessmentSettingsMutation.isPending || labAssessmentSettingsLoading}
-              className="bg-purple-600 hover:bg-purple-700 text-white"
+              className="bg-navy-800 hover:bg-navy-900 text-white"
             >
               <Save className="h-4 w-4 mr-2" />
               {saveLabAssessmentSettingsMutation.isPending ? "Saving..." : "Save Lab Assessment Policy"}
@@ -683,7 +681,7 @@ export default function FieldClinicalShiftSettings() {
                 Cohorts without one can sign up at any time.
               </p>
             </div>
-            <Button onClick={openCreateDialog} className="bg-blue-600 hover:bg-blue-700">
+            <Button onClick={openCreateDialog} className="bg-navy-800 hover:bg-navy-900">
               <Plus className="h-4 w-4 mr-2" />
               Create Signup Window
             </Button>
@@ -1010,7 +1008,7 @@ export default function FieldClinicalShiftSettings() {
                     <Button 
                       type="submit" 
                       disabled={saveWindowMutation.isPending}
-                      className="bg-blue-600 hover:bg-blue-700"
+                      className="bg-navy-800 hover:bg-navy-900"
                     >
                       {saveWindowMutation.isPending ? "Saving..." : editingWindow ? "Update Window" : "Create Window"}
                     </Button>

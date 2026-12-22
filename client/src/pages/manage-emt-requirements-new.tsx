@@ -306,7 +306,7 @@ export default function ManageEMTRequirements() {
         {/* Main Category Tabs */}
         <Tabs defaultValue="field-clinical" className="w-full">
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="field-clinical" className="bg-blue-50 data-[state=active]:bg-blue-600 data-[state=active]:text-white">
+            <TabsTrigger value="field-clinical" className="bg-slate-50 data-[state=active]:bg-navy-800 data-[state=active]:text-white">
               Field/Clinical
             </TabsTrigger>
             <TabsTrigger value="lab" className="bg-green-50 data-[state=active]:bg-green-600 data-[state=active]:text-white">
@@ -316,26 +316,26 @@ export default function ManageEMTRequirements() {
           
           {/* Field/Clinical Tab Content */}
           <TabsContent value="field-clinical" className="space-y-6">
-            <div className="bg-blue-50 dark:bg-blue-950 p-6 rounded-lg border border-blue-200 dark:border-blue-800">
-              <h3 className="text-xl font-semibold text-blue-900 dark:text-blue-100 mb-4">
+            <div className="bg-slate-50 dark:bg-navy-950 p-6 rounded-lg border border-slate-200 dark:border-navy-900">
+              <h3 className="text-xl font-semibold text-navy-950 dark:text-slate-100 mb-4">
                 Field/Clinical Requirements
               </h3>
-              <p className="text-blue-700 dark:text-blue-300 text-sm mb-6">
+              <p className="text-navy-900 dark:text-slate-300 text-sm mb-6">
                 These requirements must be completed during actual field ambulance shifts or clinical rotations with real patients.
               </p>
               
               <Tabs defaultValue="hours" className="w-full">
-                <TabsList className="grid w-full grid-cols-6 bg-blue-100 dark:bg-blue-900">
-                  <TabsTrigger value="hours" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">Hours</TabsTrigger>
-                  <TabsTrigger value="age" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">By Age</TabsTrigger>
-                  <TabsTrigger value="pathology" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">By Pathology</TabsTrigger>
-                  <TabsTrigger value="skills" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">Skills</TabsTrigger>
-                  <TabsTrigger value="cardiac" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">Cardiac</TabsTrigger>
-                  <TabsTrigger value="airway" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">Airway</TabsTrigger>
+                <TabsList className="grid w-full grid-cols-6 bg-slate-100 dark:bg-navy-950">
+                  <TabsTrigger value="hours" className="data-[state=active]:bg-navy-800 data-[state=active]:text-white">Hours</TabsTrigger>
+                  <TabsTrigger value="age" className="data-[state=active]:bg-navy-800 data-[state=active]:text-white">By Age</TabsTrigger>
+                  <TabsTrigger value="pathology" className="data-[state=active]:bg-navy-800 data-[state=active]:text-white">By Pathology</TabsTrigger>
+                  <TabsTrigger value="skills" className="data-[state=active]:bg-navy-800 data-[state=active]:text-white">Skills</TabsTrigger>
+                  <TabsTrigger value="cardiac" className="data-[state=active]:bg-navy-800 data-[state=active]:text-white">Cardiac</TabsTrigger>
+                  <TabsTrigger value="airway" className="data-[state=active]:bg-navy-800 data-[state=active]:text-white">Airway</TabsTrigger>
                 </TabsList>
                 
                 <TabsContent value="hours" className="space-y-4 mt-6">
-                  <h4 className="text-lg font-medium text-blue-900 dark:text-blue-100">Clinical Hours Requirements</h4>
+                  <h4 className="text-lg font-medium text-navy-950 dark:text-slate-100">Clinical Hours Requirements</h4>
                   <div className="grid grid-cols-2 gap-4">
                     {[
                       { key: "fieldAmbulance" as const, label: "Field: Ambulance" },
@@ -359,7 +359,7 @@ export default function ManageEMTRequirements() {
                 </TabsContent>
                 
                 <TabsContent value="age" className="space-y-4 mt-6">
-                  <h4 className="text-lg font-medium text-blue-900 dark:text-blue-100">Patient Assessment by Age Requirements</h4>
+                  <h4 className="text-lg font-medium text-navy-950 dark:text-slate-100">Patient Assessment by Age Requirements</h4>
                   <div className="grid grid-cols-2 gap-4">
                     {[
                       { key: "pediatric" as const, label: "Pediatric (0-18 years)" },
@@ -383,7 +383,7 @@ export default function ManageEMTRequirements() {
                 </TabsContent>
                 
                 <TabsContent value="pathology" className="space-y-4 mt-6">
-                  <h4 className="text-lg font-medium text-blue-900 dark:text-blue-100">Patient Assessment by Pathology Requirements</h4>
+                  <h4 className="text-lg font-medium text-navy-950 dark:text-slate-100">Patient Assessment by Pathology Requirements</h4>
                   <div className="grid grid-cols-2 gap-4">
                     {[
                       { key: "vitalSigns" as const, label: "Vital Signs (B/P, Pulse, Respirations)" },
@@ -406,7 +406,7 @@ export default function ManageEMTRequirements() {
                 </TabsContent>
                 
                 <TabsContent value="skills" className="space-y-4 mt-6">
-                  <h4 className="text-lg font-medium text-blue-900 dark:text-blue-100">EMT Skills (Field/Clinical)</h4>
+                  <h4 className="text-lg font-medium text-navy-950 dark:text-slate-100">EMT Skills (Field/Clinical)</h4>
                   <div className="grid grid-cols-2 gap-4">
                     {[
                       { key: "medicationAdministration" as const, label: "Medication Administration" },
@@ -428,7 +428,7 @@ export default function ManageEMTRequirements() {
                 </TabsContent>
                 
                 <TabsContent value="cardiac" className="space-y-4 mt-6">
-                  <h4 className="text-lg font-medium text-blue-900 dark:text-blue-100">Cardiac Skills (Field/Clinical)</h4>
+                  <h4 className="text-lg font-medium text-navy-950 dark:text-slate-100">Cardiac Skills (Field/Clinical)</h4>
                   <div className="grid grid-cols-2 gap-4">
                     {[
                       { key: "performingCPRAdult" as const, label: "Performing CPR: Adult" },
@@ -451,7 +451,7 @@ export default function ManageEMTRequirements() {
                 </TabsContent>
                 
                 <TabsContent value="airway" className="space-y-4 mt-6">
-                  <h4 className="text-lg font-medium text-blue-900 dark:text-blue-100">Airway Skills (Field/Clinical)</h4>
+                  <h4 className="text-lg font-medium text-navy-950 dark:text-slate-100">Airway Skills (Field/Clinical)</h4>
                   <div className="grid grid-cols-2 gap-4">
                     {[
                       { key: "ventilatingAdultBVM" as const, label: "Ventilating Adult with BVM" },

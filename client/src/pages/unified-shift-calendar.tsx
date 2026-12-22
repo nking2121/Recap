@@ -476,13 +476,13 @@ export default function UnifiedShiftCalendar() {
   const getShiftColor = (shift: any) => {
     switch (shift.shiftType) {
       case "clinical":
-        return "bg-blue-100 text-blue-800 border-blue-200";
+        return "bg-slate-100 text-navy-900 border-slate-200";
       case "field":
         return "bg-green-100 text-green-800 border-green-200";
       case "capstone":
         return "bg-orange-100 text-orange-800 border-orange-200";
       case "lab":
-        return "bg-purple-100 text-purple-800 border-purple-200";
+        return "bg-slate-100 text-navy-900 border-slate-200";
       default:
         return "bg-gray-100 text-gray-800 border-gray-200";
     }
@@ -523,11 +523,11 @@ export default function UnifiedShiftCalendar() {
            
            {/* Student enrollment summary */}
            {isStudent && studentId && enrolledShifts && (
-             <div className="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-               <div className="flex items-center gap-2 text-sm text-blue-800">
+             <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+               <div className="flex items-center gap-2 text-sm text-navy-900">
                  <Calendar className="w-4 h-4" />
                  <span className="font-medium">Your Enrollment Summary:</span>
-                 <Badge variant="outline" className="text-blue-700 border-blue-700">
+                 <Badge variant="outline" className="text-navy-900 border-navy-900">
                    {enrolledShifts.length} shift{enrolledShifts.length !== 1 ? 's' : ''} enrolled
                  </Badge>
                </div>
@@ -541,7 +541,7 @@ export default function UnifiedShiftCalendar() {
                <div className="flex items-center space-x-2">
                  <Button 
                    onClick={() => setIsCreateDialogOpen(true)}
-                   className="bg-blue-600 hover:bg-blue-700"
+                   className="bg-navy-800 hover:bg-navy-900"
                  >
                    <Plus className="w-4 h-4 mr-2" />
                    Create Shift
@@ -549,7 +549,7 @@ export default function UnifiedShiftCalendar() {
                  <Button 
                    onClick={() => setIsManageRotationsDialogOpen(true)}
                    variant="outline"
-                   className="border-purple-600 text-purple-600 hover:bg-purple-50"
+                   className="border-navy-800 text-navy-800 hover:bg-slate-50"
                  >
                    <Settings className="w-4 h-4 mr-2" />
                    Manage Rotations
@@ -596,7 +596,7 @@ export default function UnifiedShiftCalendar() {
            {isLoading ? (
              <div className="flex items-center justify-center py-12">
                <div className="text-center">
-                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
+                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-navy-800 mx-auto mb-4"></div>
                  <p className="text-muted-foreground">Loading shifts...</p>
                </div>
              </div>
@@ -622,7 +622,7 @@ export default function UnifiedShiftCalendar() {
                      <div 
                        key={day.toISOString()} 
                        className={`min-h-[120px] p-2 border rounded-lg ${
-                         isToday(day) ? "bg-blue-50 border-blue-200" : "bg-background"
+                         isToday(day) ? "bg-slate-50 border-slate-200" : "bg-background"
                        } ${!isSameMonth(day, currentDate) ? "opacity-50" : ""}`}
                      >
                        <div className="font-medium text-sm mb-2">
@@ -1059,7 +1059,6 @@ export default function UnifiedShiftCalendar() {
                         <Button 
                           onClick={() => signupMutation.mutate({ shiftId: selectedShift.id })}
                           disabled={signupMutation.isPending}
-                          className="bg-green-600 hover:bg-green-700"
                         >
                           {signupMutation.isPending ? "Signing Up..." : "Sign Up"}
                         </Button>
