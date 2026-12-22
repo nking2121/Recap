@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { PATHOLOGY_OPTIONS } from "@shared/pathologies";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -472,18 +473,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
                   render={() => (
                     <FormItem>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {[
-                          { value: "cardiac-arrest", label: "Cardiac Arrest" },
-                          { value: "cardiac-dysrhythmia", label: "Cardiac Dysrhythmia" },
-                          { value: "cardiac-patho", label: "Cardiac Patho/Complaint" },
-                          { value: "distressed-neonate", label: "Distressed Neonate" },
-                          { value: "neuro-patho", label: "Neuro Patho/Complaint" },
-                          { value: "ob-delivery", label: "OB Delivery Normal/Abnormal" },
-                          { value: "other-medical", label: "Other Medical Complaint" },
-                          { value: "psychiatric", label: "Psychiatric/Behavior" },
-                          { value: "respiratory-patho", label: "Respiratory Patho/Complaint" },
-                          { value: "trauma", label: "Trauma" }
-                        ].map((item) => (
+                        {PATHOLOGY_OPTIONS.map((item) => (
                           <FormField
                             key={item.value}
                             control={form.control}

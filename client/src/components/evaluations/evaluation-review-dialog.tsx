@@ -1,3 +1,4 @@
+import { formatPhone } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ export function EvaluationReviewDialog({ evaluation, studentName, onClose }: {
           <div className="flex items-start gap-2 p-3 bg-red-50 rounded border border-red-200 text-sm text-red-800">
             <Phone className="h-4 w-4 mt-0.5 shrink-0" />
             <div>
-              <p className="font-medium">The preceptor asked to be contacted: {evaluation.coordinatorPhoneNumber || "no phone number given"}</p>
+              <p className="font-medium">The preceptor asked to be contacted: {formatPhone(evaluation.coordinatorPhoneNumber) || "no phone number given"}</p>
               <p>The student never sees this request.</p>
             </div>
           </div>

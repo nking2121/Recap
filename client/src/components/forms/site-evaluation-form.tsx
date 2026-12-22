@@ -55,6 +55,8 @@ const CLINICAL_SITES = [
   "Other"
 ];
 
+const rating = z.number({ required_error: "Choose a rating", invalid_type_error: "Choose a rating" }).int().min(1).max(5);
+
 export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -63,20 +65,28 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
     resolver: zodResolver(insertSiteEvaluationSchema.extend({
       siteName: z.string().min(1, "Choose a site"),
       evaluatorName: z.string().trim().min(1, "Enter your name"),
+      // Nothing is picked ahead of time, so every rating is a real answer
+      overallRating: rating,
+      learningOpportunities: rating,
+      preceptorQuality: rating,
+      equipmentQuality: rating,
+      staffSupport: rating,
+      clinicalExposure: rating,
+      wouldRecommend: z.boolean({ required_error: "Choose Yes or No", invalid_type_error: "Choose Yes or No" }),
     })),
     defaultValues: {
       siteName: "",
       evaluatorName: "",
       evaluatorType: "student",
-      overallRating: 3,
-      learningOpportunities: 3,
-      preceptorQuality: 3,
-      equipmentQuality: 3,
-      staffSupport: 3,
-      clinicalExposure: 3,
+      overallRating: undefined,
+      learningOpportunities: undefined,
+      preceptorQuality: undefined,
+      equipmentQuality: undefined,
+      staffSupport: undefined,
+      clinicalExposure: undefined,
       comments: "",
       recommendations: "",
-      wouldRecommend: true
+      wouldRecommend: undefined,
     },
   });
 
@@ -116,7 +126,7 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
           <FormControl>
             <RadioGroup
               onValueChange={(value) => field.onChange(parseInt(value))}
-              value={field.value?.toString()}
+              value={field.value?.toString() ?? ""}
               className="flex space-x-6"
             >
               {[1, 2, 3, 4, 5].map((rating) => (
@@ -250,7 +260,7 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
                 <FormControl>
                   <RadioGroup
                     onValueChange={(value) => field.onChange(value === "true")}
-                    value={field.value?.toString()}
+                    value={field.value?.toString() ?? ""}
                     className="flex space-x-6"
                   >
                     <div className="flex items-center space-x-2">

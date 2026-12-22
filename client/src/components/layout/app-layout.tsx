@@ -1,7 +1,6 @@
 import { ReactNode, useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import Sidebar from "./sidebar";
-import { AIAssistant } from "@/components/ui/ai-assistant";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface AppLayoutProps {
@@ -43,7 +42,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   
   if (location.startsWith('/instructor')) {
     portalType = 'instructor';
-  } else if (location.startsWith('/admin') || location.startsWith('/manage') || location.startsWith('/cohort-requirements') || location.startsWith('/reports') || location.startsWith('/clinical-forms') || location.startsWith('/patients') || location.startsWith('/lab-results') || location.startsWith('/equipment') || location.startsWith('/shift-scheduling') || location.startsWith('/student-shift-scheduling') || location.startsWith('/field-clinical-shift-settings') || location.startsWith('/student-progress-report')) {
+  } else if (location.startsWith('/admin') || location.startsWith('/manage') || location.startsWith('/field-clinical-shift-settings')) {
     portalType = 'admin';
   } else if (location.startsWith('/unified-shift-calendar')) {
     portalType = 'student';
@@ -66,7 +65,6 @@ export default function AppLayout({ children }: AppLayoutProps) {
           {children}
         </div>
       </main>
-      <AIAssistant />
     </div>
   );
 }

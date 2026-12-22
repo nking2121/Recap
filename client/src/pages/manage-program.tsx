@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { formatPhone } from "@/lib/utils";
 import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -1133,7 +1134,7 @@ export default function ManageProgram() {
                         >
                           <div className="flex items-center justify-between gap-4">
                             <div className="flex min-w-0 items-center gap-4">
-                              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-green-100 text-green-700">
+                              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-navy-800">
                                 <GraduationCap className="h-5 w-5" />
                               </span>
                               <div className="min-w-0">
@@ -1268,7 +1269,7 @@ export default function ManageProgram() {
                               </h4>
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                                 {instructor.email && <span className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" />{instructor.email}</span>}
-                                {instructor.phone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{instructor.phone}</span>}
+                                {instructor.phone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{formatPhone(instructor.phone)}</span>}
                               </div>
                               <div className="flex items-center gap-2 mt-1">
                                 <Badge variant="outline" className="text-xs">

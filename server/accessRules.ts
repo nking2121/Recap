@@ -56,7 +56,6 @@ for (const path of ["/pcr-settings", "/isolated-skills-settings", "/lab-assessme
   "/cohorts/:cohortId/requirements", "/skill-steps/:skillName/:certificationLevel/:category"]) {
   accessRules.get(path, allow(signedIn));
 }
-accessRules.post("/ai/chat", allow(signedIn));
 
 // The shift calendar. Who is on each shift is admin only.
 for (const path of ["/shifts", "/shifts/available", "/unified-shifts"]) {

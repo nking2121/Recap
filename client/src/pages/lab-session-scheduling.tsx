@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PAGE, PAGE_HINT, PAGE_TITLE } from "@/components/layout/color-page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +14,7 @@ import { format, startOfMonth, endOfMonth, eachDayOfInterval, addMonths, subMont
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useOpenFromLink } from "@/hooks/use-open-from-link";
 import { useToast } from "@/hooks/use-toast";
+import { MonthCalendar } from "@/components/calendar/month-calendar";
 import { CalendarFilterBar, labFilters, useCalendarFilters } from "@/components/calendar-filters";
 import { useLabSessions, type LabSession } from "@/hooks/use-lab-sessions";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
@@ -198,15 +200,14 @@ export default function LabSessionScheduling() {
 
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className={PAGE}>
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <Beaker className="h-6 w-6 text-navy-800" />
+          <h1 className={PAGE_TITLE}>
             Lab Session Scheduling
           </h1>
-          <p className="text-gray-600 dark:text-gray-400">
+          <p className={PAGE_HINT}>
             Schedule skills training and simulation sessions for students
           </p>
         </div>
@@ -223,78 +224,13 @@ export default function LabSessionScheduling() {
 
       <CalendarFilterBar bar={bar} shown={thisMonth.filter(matches).length} total={thisMonth.length} noun="labs" month={format(currentDate, "MMMM")} />
 
-      {/* Calendar Navigation */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <h2 className="text-lg font-semibold">
-                {format(currentDate, "MMMM yyyy")}
-              </h2>
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentDate(subMonths(currentDate, 1))}
-                >
-                  <Calendar className="h-4 w-4 mr-1" />
-                  Previous
-                </Button>
-                <Button
-                  variant="outline" 
-                  size="sm"
-                  onClick={() => setCurrentDate(addMonths(currentDate, 1))}
-                >
-                  Next
-                  <Calendar className="h-4 w-4 ml-1" />
-                </Button>
-              </div>
-            </div>
-            <div className="text-sm text-gray-600 dark:text-gray-400">
-              {labSessions.length} lab sessions scheduled
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {/* Calendar Grid */}
-          <div className="grid grid-cols-7 gap-2">
-            {/* Headers */}
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => (
-              <div key={day} className="p-2 text-center text-sm font-medium text-gray-600 dark:text-gray-400">
-                {day}
-              </div>
-            ))}
-            
-            {/* Leading empty cells so the 1st lands on the right weekday */}
-            {Array.from({ length: getDay(monthStart) }).map((_, i) => (
-              <div key={`empty-${i}`} />
-            ))}
-
-            {/* Calendar Days */}
-            {monthDays.map(day => {
-              const dateKey = format(day, "yyyy-MM-dd");
-              const sessionsForDay = sessionsByDate[dateKey] || [];
-              const isCurrentMonth = isSameMonth(day, currentDate);
-              
-              return (
-                <div
-                  key={day.toISOString()}
-                  className={`
-                    min-h-[120px] p-2 border rounded-lg cursor-pointer transition-colors
-                    ${isCurrentMonth ? 'bg-white dark:bg-gray-800' : 'bg-gray-50 dark:bg-gray-700'}
-                    ${isToday(day) ? 'ring-2 ring-navy-600' : ''}
-                    hover:bg-gray-50 dark:hover:bg-gray-700
-                  `}
-                  onClick={() => openCreateDialog(dateKey)}
-                >
-                  <div className={`
-                    text-sm font-medium mb-1
-                    ${isCurrentMonth ? 'text-gray-900 dark:text-white' : 'text-gray-400'}
-                    ${isToday(day) ? 'text-navy-800 font-bold' : ''}
-                  `}>
-                    {format(day, "d")}
-                  </div>
-                  
+      <MonthCalendar
+        month={currentDate}
+        onMonthChange={setCurrentDate}
+        onDayClick={day => openCreateDialog(format(day, "yyyy-MM-dd"))}
+        renderDay={day => {
+          const sessionsForDay = sessionsByDate[format(day, "yyyy-MM-dd")] || [];
+          return (
                   <div className="space-y-1">
                     {sessionsForDay.slice(0, 3).map((session: any) => (
                       <div
@@ -318,12 +254,9 @@ export default function LabSessionScheduling() {
                       </div>
                     )}
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
+          );
+        }}
+      />
 
       {/* Create Lab Session Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>

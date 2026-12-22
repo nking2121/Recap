@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { PAGE, PAGE_HINT, PAGE_TITLE } from "@/components/layout/color-page";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import type { SignupWindow } from "@shared/schema";
 import { findSignupWindow, isShiftOpenTo, siteAssignsUnits } from "@shared/shiftPolicies";
+import { MonthCalendar } from "@/components/calendar/month-calendar";
 import { CalendarFilterBar, shiftFilters, useCalendarFilters } from "@/components/calendar-filters";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -93,7 +95,7 @@ export default function UnifiedShiftCalendar() {
   const { user, isAuthenticated } = useAuth();
   
   // Determine if user is accessing from admin portal or student portal
-  const isAdminPortal = location.startsWith('/admin') || location.startsWith('/manage') || location.startsWith('/cohort-requirements') || location.startsWith('/reports') || location.startsWith('/clinical-forms') || location.startsWith('/patients') || location.startsWith('/lab-results') || location.startsWith('/equipment') || location.startsWith('/shift-scheduling') || location.startsWith('/student-shift-scheduling') || location.startsWith('/field-clinical-shift-settings') || location.startsWith('/student-progress-report');
+  const isAdminPortal = location.startsWith('/admin') || location.startsWith('/manage') || location.startsWith('/field-clinical-shift-settings');
 
   // Student-specific state and data
   const isStudent = !isAdminPortal && user?.role === 'student';
@@ -478,9 +480,9 @@ export default function UnifiedShiftCalendar() {
       case "clinical":
         return "bg-slate-100 text-navy-900 border-slate-200";
       case "field":
-        return "bg-green-100 text-green-800 border-green-200";
+        return "bg-slate-200 text-slate-800 border-slate-300";
       case "capstone":
-        return "bg-orange-100 text-orange-800 border-orange-200";
+        return "bg-navy-100 text-navy-800 border-navy-200";
       case "lab":
         return "bg-slate-100 text-navy-900 border-slate-200";
       default:
@@ -505,14 +507,14 @@ export default function UnifiedShiftCalendar() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className={PAGE}>
              {/* Header */}
        <div className="flex items-center justify-between">
          <div>
-           <h1 className="text-3xl font-bold text-foreground">
+           <h1 className={PAGE_TITLE}>
              {isAdminPortal ? "Unified Shift Calendar" : isInstructor ? "Lab Session Calendar" : "Field & Clinical Shift Calendar"}
            </h1>
-           <p className="text-muted-foreground">
+           <p className={PAGE_HINT}>
              {isAdminPortal
                ? "Manage all clinical, field, and lab sessions in one place"
                : isInstructor
@@ -562,72 +564,15 @@ export default function UnifiedShiftCalendar() {
          </div>
        </div>
 
-      {/* Calendar Controls */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-4">
-          <Button
-            variant="outline"
-            onClick={() => setCurrentDate(subMonths(currentDate, 1))}
-          >
-            Previous
-          </Button>
-          
-          <h2 className="text-xl font-semibold">
-            {format(currentDate, "MMMM yyyy")}
-          </h2>
-          
-          <Button
-            variant="outline"
-            onClick={() => setCurrentDate(addMonths(currentDate, 1))}
-          >
-            Next
-          </Button>
-          
-
-        </div>
-
-      </div>
-
       <CalendarFilterBar bar={bar} shown={thisMonth.filter(matches).length} total={thisMonth.length} noun="shifts" month={format(currentDate, "MMMM")} />
 
-                    {/* Calendar Grid */}
-       <Card>
-         <CardContent className="p-6">
-           {isLoading ? (
-             <div className="flex items-center justify-center py-12">
-               <div className="text-center">
-                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-navy-800 mx-auto mb-4"></div>
-                 <p className="text-muted-foreground">Loading shifts...</p>
-               </div>
-             </div>
-           ) : (
-             <>
-               {/* Calendar Header */}
-               <div className="grid grid-cols-7 gap-1 mb-4">
-                 {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => (
-                   <div key={day} className="text-center font-medium text-sm text-muted-foreground p-2">
-                     {day}
-                   </div>
-                 ))}
-               </div>
-               
-               {/* Calendar Days */}
-               <div className="grid grid-cols-7 gap-1">
-                 {/* Empty cells so the 1st lands on the right weekday */}
-                 {Array.from({ length: getDay(monthStart) }, (_, i) => <div key={`empty-${i}`} />)}
-                 {monthDays.map(day => {
-                   const dayShifts = getShiftsForDay(day);
-                   
-                   return (
-                     <div 
-                       key={day.toISOString()} 
-                       className={`min-h-[120px] p-2 border rounded-lg ${
-                         isToday(day) ? "bg-slate-50 border-slate-200" : "bg-background"
-                       } ${!isSameMonth(day, currentDate) ? "opacity-50" : ""}`}
-                     >
-                       <div className="font-medium text-sm mb-2">
-                         {format(day, "d")}
-                       </div>
+      <MonthCalendar
+        month={currentDate}
+        onMonthChange={setCurrentDate}
+        extra={isLoading ? "Loading shifts..." : undefined}
+        renderDay={day => {
+          const dayShifts = getShiftsForDay(day);
+          return (
                        <div className="space-y-1">
                          {dayShifts.map((shift: any) => (
                            <div 
@@ -659,14 +604,9 @@ export default function UnifiedShiftCalendar() {
                            </div>
                          ))}
                        </div>
-                     </div>
-                   );
-                 })}
-               </div>
-             </>
-           )}
-         </CardContent>
-       </Card>
+          );
+        }}
+      />
 
       {/* Create Shift Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>

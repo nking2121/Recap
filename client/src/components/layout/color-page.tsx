@@ -3,6 +3,11 @@ import type { LucideIcon } from "lucide-react";
 import { SECTION_COLORS } from "@/components/shifts/section-bar";
 import { NavySection, NavyStatCard } from "@/components/layout/navy-theme";
 
+/** For pages laid out by hand: the same background, width and title as a ColorPage dashboard */
+export const PAGE = "min-h-screen space-y-6 bg-slate-300 px-4 py-8 [&>*]:mx-auto [&>*]:max-w-7xl";
+export const PAGE_TITLE = "text-2xl font-bold text-slate-900";
+export const PAGE_HINT = "text-slate-700";
+
 /** The colored page behind every form (dark) and dashboard (soft blue-gray). It shows at the sides and between the sections. */
 export function ColorPage({ title, description, media, action, dashboard, children }: {
   title: ReactNode;

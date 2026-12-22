@@ -8,6 +8,7 @@ import { CountTag, NavySection } from "@/components/layout/navy-theme";
 import type { GemsisReport } from "@/components/gemsis/gemsis-status-badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { SortOrderSelect, byDate, type SortOrder } from "@/components/sort-order-select";
 
 const PENDING_KEY = ["/api/gemsis-reports?status=pending"];
 
@@ -19,6 +20,7 @@ export function GemsisReviewCard() {
   // The report being declined, and the note going back to the student
   const [declining, setDeclining] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [order, setOrder] = useState<SortOrder>("newest");
 
   const review = useMutation({
     mutationFn: ({ id, approved, notes }: { id: string; approved: boolean; notes?: string }) =>
@@ -34,9 +36,10 @@ export function GemsisReviewCard() {
     onError: (error: Error) => toast({ title: "Review Not Saved", description: errorMessage(error), variant: "destructive" }),
   });
 
-  // Each student's reports together, oldest student first in line
+  // Each student's reports together, by upload date, newest or oldest first
   const byStudent = new Map<string, GemsisReport[]>();
-  for (const report of [...reports].reverse()) {
+  const sorted = [...reports].sort((a, b) => byDate(order)(new Date(a.uploadedAt).toISOString(), new Date(b.uploadedAt).toISOString()));
+  for (const report of sorted) {
     byStudent.set(report.studentId, [...(byStudent.get(report.studentId) ?? []), report]);
   }
 
@@ -47,6 +50,9 @@ export function GemsisReviewCard() {
       badge={!isLoading && <CountTag>{reports.length} waiting</CountTag>}
       className="space-y-4"
     >
+      {reports.length > 1 && (
+        <div className="flex justify-end"><SortOrderSelect value={order} onChange={setOrder} /></div>
+      )}
       {isLoading && <p className="py-4 text-center text-sm text-slate-500">Loading...</p>}
       {!isLoading && reports.length === 0 && (
         <p className="py-4 text-center text-sm text-slate-500">No GEMSIS reports waiting for review</p>

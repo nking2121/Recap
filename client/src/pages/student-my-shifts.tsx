@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { PAGE, PAGE_HINT, PAGE_TITLE } from "@/components/layout/color-page";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -843,12 +844,12 @@ export default function StudentMyShifts() {
   };
 
   return (
-    <div className="container mx-auto p-6">
-      <div className="mb-6">
+    <div className={PAGE}>
+      <div>
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">My Shifts</h1>
-            <p className="text-muted-foreground">
+            <h1 className={PAGE_TITLE}>My Shifts</h1>
+            <p className={PAGE_HINT}>
               Manage your clinical rotations, document patient encounters, and track your progress
             </p>
           </div>

@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import { PAGE, PAGE_HINT, PAGE_TITLE } from "@/components/layout/color-page";
 import { format, parseISO } from "date-fns";
 import { Calendar, CheckCircle, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -54,15 +55,15 @@ export default function InstructorMyLabShifts() {
   );
 
   return (
-    <div className="p-6 space-y-6">
+    <div className={PAGE}>
       <div>
-        <h1 className="text-2xl font-bold">My Lab Shifts</h1>
-        <p className="text-muted-foreground">Labs you signed up for or were assigned to teach</p>
+        <h1 className={PAGE_TITLE}>My Lab Shifts</h1>
+        <p className={PAGE_HINT}>Labs you signed up for or were assigned to teach</p>
       </div>
 
       <section className="space-y-4">
         <h2 className="text-xl font-semibold flex items-center gap-2">
-          <Calendar className="h-5 w-5 text-green-600" />
+          <Calendar className="h-5 w-5 text-navy-800" />
           Upcoming ({upcoming.length})
         </h2>
         {upcoming.map(session => sessionCard(session, true))}

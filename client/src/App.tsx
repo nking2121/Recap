@@ -7,21 +7,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import NotFound from "@/pages/not-found";
 import LoginPortal from "@/pages/login-portal";
-import Dashboard from "@/pages/dashboard";
 import AdminDashboard from "@/pages/admin-dashboard";
 import StudentDashboard from "@/pages/student-dashboard";
-import LabResults from "@/pages/lab-results";
-import ManageCohorts from "@/pages/manage-cohorts";
-import StudentShifts from "@/pages/student-shifts";
-import ShiftScheduling from "@/pages/shift-scheduling";
 import LabSessionScheduling from "@/pages/lab-session-scheduling";
 import InstructorShiftSignup from "@/pages/instructor-shift-signup";
 import { ManageAemtRequirements, ManageEmtRequirements, ManageParamedicRequirements, ManageRequirementSet } from "@/pages/manage-requirements";
 import ManageEmrRequirements from "@/pages/manage-emr-requirements";
-import Reports from "@/pages/reports";
 import AdminReports from "@/pages/admin-reports";
 import LabEvaluationForm from "@/pages/lab-evaluation-form";
-import ManageInstructors from "@/pages/manage-instructors";
 import ManageProgram from "@/pages/manage-program";
 import AdminStudentView from "@/pages/admin-student-view";
 
@@ -39,7 +32,6 @@ import RegistrationSuccess from "@/pages/registration-success";
 import Payment from "@/pages/payment";
 import PaymentDetails from "@/pages/payment-details";
 import PCRFormPage from "@/pages/pcr-form-page";
-import StudentShiftScheduling from "@/pages/student-shift-scheduling";
 import AdminShiftCalendar from "@/pages/admin-shift-calendar";
 import UnifiedShiftCalendar from "@/pages/unified-shift-calendar";
 import ProgramRegistration from "@/pages/program-registration";
@@ -96,14 +88,10 @@ function Router() {
             <Route path="/admin-dashboard" component={AdminDashboard} />
             <Route path="/manage-program" component={ManageProgram} />
             <Route path="/admin/student/:studentId" component={AdminStudentView} />
-            <Route path="/manage-cohorts" component={ManageCohorts} />
-            <Route path="/manage-instructors" component={ManageInstructors} />
 
             <Route path="/admin-shift-calendar" component={AdminShiftCalendar} />
             <Route path="/unified-shift-calendar" component={UnifiedShiftCalendar} />
-            <Route path="/student-shift-scheduling" component={StudentShiftScheduling} />
             <Route path="/lab-session-scheduling" component={LabSessionScheduling} />
-            <Route path="/shift-scheduling" component={ShiftScheduling} />
             <Route path="/field-clinical-shift-settings" component={FieldClinicalShiftSettings} />
             <Route path="/manage-paramedic-requirements" component={ManageParamedicRequirements} />
             <Route path="/manage-requirement-set" component={ManageRequirementSet} />
@@ -111,16 +99,12 @@ function Router() {
             <Route path="/manage-emt-requirements" component={ManageEmtRequirements} />
             <Route path="/manage-emr-requirements" component={ManageEmrRequirements} />
             <Route path="/instructor-lab-form" component={LabEvaluationForm} />
-            <Route path="/lab-results" component={LabResults} />
-            <Route path="/reports" component={Reports} />
             <Route path="/admin-reports" component={AdminReports} />
             
             {/* Admin-only Routes */}
             <Route path="/program-registration" component={ProgramRegistration} />
             
             {/* Legacy routes for backward compatibility */}
-            <Route path="/dashboard" component={Dashboard} />
-            <Route path="/student-shifts" component={StudentShifts} />
 
             <Route component={NotFound} />
           </Switch>

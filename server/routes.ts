@@ -9,7 +9,8 @@ import {
   ObjectStorageService,
   ObjectNotFoundError,
 } from "./objectStorage";
-import { getChatCompletion, type ChatMessage } from "./services/aiAssistant";
+import { buildEntryReport, entryReportWorkbook } from "./services/entryReports";
+import { isEntryReport } from "@shared/entryReports";
 import { generateStateFileReview, hasStateForm } from "./services/stateFileReview";
 import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
 import { z } from "zod";
@@ -3900,24 +3901,34 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   });
 
-  // AI Assistant Chat endpoint
-  app.post("/api/ai/chat", async (req, res) => {
+  // PCR, isolated skill and lab records for a cohort or one student, as a table or an Excel file
+  app.get("/api/reports/entries", async (req, res) => {
     try {
-      const { messages, userContext } = req.body;
-      
-      if (!messages || !Array.isArray(messages)) {
-        return res.status(400).json({ error: "Messages array is required" });
-      }
+      const { type, cohortId, studentId, begin, end, format } = req.query as Record<string, string | undefined>;
+      if (!type || !isEntryReport(type)) return res.status(400).json({ error: "Choose a report type" });
+      if (!cohortId) return res.status(400).json({ error: "Choose a cohort" });
+      const cohort = await storage.getCohort(cohortId);
+      if (!cohort) return res.status(404).json({ error: "Cohort not found" });
+      const isDate = (value?: string) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value);
+      if (!isDate(begin) || !isDate(end)) return res.status(400).json({ error: "Dates must be YYYY-MM-DD" });
 
-      const response = await getChatCompletion(messages as ChatMessage[], userContext);
-      
-      res.json({ 
-        message: response,
-        timestamp: new Date().toISOString()
-      });
+      // One student, or everyone still enrolled in the cohort
+      const enrollments = await storage.getCurrentEnrollmentsByCohort(cohortId);
+      const enrolled = enrollments.filter(e => !["withdrawn", "transferred"].includes(e.status)).map(e => e.studentId);
+      const studentIds = studentId ? [studentId] : enrolled;
+
+      const report = await buildEntryReport(type, { studentIds, begin: begin || undefined, end: end || undefined });
+      if (format !== "xlsx") return res.json(report);
+
+      const who = studentId ? (await storage.getUser(studentId))?.name ?? "Student" : cohort.name;
+      const dates = begin || end ? ` • ${begin || "start"} to ${end || programToday()}` : "";
+      const data = await entryReportWorkbook(report, `${who}${dates} • Created ${programToday()}`);
+      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      res.setHeader("Content-Disposition", `attachment; filename="${type}_${programToday()}.xlsx"`);
+      res.send(data);
     } catch (error) {
-      console.error("AI Chat error:", error);
-      res.status(500).json({ error: "Failed to get AI response" });
+      console.error("Entry report error:", error);
+      res.status(500).json({ error: "Failed to create the report" });
     }
   });
 

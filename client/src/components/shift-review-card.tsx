@@ -10,6 +10,7 @@ import { EvaluationRequestDialog } from "@/components/evaluations/evaluation-req
 import { EvaluationReviewDialog } from "@/components/evaluations/evaluation-review-dialog";
 import { shiftHasEnded } from "@/lib/shift-dates";
 import { cn } from "@/lib/utils";
+import { SortOrderSelect, byDate, type SortOrder } from "@/components/sort-order-select";
 import type { ShiftToAudit } from "@shared/shiftPolicies";
 import type { UnevaluatedShift } from "@shared/preceptorEvaluation";
 import { formatMoment } from "@shared/shiftTimes";
@@ -48,6 +49,7 @@ const matches = (row: ShiftRow, filter: Filter) =>
 export function ShiftReviewCard() {
   const [filter, setFilter] = useState<Filter>("all");
   const [cohortId, setCohortId] = useState("all");
+  const [order, setOrder] = useState<SortOrder>("newest");
   const [reviewing, setReviewing] = useState<any>(null);
   const [requesting, setRequesting] = useState<UnevaluatedShift | null>(null);
 
@@ -92,12 +94,11 @@ export function ShiftReviewCard() {
       if (!shiftHasEnded(m.shiftDate, m.startTime, m.endTime)) continue;
       rowFor(m.studentId, m.shiftId, m).missingEvaluation = m;
     }
-    // Preceptors who asked to be contacted first, then newest shifts
+    // By shift date, newest or oldest first, as the admin picks
     return Array.from(byShift.values()).sort((a, b) =>
-      Number(!!b.evaluationToReview?.contactCoordinator) - Number(!!a.evaluationToReview?.contactCoordinator)
-      || b.shiftDate.localeCompare(a.shiftDate)
+      byDate(order)(a.shiftDate, b.shiftDate)
       || a.studentName.localeCompare(b.studentName));
-  }, [audits.data, evaluations.data]);
+  }, [audits.data, evaluations.data, order]);
 
   // Cohorts to pick from: active ones, plus any older cohort that still has shifts here
   const cohortOptions = useMemo(() => {
@@ -147,6 +148,8 @@ export function ShiftReviewCard() {
             </button>
           ))}
         </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+        <SortOrderSelect value={order} onChange={setOrder} />
         <Select value={cohortId} onValueChange={setCohortId}>
           <SelectTrigger className="w-full bg-white lg:w-64" aria-label="Cohort">
             <SelectValue />
@@ -158,6 +161,7 @@ export function ShiftReviewCard() {
             ))}
           </SelectContent>
         </Select>
+        </div>
       </div>
 
       {!loading && shown.length === 0 && (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PAGE, PAGE_HINT, PAGE_TITLE } from "@/components/layout/color-page";
 import { useRoute, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -260,15 +261,14 @@ export default function AdminStudentView() {
   if (!studentId) return null;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className={PAGE}>
       {/* Header */}
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="sm" onClick={() => setLocation(shiftToAudit ? "/admin" : "/manage-program?tab=cohorts")}>
           <ArrowLeft className="h-4 w-4 mr-2" /> Back
         </Button>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <User className="h-6 w-6 text-navy-800" />
+          <h1 className={PAGE_TITLE}>
             {student ? `${student.firstName || ""} ${student.lastName || ""}`.trim() || student.name || student.username : "Loading..."}
           </h1>
           <div className="flex items-center gap-3 mt-1 text-sm text-muted-foreground flex-wrap">

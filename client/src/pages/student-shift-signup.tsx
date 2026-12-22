@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { MonthCalendar } from "@/components/calendar/month-calendar";
+import { ColorPage } from "@/components/layout/color-page";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -98,77 +100,15 @@ export default function StudentShiftSignup() {
     return shift.scheduledStudents?.some((student: any) => student.id === studentId);
   };
 
-  // Determine if shift is at EMS site vs Hospital site
-  const isEMSSite = (shift: any) => {
-    // First check if title indicates EMS vs ER/Hospital
-    if (shift.title && shift.title.toLowerCase().includes('ems')) {
-      return true;
-    }
-    if (shift.title && (shift.title.toLowerCase().includes('er') || shift.title.toLowerCase().includes('icu'))) {
-      return false;
-    }
-    
-    // Fallback to location-based detection for our sample data
-    const location = shift.location || '';
-    const emsKeywords = ['AMR', 'Fire Department', 'EMS', 'Ambulance Service', 'Station'];
-    return emsKeywords.some(keyword => location.includes(keyword));
-  };
-
-  // Get color classes based on site type and status
+  // Signed up, open, or full, the same for every site
   const getShiftColorClasses = (shift: any) => {
-    const isSignedUp = isStudentSignedUp(shift);
-    const hasSlots = hasAvailableSlots(shift);
-    const isEMS = isEMSSite(shift);
-
-    if (isSignedUp) {
-      return isEMS 
-        ? "bg-green-100 text-green-800 border-green-200" 
-        : "bg-emerald-100 text-emerald-800 border-emerald-200";
-    }
-    
-    if (hasSlots) {
-      return isEMS 
-        ? "bg-orange-100 text-orange-800 border-orange-200" 
-        : "bg-slate-100 text-navy-900 border-slate-200";
-    }
-    
-    return "bg-gray-100 text-gray-600 border-gray-200";
+    if (isStudentSignedUp(shift)) return "bg-navy-800 text-white border-navy-800";
+    if (hasAvailableSlots(shift)) return "bg-white text-navy-900 border-navy-400";
+    return "bg-slate-100 text-slate-500 border-slate-200";
   };
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Find Shifts</h1>
-          <p className="text-muted-foreground">Browse and sign up for available clinical shifts</p>
-        </div>
-        
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentDate(subMonths(currentDate, 1))}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentDate(new Date())}
-          >
-            Today
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentDate(addMonths(currentDate, 1))}
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
+    <ColorPage dashboard title="Find Shifts" description="Browse and sign up for available clinical shifts">
       {/* Filters and Legend */}
       <Card>
         <CardContent className="p-4">
@@ -201,63 +141,23 @@ export default function StudentShiftSignup() {
               </div>
             </div>
             
-            {/* Color Legend */}
-            <div className="flex items-center gap-4 text-xs">
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-orange-200 border border-orange-300"></div>
-                <span>EMS Sites</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-slate-200 border border-slate-300"></div>
-                <span>Hospitals</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-green-200 border border-green-300"></div>
-                <span>Enrolled</span>
-              </div>
+            {/* What each look means */}
+            <div className="flex items-center gap-4 text-xs text-slate-600">
+              <div className="flex items-center gap-1.5"><div className="h-3 w-3 rounded border border-navy-400 bg-white" />Open</div>
+              <div className="flex items-center gap-1.5"><div className="h-3 w-3 rounded border border-slate-200 bg-slate-100" />Full</div>
+              <div className="flex items-center gap-1.5"><div className="h-3 w-3 rounded bg-navy-800" />Signed up</div>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Current Month Display */}
-      <div className="text-center">
-        <h2 className="text-2xl font-semibold">{format(currentDate, "MMMM yyyy")}</h2>
-      </div>
-
-      {/* Calendar Grid */}
-      <div className="bg-white rounded-lg border overflow-hidden">
-        {/* Week Headers */}
-        <div className="grid grid-cols-7 border-b bg-gray-50">
-          {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((day) => (
-            <div key={day} className="p-3 text-center font-medium text-gray-700 border-r last:border-r-0">
-              {day.slice(0, 3)}
-            </div>
-          ))}
-        </div>
-
-        {/* Calendar Days */}
-        <div className="grid grid-cols-7">
-          {isLoading ? (
-            <div className="col-span-7 p-8 text-center text-gray-500">
-              Loading available shifts...
-            </div>
-          ) : (
-            monthDays.map((day, index) => {
-              const shiftsForDay = getShiftsForDay(day);
-              const isCurrentDay = isToday(day);
-              const isInCurrentMonth = day.getMonth() === currentDate.getMonth();
-
-              return (
-                <div
-                  key={index}
-                  className={`min-h-[120px] p-2 border-r border-b last:border-r-0 ${
-                    !isInCurrentMonth ? "bg-gray-50 text-gray-400" : "bg-white"
-                  } ${isCurrentDay ? "bg-slate-50" : ""}`}
-                >
-                  <div className={`text-sm font-medium mb-2 ${isCurrentDay ? "text-navy-800" : ""}`}>
-                    {day.getDate()}
-                  </div>
+      <MonthCalendar
+        month={currentDate}
+        onMonthChange={setCurrentDate}
+        extra={isLoading ? "Loading available shifts..." : undefined}
+        renderDay={day => {
+          const shiftsForDay = getShiftsForDay(day);
+          return (
                   <div className="space-y-1">
                     {shiftsForDay.map((shift: any) => {
                       const hasSlots = hasAvailableSlots(shift);
@@ -269,8 +169,8 @@ export default function StudentShiftSignup() {
                           className={`text-xs p-1 rounded cursor-pointer hover:shadow-sm transition-shadow border ${getShiftColorClasses(shift)}`}
                           onClick={() => setSelectedShift(shift)}
                         >
-                          <div className="font-medium truncate">{shift.location}</div>
-                          <div className="text-[10px] truncate opacity-80">{shift.title}</div>
+                          <div className="font-medium truncate">{shift.title}</div>
+                          <div className="text-[10px] truncate opacity-80">{shift.location}</div>
                           <div className="flex items-center space-x-1 text-[10px]">
                             <Clock className="w-3 h-3" />
                             <span>{shift.startTime}-{shift.endTime}</span>
@@ -280,21 +180,18 @@ export default function StudentShiftSignup() {
                             <span>{shift.scheduledStudents?.length || 0}/{shift.studentSlots}</span>
                           </div>
                           {isSignedUp && (
-                            <div className="flex items-center space-x-1 text-[10px] text-green-600">
+                            <div className="flex items-center space-x-1 text-[10px] font-semibold">
                               <CheckCircle className="w-3 h-3" />
-                              <span>Enrolled</span>
+                              <span>Signed up</span>
                             </div>
                           )}
                         </div>
                       );
                     })}
                   </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
+          );
+        }}
+      />
 
       {/* Shift Detail Modal */}
       {selectedShift && (
@@ -402,6 +299,6 @@ export default function StudentShiftSignup() {
           </DialogContent>
         </Dialog>
       )}
-    </div>
+    </ColorPage>
   );
 }

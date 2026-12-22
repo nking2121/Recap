@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { PAGE, PAGE_HINT, PAGE_TITLE } from "@/components/layout/color-page";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -369,17 +370,14 @@ export default function FieldClinicalShiftSettings() {
       return { status: "Closed", color: "bg-red-100 text-red-800" };
     }
     
-    return { status: "Open", color: "bg-green-100 text-green-800" };
+    return { status: "Open", color: "bg-navy-800 text-white" };
   };
 
   return (
-    <div className="space-y-6">
+    <div className={PAGE}>
       <div>
-        <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-2">
-          <Clock className="h-8 w-8 text-navy-800" />
-          Shift Settings
-        </h1>
-        <p className="text-gray-600 mt-1">Configure global policies and signup windows for field and clinical shifts</p>
+        <h1 className={PAGE_TITLE}>Shift Settings</h1>
+        <p className={PAGE_HINT}>Configure global policies and signup windows for field and clinical shifts</p>
       </div>
 
       <Tabs defaultValue={new URLSearchParams(window.location.search).get("tab") ?? "policies"} className="w-full">
@@ -642,7 +640,7 @@ export default function FieldClinicalShiftSettings() {
                     <div className="flex items-center space-x-2">
                       <span className="font-medium text-sm">{option.label}</span>
                       {option.recommended && (
-                        <Badge variant="secondary" className="text-xs bg-green-100 text-green-800">
+                        <Badge variant="secondary" className="text-xs bg-slate-100 text-navy-800">
                           Recommended
                         </Badge>
                       )}

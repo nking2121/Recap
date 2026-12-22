@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { PAGE, PAGE_HINT, PAGE_TITLE } from "@/components/layout/color-page";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +18,7 @@ import { Calendar, CalendarClock, Plus, Clock, MapPin, Users, User, X, Graduatio
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMonths, subMonths, isToday, isSameMonth } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShiftAssignments, type ShiftSignup } from "@/components/shifts/shift-assignments";
+import { MonthCalendar } from "@/components/calendar/month-calendar";
 import { CalendarFilterBar, shiftFilters, useCalendarFilters } from "@/components/calendar-filters";
 import { GoogleMapsLink } from "@/components/shifts/google-maps-link";
 import { useOpenFromLink } from "@/hooks/use-open-from-link";
@@ -545,8 +547,8 @@ export default function AdminShiftCalendar() {
   const getShiftTypeColor = (shiftType: string) => {
     switch (shiftType) {
       case "clinical": return "bg-navy-600";
-      case "field": return "bg-green-500";
-      case "capstone": return "bg-orange-500";
+      case "field": return "bg-slate-600";
+      case "capstone": return "bg-navy-400";
       case "lab": return "bg-navy-600";
       default: return "bg-gray-500";
     }
@@ -556,8 +558,8 @@ export default function AdminShiftCalendar() {
   const getOpenShiftColor = (shiftType: string) => {
     switch (shiftType) {
       case "clinical": return "border-navy-600 bg-slate-50 text-navy-900";
-      case "field": return "border-green-600 bg-green-50 text-green-800";
-      case "capstone": return "border-orange-500 bg-orange-50 text-orange-800";
+      case "field": return "border-slate-500 bg-slate-50 text-slate-800";
+      case "capstone": return "border-navy-400 bg-navy-50 text-navy-800";
       case "lab": return "border-navy-600 bg-slate-50 text-navy-900";
       default: return "border-gray-500 bg-gray-50 text-gray-800";
     }
@@ -570,14 +572,14 @@ export default function AdminShiftCalendar() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className={PAGE}>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">
+          <h1 className={PAGE_TITLE}>
             Student Shift Calendar
           </h1>
-          <p className="text-muted-foreground">
+          <p className={PAGE_HINT}>
             Manage all clinical, field, and lab sessions in one place
           </p>
         </div>
@@ -629,73 +631,17 @@ export default function AdminShiftCalendar() {
 
                  {/* Calendar View */}
          <div className="space-y-6">
-          {/* Calendar Controls */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-                             <Button
-                 variant="outline"
-                 onClick={() => setCurrentDate(subMonths(currentDate, 1))}
-               >
-                 Previous
-               </Button>
-               
-               <h2 className="text-xl font-semibold">
-                 {format(currentDate, "MMMM yyyy")}
-               </h2>
-               
-               <Button
-                 variant="outline"
-                 onClick={() => setCurrentDate(addMonths(currentDate, 1))}
-               >
-                 Next
-               </Button>
-            </div>
-
-          </div>
-
           <CalendarFilterBar bar={bar} shown={thisMonth.filter(matches).length} total={thisMonth.length} noun="shifts" month={format(currentDate, "MMMM")} />
 
-                     {/* Calendar Grid */}
-           <Card>
-             <CardContent className="p-6">
-               <div className="grid grid-cols-7 gap-1">
-                 {/* Day headers - Calculate based on actual month */}
-                 {(() => {
-                   // Get the first day of the month to determine which day of week it starts on
-                   const firstDayOfMonth = startOfMonth(currentDate);
-                   const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-                   
-                   // Create array starting from the correct day of week
-                   const headerDays = [];
-                   for (let i = 0; i < 7; i++) {
-                     const dayIndex = (firstDayOfMonth.getDay() + i) % 7;
-                     headerDays.push(dayNames[dayIndex]);
-                   }
-                   
-                   return headerDays.map((day, index) => (
-                     <div key={index} className="p-2 text-center font-medium text-sm text-muted-foreground">
-                       {day}
-                     </div>
-                   ));
-                 })()}
-                 
-                 {/* Calendar days */}
-                 {calendarDays.map((day, index) => {
-                   const shifts = getShiftsForDay(day);
-                   const shiftCount = getShiftCountForDay(day);
-                   
-                   return (
-                     <div
-                       key={index}
-                       className={`min-h-[120px] p-2 border rounded-lg ${
-                         isToday(day) ? "bg-slate-50 border-slate-200" : ""
-                       } ${isSameMonth(day, currentDate) ? "" : "text-muted-foreground"}`}
-                     >
-                       <div className="text-sm font-medium mb-2">
-                         {format(day, "d")}
-                       </div>
-                       
-                                               {/* Shift indicators */}
+          <MonthCalendar
+            month={currentDate}
+            onMonthChange={setCurrentDate}
+            renderDay={day => {
+              const shifts = getShiftsForDay(day);
+              const shiftCount = getShiftCountForDay(day);
+              return (
+                <>
+                       {/* Shift indicators */}
                         {shifts.map((shift: any, shiftIndex: number) => {
                           const { signups, slots, isFull } = getSignupInfo(shift);
                           const look = signups.length > 0
@@ -741,12 +687,10 @@ export default function AdminShiftCalendar() {
                            {shiftCount} shift{shiftCount !== 1 ? 's' : ''}
                          </Badge>
                        )}
-                     </div>
-                   );
-                 })}
-               </div>
-             </CardContent>
-           </Card>
+                </>
+              );
+            }}
+          />
          </div>
        </div>
 
