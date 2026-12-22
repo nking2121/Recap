@@ -91,7 +91,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         items: [
           { label: "Vital Signs (B/P, Pulse, Respirations)", category: "pathology", subcategory: "vital signs", minimum: 20, progress: [] },
           { label: "Transports", category: "pathology", subcategory: "transports", minimum: 10, progress: [] },
-          { label: "GEMSIS Elite PCRs", category: "pathology", subcategory: "gemsis elite pcrs", minimum: 10, progress: [] },
+          { label: "GEMSIS Elite PCRs", category: "pathology", subcategory: "gemsis elite pcrs", minimum: 10, progress: ["gemsisPcrs"] },
         ],
       },
       {
@@ -312,7 +312,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "Medication Administration", category: "medication", subcategory: "medication administration", minimum: 1, progress: ["imInjection", "intranasalMedication", "intraosseousMedication", "ivBolusMedication", "otherMedicationAdmin"] },
           { label: "Establishing IV Access", category: "medication", subcategory: "establishing iv access", minimum: 10, progress: ["ivAccess"] },
           { label: "Establishing IO Access", category: "medication", subcategory: "establishing io access", minimum: null, progress: ["ioAccess"] },
-          { label: "GEMSIS Elite PCRs", category: "pathology", subcategory: "gemsis elite pcrs", minimum: 20, progress: [] },
+          { label: "GEMSIS Elite PCRs", category: "pathology", subcategory: "gemsis elite pcrs", minimum: 20, progress: ["gemsisPcrs"] },
           { label: "Inserting Supraglottic Airway", category: "airway", subcategory: "inserting supraglottic airway", minimum: null, progress: ["supraglotticAirway"] },
           { label: "Venous Blood Sampling (Labs)", category: "medication", subcategory: "venous blood sampling", minimum: null, progress: ["venousBloodSamplingLabs"] },
           { label: "Waveform Capnography", category: "airway", subcategory: "waveform capnography", minimum: null, progress: ["waveformCapnography"] },
@@ -435,7 +435,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
           { label: "Medication Administration", category: "medication", subcategory: "medication administration", minimum: 1, progress: ["imInjection", "intranasalMedication", "intraosseousMedication", "ivBolusMedication", "otherMedicationAdmin"] },
           { label: "Establishing IV Access", category: "medication", subcategory: "establishing iv access", minimum: 10, progress: ["ivAccess"] },
           { label: "Establishing IO Access", category: "medication", subcategory: "establishing io access", minimum: null, progress: ["ioAccess"] },
-          { label: "GEMSIS Elite PCRs", category: "pathology", subcategory: "gemsis elite pcrs", minimum: 30, progress: [] },
+          { label: "GEMSIS Elite PCRs", category: "pathology", subcategory: "gemsis elite pcrs", minimum: 30, progress: ["gemsisPcrs"] },
           { label: "Inserting Supraglottic Airway", category: "airway", subcategory: "inserting supraglottic airway", minimum: null, progress: ["supraglotticAirway"] },
           { label: "Venous Blood Sampling (Labs)", category: "medication", subcategory: "venous blood sampling", minimum: null, progress: ["venousBloodSamplingLabs"] },
           { label: "Waveform Capnography", category: "airway", subcategory: "waveform capnography", minimum: null, progress: ["waveformCapnography"] },
@@ -563,7 +563,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         title: "Clinical Field Internship (Capstone)",
         items: [
           { label: "ALS Team Leads during Capstone", category: "capstone", subcategory: "als_team_leads_capstone", minimum: 20, progress: ["successfullyLedALSCalls"] },
-          { label: "GEMSIS Elite PCRs (Capstones)", category: "skills", subcategory: "gemsis_elite_pcrs_capstones", minimum: 20, progress: [], printedIn: "skills" },
+          { label: "GEMSIS Elite PCRs (Capstones)", category: "skills", subcategory: "gemsis_elite_pcrs_capstones", minimum: 20, progress: ["gemsisPcrs"], printedIn: "skills" },
         ],
       },
       {
@@ -717,7 +717,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         title: "Clinical Field Internship (Capstone)",
         items: [
           { label: "ALS Team Leads during Capstone", category: "capstone", subcategory: "als_team_leads_capstone", minimum: 25, progress: ["successfullyLedALSCalls"] },
-          { label: "GEMSIS Elite PCRs (Capstones)", category: "skills", subcategory: "gemsis_elite_pcrs_capstones", minimum: 25, progress: [], printedIn: "skills" },
+          { label: "GEMSIS Elite PCRs (Capstones)", category: "skills", subcategory: "gemsis_elite_pcrs_capstones", minimum: 25, progress: ["gemsisPcrs"], printedIn: "skills" },
         ],
       },
       {
@@ -890,7 +890,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
         title: "Skills Completed",
         items: [
           { label: "Vital Signs (B/P, Pulse, Respirations)", category: "pathology", subcategory: "vital signs", minimum: null, progress: [] },
-          { label: "GEMSIS Elite PCRs", category: "pathology", subcategory: "gemsis elite pcrs", minimum: null, progress: [] },
+          { label: "GEMSIS Elite PCRs", category: "pathology", subcategory: "gemsis elite pcrs", minimum: null, progress: ["gemsisPcrs"] },
         ],
       },
       {

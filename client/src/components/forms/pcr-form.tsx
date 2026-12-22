@@ -15,6 +15,7 @@ import { callTimeLabel } from "@shared/shiftPolicies";
 import { AGE_UNITS, patientAgeProblem } from "@shared/patientAge";
 import { hasReading, readVitals, writeVitals } from "@shared/vitalSigns";
 import { Activity, Ambulance, ChevronDown, ClipboardList, NotebookPen, Stethoscope, Syringe, User } from "lucide-react";
+import { SUBMIT_ON_DARK } from "@/components/layout/navy-theme";
 
 // Schema that works with both complex tracking and server requirements
 const pcrSchema = z.object({
@@ -633,7 +634,7 @@ export default function PCRForm({ onSubmit, onCancel, initialData, isSubmitting,
             <Button type="button" variant="outline" onClick={onCancel}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" className={SUBMIT_ON_DARK} disabled={isSubmitting}>
               Submit PCR
             </Button>
           </div>

@@ -16,6 +16,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { CheckCircle, ClipboardList, Send, ArrowLeft, XCircle } from "lucide-react";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { findShiftSkill } from "@shared/shiftSkills";
+import { SUBMIT_ON_DARK } from "@/components/layout/navy-theme";
 
 const schema = z.object({
   skillName: z.string().min(1, "Choose a skill"),
@@ -257,7 +258,7 @@ export default function IsolatedSkillsForm() {
             <Button type="button" variant="outline" onClick={onCancel}>
               {!reportId && submittedSkills.length > 0 ? "Done" : "Cancel"}
             </Button>
-            <Button type="submit" disabled={submitMutation.isPending}>
+            <Button type="submit" className={SUBMIT_ON_DARK} disabled={submitMutation.isPending}>
               <Send className="h-4 w-4 mr-2" />
               {reportId ? "Update" : "Submit"} Skill
             </Button>

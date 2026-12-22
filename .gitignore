@@ -7,3 +7,6 @@ vite.config.ts.*
 *.tar.gz.config/
 .env
 .pgdata
+
+# Files students upload when RECAP runs on this computer
+uploads/

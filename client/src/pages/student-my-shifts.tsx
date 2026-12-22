@@ -28,7 +28,6 @@ import {
   File,
   Trash2
 } from "lucide-react";
-import { ObjectUploader } from "@/components/ObjectUploader";
 import { EvaluationDetails } from "@/components/evaluations/evaluation-details";
 import { PCRViewDialog } from "@/components/pcr/pcr-view-dialog";
 import { SectionBar } from "@/components/shifts/section-bar";
@@ -83,12 +82,6 @@ export default function StudentMyShifts() {
     queryKey: ["/api/isolated-skills-settings"],
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
-  });
-
-  // Fetch GEMSIS Reports for the selected shift
-  const { data: gemsisReports = [], refetch: refetchGemsisReports } = useQuery({
-    queryKey: ["/api/gemsis-reports/shift", selectedShift?.id],
-    enabled: !!selectedShift?.id,
   });
 
   // Fetch PCRs for the selected shift and current student
@@ -173,61 +166,6 @@ export default function StudentMyShifts() {
   }, [shouldOpenModal, shiftIdParam, enrolledShifts, setLocation, refetchPreceptorEvaluations, refetchShiftPCRs, refetchShiftIsolatedSkills]);
 
 
-
-  // Helper functions for GEMSIS Reports
-  const handleGemsisUploadParameters = async () => {
-    try {
-      const response = await fetch("/api/objects/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      const data = await response.json();
-      return {
-        method: "PUT" as const,
-        url: data.uploadURL,
-      };
-    } catch (error) {
-      console.error("Error getting upload parameters:", error);
-      throw error;
-    }
-  };
-
-  const handleGemsisUploadComplete = async (result: any) => {
-    if (!selectedShift || result.successful.length === 0) return;
-
-    const uploadedFile = result.successful[0];
-    try {
-      const response = await fetch("/api/gemsis-reports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          shiftId: selectedShift.id,
-          fileName: uploadedFile.name,
-          filePath: uploadedFile.uploadURL,
-          uploadDate: new Date().toISOString(),
-        }),
-      });
-
-      if (response.ok) {
-        refetchGemsisReports();
-      }
-    } catch (error) {
-      console.error("Error saving GEMSIS report:", error);
-    }
-  };
-
-  const handleDeleteGemsisReport = async (reportId: string) => {
-    try {
-      const response = await fetch(`/api/gemsis-reports/${reportId}`, {
-        method: "DELETE",
-      });
-      if (response.ok) {
-        refetchGemsisReports();
-      }
-    } catch (error) {
-      console.error("Error deleting GEMSIS report:", error);
-    }
-  };
 
   // The contents are only included once an admin has reviewed the evaluation
   const getShiftEvaluation = (shiftId: string) =>
@@ -898,86 +836,6 @@ export default function StudentMyShifts() {
             </div>
             )}
 
-            {/* GEMSIS Reports Section - Only for Leadership Field Rotations */}
-            {shift.type === 'leadership_shift' && (
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <h4 className="font-medium flex items-center gap-2">
-                    <File className="h-4 w-4 text-navy-800" />
-                    GEMSIS Reports
-                  </h4>
-                  {(docOpen) && (
-                    <ObjectUploader
-                      maxNumberOfFiles={5}
-                      maxFileSize={10485760} // 10MB
-                      onGetUploadParameters={handleGemsisUploadParameters}
-                      onComplete={handleGemsisUploadComplete}
-                      buttonClassName="bg-navy-800 hover:bg-navy-900"
-                    >
-                      <Upload className="h-4 w-4 mr-2" />
-                      Upload Files
-                    </ObjectUploader>
-                  )}
-                  {docClosed && (
-                    <Button size="sm" disabled className="cursor-not-allowed">
-                      <Lock className="h-4 w-4 mr-2" />
-                      {docLocked ? "Documentation Locked" : "Documentation Closed"}
-                    </Button>
-                  )}
-                  {shift.status === "upcoming" && (
-                    <Button size="sm" disabled className="cursor-not-allowed">
-                      <Clock className="h-4 w-4 mr-2" />
-                      Available During Shift
-                    </Button>
-                  )}
-                </div>
-                
-                {Array.isArray(gemsisReports) && gemsisReports.length > 0 ? (
-                  <div className="space-y-2">
-                    {gemsisReports.map((report: any) => (
-                      <div key={report.id} className="flex items-center justify-between p-3 border rounded-lg bg-gray-50 dark:bg-gray-900">
-                        <div className="flex items-center gap-3">
-                          <File className="h-4 w-4 text-navy-800" />
-                          <div>
-                            <div className="font-medium text-sm">{report.fileName}</div>
-                            <div className="text-xs text-muted-foreground">
-                              Uploaded {new Date(report.uploadDate).toLocaleDateString()}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button variant="ghost" size="sm" asChild>
-                            <a href={report.filePath} target="_blank" rel="noopener noreferrer">
-                              <Eye className="h-4 w-4" />
-                            </a>
-                          </Button>
-                          {(docOpen) && (
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              onClick={() => handleDeleteGemsisReport(report.id)}
-                              className="text-red-600 hover:text-red-700"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center p-6 border-2 border-dashed rounded-lg">
-                    <File className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">
-                      {shift.status === "upcoming" 
-                        ? "GEMSIS reports will be available during the shift"
-                        : "No GEMSIS reports uploaded yet"
-                      }
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </DialogContent>
       </Dialog>

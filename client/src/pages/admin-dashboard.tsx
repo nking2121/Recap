@@ -4,6 +4,7 @@ import { GraduationCap, Users } from "lucide-react";
 import { ColorPage, StatCard } from "@/components/layout/color-page";
 import { TodaysSchedule } from "@/components/todays-schedule";
 import { ShiftReviewCard } from "@/components/shift-review-card";
+import { GemsisReviewCard } from "@/components/gemsis/gemsis-review-card";
 
 export default function AdminDashboard() {
   // Fetch dashboard data
@@ -30,6 +31,8 @@ export default function AdminDashboard() {
       <TodaysSchedule />
 
       <ShiftReviewCard />
+
+      <GemsisReviewCard />
     </ColorPage>
   );
 }

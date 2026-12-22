@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { apiRequest, errorMessage } from "@/lib/queryClient";
 import { formatShiftDate } from "@/lib/shift-dates";
+import { SUBMIT_ON_DARK } from "@/components/layout/navy-theme";
 import {
   CLINICAL_AREAS,
   CLINICAL_RATINGS,
@@ -271,7 +272,7 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
               <p role="alert" className="text-sm font-medium text-red-300">Some answers still need your attention. They are marked in red above.</p>
             )}
             {submit.error && <p role="alert" className="text-sm font-medium text-red-300">{errorMessage(submit.error)}</p>}
-            <Button type="submit" size="lg" className="w-full" disabled={submit.isPending}>
+            <Button type="submit" size="lg" className={`w-full ${SUBMIT_ON_DARK}`} disabled={submit.isPending}>
               <Send className="h-4 w-4 mr-2" />
               {submit.isPending ? "Submitting..." : "Submit Evaluation"}
             </Button>

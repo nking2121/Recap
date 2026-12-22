@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { insertSiteEvaluationSchema } from "@shared/schema";
 import type { InsertSiteEvaluation } from "@shared/schema";
 import { MapPin, MessageSquare, Star, Send, User } from "lucide-react";
+import { SUBMIT_ON_DARK } from "@/components/layout/navy-theme";
 
 interface SiteEvaluationFormProps {
   onSuccess?: () => void;
@@ -272,7 +273,7 @@ export default function SiteEvaluationForm({ onSuccess }: SiteEvaluationFormProp
           <Button
             type="submit"
             disabled={submitMutation.isPending}
-            className="flex-1 bg-navy-800 hover:bg-navy-900"
+            className={`flex-1 ${SUBMIT_ON_DARK}`}
           >
             {submitMutation.isPending ? (
               "Submitting..."

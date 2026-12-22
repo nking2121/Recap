@@ -18,6 +18,7 @@ const PAGE_ROLES: Record<string, Role[]> = {
   "/student-my-shifts": ["student"],
   "/student-shift-signup": ["student"],
   "/student-progress": ["student"],
+  "/gemsis-reports": ["student"],
   "/lab-assessments": ["student"],
   "/lab-assessment-form": ["student"],
   "/pcr-form": ["student"],

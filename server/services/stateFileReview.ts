@@ -143,7 +143,7 @@ const aemtSkillsBeforeTotal = (p: any) => [
   n(p.otherMedicationAdmin),
 ];
 const aemtSkillsAfterTotal = (p: any) => [
-  n(p.ivAccess), n(p.ioAccess), orBlank(p.gemsisPCRs), n(p.supraglotticAirway),
+  n(p.ivAccess), n(p.ioAccess), orBlank(p.gemsisPcrs), n(p.supraglotticAirway),
   n(p.venousBloodSamplingLabs), n(p.waveformCapnography), orBlank(p.successfullyLedALSCalls),
 ];
 
@@ -194,7 +194,7 @@ const STATE_FORMS: Record<CourseType, StateForm> = {
         ...rows("R", 21, [
           ...paramedicSkills(p),
           n(p.intranasalMedication), n(p.intraosseousMedication), n(p.otherMedicationAdmin),
-          n(p.venousBloodSamplingLabs), n(p.waveformCapnography), orBlank(p.gemsisPCRs),
+          n(p.venousBloodSamplingLabs), n(p.waveformCapnography), orBlank(p.gemsisPcrs),
         ]),
         ...rows("R", 53, paramedicUnsuccessful(p)),
       },
@@ -222,7 +222,7 @@ const STATE_FORMS: Record<CourseType, StateForm> = {
       "PMDC File Review": {
         ...infoCells(info),
         ...paramedicLeftSide(p),
-        ...rows("R", 21, [...paramedicSkills(p), orBlank(p.gemsisPCRs)]),
+        ...rows("R", 21, [...paramedicSkills(p), orBlank(p.gemsisPcrs)]),
         ...rows("R", 47, paramedicUnsuccessful(p)),
       },
       "PMCD Required Labs": {
@@ -237,10 +237,11 @@ const STATE_FORMS: Record<CourseType, StateForm> = {
     file: "2023-emt.xlsx",
     // The state prints minimums beside the optional skills by mistake: nothing on that tab is required
     clear: { "EMT Optional Labs": ["L", "N"].flatMap(column => Array.from({ length: 98 }, (_, i) => `${column}${20 + i}`)) },
-    // Vital signs, transports and GEMSIS PCRs are not recorded in RECAP, so they stay blank
+    // Vital signs and transports are not recorded in RECAP, so they stay blank
     inputs: (p, info) => ({
       "EMT Terminal Competency Form": infoCells(info),
       "EMT File Review": {
+        P23: orBlank(p.gemsisPcrs), // approved GEMSIS reports
         ...rows("G", 21, [
           ambulanceHours(p) + n(p.fieldInternshipHours), // the EMT form has no capstone row
           orBlank(p.mfrHours), n(p.totalClinicalHours),

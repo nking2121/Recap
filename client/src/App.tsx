@@ -28,6 +28,7 @@ import AdminStudentView from "@/pages/admin-student-view";
 import StudentMyShifts from "@/pages/student-my-shifts";
 import StudentShiftSignup from "@/pages/student-shift-signup";
 import StudentProgress from "@/pages/student-progress";
+import StudentGemsisReports from "@/pages/student-gemsis-reports";
 
 import IsolatedSkillsForm from "@/pages/isolated-skills-form";
 import PreceptorEvaluation from "@/pages/preceptor-evaluation";
@@ -80,6 +81,7 @@ function Router() {
             <Route path="/student-my-shifts" component={StudentMyShifts} />
             <Route path="/student-shift-signup" component={StudentShiftSignup} />
             <Route path="/student-progress" component={StudentProgress} />
+            <Route path="/gemsis-reports" component={StudentGemsisReports} />
             <Route path="/lab-assessments" component={StudentLabAssessments} />
             <Route path="/lab-assessment-form" component={LabEvaluationForm} />
             

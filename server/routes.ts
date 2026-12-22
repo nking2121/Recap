@@ -1,6 +1,6 @@
-import type { Express } from "express";
+import express, { type Express } from "express";
 import { createServer, type Server } from "http";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { storage, type LabCredit } from "./storage";
 import { db, pool } from "./db";
 import { users, cohorts, studentCompletions, cohortStudents as cohortStudentsTable, type Cohort, type Instructor, COURSE_TYPES, PATIENT_CARE_SHIFT_TYPES, isolatedSkillsAllowed } from "@shared/schema";
@@ -42,6 +42,7 @@ const createShiftSchema = insertShiftSchema.omit({ date: true }).extend({
 import { unifiedShiftSchema, programRegistrations } from "@shared/schema";
 import { CERTIFICATION_LEVELS, PROGRAM_FEATURES, PROGRAM_TYPES, programRegistrationSchema } from "@shared/programRegistration";
 import { sendProgramRegistrationEmail } from "./services/email";
+import { fileStore } from "./services/fileStore";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Every /api request is checked against accessRules.ts before it reaches the routes below
@@ -2010,6 +2011,9 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
         : null;
       if (key) totals[key] = (totals[key] ?? 0) + quantity;
     }
+    // Each approved GEMSIS report PDF counts as one report
+    const gemsis = await storage.countApprovedGemsisReports(studentId, cohortId);
+    totals.gemsisPcrs = Object.values(gemsis).reduce((sum, count) => sum + count, 0);
     return totals;
   }
 
@@ -3536,35 +3540,109 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   });
 
-  // GEMSIS Reports API endpoints
-  app.get("/api/gemsis-reports/shift/:shiftId", async (req, res) => {
+  // GEMSIS Reports: students drop in the PDF of each GEMSIS Elite report they finish in ImageTrend,
+  // and each one an admin approves counts as one report on the file review form
+  const GEMSIS_MAX_BYTES = 15 * 1024 * 1024;
+
+  /** The GEMSIS line of the student's state form, if it has one */
+  async function gemsisRequirementFor(cohortId: string) {
+    const cohort = await storage.getCohort(cohortId);
+    if (!cohort) return null;
+    const item = getStateForm(cohort).sections.flatMap(section => section.items)
+      .find(item => item.progress.includes("gemsisPcrs"));
+    return item ?? null;
+  }
+
+  app.get("/api/gemsis-reports", async (req, res) => {
     try {
-      const reports = await storage.getGemsisReportsByShift(req.params.shiftId);
-      res.json(reports.filter(report => req.user!.role === "admin" || report.studentId === req.user!.id));
+      // Students only ever see their own; the access rules check the studentId
+      const studentId = req.user!.role === "student" ? req.user!.id : (req.query.studentId ? String(req.query.studentId) : undefined);
+      const status = req.query.status ? String(req.query.status) : undefined;
+      res.json(await storage.getGemsisReports({ studentId, status }));
     } catch (error) {
-      res.status(500).json({ message: "Error fetching GEMSIS reports", error });
+      console.error("Error fetching GEMSIS reports:", error);
+      res.status(500).json({ message: "GEMSIS reports could not be loaded" });
     }
   });
 
-  app.post("/api/gemsis-reports", async (req, res) => {
+  app.post("/api/gemsis-reports", express.raw({ type: "application/pdf", limit: GEMSIS_MAX_BYTES }), async (req, res) => {
     try {
-      const validatedData = insertGemsisReportSchema.parse(req.body);
-      const report = await storage.createGemsisReport(validatedData);
+      const studentId = req.user!.id;
+      const data = req.body;
+      if (!Buffer.isBuffer(data) || data.length === 0) {
+        return res.status(400).json({ message: "Choose a PDF to upload" });
+      }
+      // Every PDF starts with %PDF-, whatever its name says
+      if (data.subarray(0, 5).toString("latin1") !== "%PDF-") {
+        return res.status(400).json({ message: "That file isn't a PDF. Download the report from ImageTrend as a PDF and try again." });
+      }
+      const cohortId = (await storage.getCurrentEnrollment(studentId))?.cohortId;
+      if (!cohortId) return res.status(400).json({ message: "You aren't in a cohort yet" });
+      if (!(await gemsisRequirementFor(cohortId))) {
+        return res.status(400).json({ message: "Your program's file review form has no GEMSIS reports line" });
+      }
+      const sha256 = createHash("sha256").update(data).digest("hex");
+      const already = await storage.findGemsisReportByFile(studentId, sha256);
+      if (already) {
+        return res.status(409).json({ message: `You already uploaded this report as "${already.fileName}"` });
+      }
+      const fileName = String(req.query.fileName ?? "GEMSIS report.pdf").replace(/[\\/\r\n"]/g, "_").slice(0, 200);
+      const key = await fileStore.save(`gemsis/${studentId}`, data, "application/pdf");
+      const report = await storage.createGemsisReport({
+        studentId, cohortId, kind: "gemsis", fileName, fileUrl: key, fileSize: data.length, sha256, status: "pending",
+      });
       res.status(201).json(report);
+    } catch (error: any) {
+      console.error("Error uploading GEMSIS report:", error);
+      res.status(500).json({ message: "The report could not be uploaded. Please try again." });
+    }
+  });
+
+  app.get("/api/gemsis-reports/:id/file", async (req, res) => {
+    try {
+      const report = await storage.getGemsisReport(req.params.id);
+      if (!report) return res.status(404).json({ message: "Report not found" });
+      const data = await fileStore.read(report.fileUrl);
+      res.set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="${report.fileName.replace(/"/g, "")}"`,
+        "Cache-Control": "private, no-store",
+      }).send(data);
     } catch (error) {
-      res.status(400).json({ message: "Invalid GEMSIS report data", error });
+      console.error("Error reading GEMSIS report:", error);
+      res.status(500).json({ message: "The report could not be opened" });
+    }
+  });
+
+  app.post("/api/gemsis-reports/:id/review", async (req, res) => {
+    try {
+      const parsed = z.object({ approved: z.boolean(), notes: z.string().trim().max(2000).optional() }).safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "Choose Approve or Decline" });
+      const { approved, notes } = parsed.data;
+      if (!approved && !notes) return res.status(400).json({ message: "Tell the student why it was declined" });
+      const report = await storage.reviewGemsisReport(req.params.id, req.user!.id, approved, notes || null);
+      if (!report) return res.status(404).json({ message: "Report not found" });
+      res.json(report);
+    } catch (error) {
+      console.error("Error reviewing GEMSIS report:", error);
+      res.status(500).json({ message: "The review could not be saved" });
     }
   });
 
   app.delete("/api/gemsis-reports/:id", async (req, res) => {
     try {
-      const success = await storage.deleteGemsisReport(req.params.id);
-      if (!success) {
-        return res.status(404).json({ message: "GEMSIS report not found" });
+      const report = await storage.getGemsisReport(req.params.id);
+      if (!report) return res.status(404).json({ message: "Report not found" });
+      // Once approved it counts toward the form, so only an admin can take it back out
+      if (req.user!.role !== "admin" && report.status === "approved") {
+        return res.status(400).json({ message: "Approved reports can only be removed by your program" });
       }
-      res.json({ message: "GEMSIS report deleted successfully" });
+      await storage.deleteGemsisReport(report.id);
+      await fileStore.remove(report.fileUrl).catch(error => console.error("GEMSIS file left behind:", report.fileUrl, error));
+      res.status(204).end();
     } catch (error) {
-      res.status(500).json({ message: "Error deleting GEMSIS report", error });
+      console.error("Error removing GEMSIS report:", error);
+      res.status(500).json({ message: "The report could not be removed" });
     }
   });
 

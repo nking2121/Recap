@@ -781,16 +781,24 @@ export type InsertPatientCareReport = z.infer<typeof insertPatientCareReportSche
 export type InsertIsolatedSkillsReport = z.infer<typeof insertIsolatedSkillsReportSchema>;
 export type InsertLeadershipCallEvaluation = z.infer<typeof insertLeadershipCallEvaluationSchema>;
 
-// GEMSIS Reports table
+// GEMSIS Reports: the PDF of each GEMSIS Elite report a student finishes in ImageTrend.
+// Each approved one counts as one report toward its requirement on the file review form.
 export const gemsisReports = pgTable("gemsis_reports", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   studentId: varchar("student_id").notNull().references(() => users.id),
-  shiftId: varchar("shift_id").notNull().references(() => shifts.id),
+  cohortId: varchar("cohort_id").references(() => cohorts.id, { onDelete: "cascade" }),
+  /** Which requirement it counts toward: "gemsis" or "capstone" */
+  kind: text("kind").notNull().default("gemsis"),
+  shiftId: varchar("shift_id").references(() => shifts.id),
   fileName: text("file_name").notNull(),
+  /** Where the file is kept in file storage */
   fileUrl: text("file_url").notNull(),
   fileSize: integer("file_size"),
+  /** A fingerprint of the file, so the same PDF can't be counted twice */
+  sha256: text("sha256"),
   uploadedAt: timestamp("uploaded_at").notNull().default(sql`now()`),
-  status: text("status").notNull().default("uploaded"), // "uploaded", "reviewed", "approved"
+  status: text("status").notNull().default("pending"), // "pending", "approved", "declined"
+  /** The reviewer's note to the student */
   notes: text("notes"),
   reviewedBy: varchar("reviewed_by").references(() => users.id),
   reviewedAt: timestamp("reviewed_at"),

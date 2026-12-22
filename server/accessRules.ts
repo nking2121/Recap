@@ -92,8 +92,10 @@ accessRules.post("/leadership-call-evaluations", allow(ownBody));
 accessRules.post("/site-evaluations", allow(signedIn));
 
 // The route only lists a student's own files
-accessRules.get("/gemsis-reports/shift/:shiftId", allow(signedIn));
-accessRules.post("/gemsis-reports", allow(ownBody));
+// GEMSIS report PDFs: students upload and see their own; reviewing is for admins
+accessRules.get("/gemsis-reports", allow(req => req.user?.role === "student" || isAdmin(req)));
+accessRules.post("/gemsis-reports", allow(req => req.user?.role === "student"));
+accessRules.get("/gemsis-reports/:id/file", allow(ownGemsisReport));
 accessRules.delete("/gemsis-reports/:id", allow(ownGemsisReport));
 accessRules.post("/objects/upload", allow(signedIn));
 accessRules.put("/ekg-images", allow(signedIn));

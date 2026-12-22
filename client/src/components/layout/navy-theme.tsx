@@ -100,3 +100,6 @@ export function MetCheck() {
 /** Tabs on a white bar; the open one is underlined in red */
 export const NAVY_TABS_LIST = "flex h-auto w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-md";
 export const NAVY_TAB = "min-w-[9rem] flex-1 gap-2 rounded-none border-b-[3px] border-transparent bg-transparent py-2.5 text-slate-600 hover:text-slate-900 data-[state=active]:border-red-600 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-slate-900 data-[state=active]:shadow-none";
+
+/** The main button of a form on the dark form background, where navy would disappear */
+export const SUBMIT_ON_DARK = "bg-green-600 text-white shadow-lg hover:bg-green-700";

@@ -11,6 +11,7 @@ import { randomBytes, randomUUID } from "crypto";
 export type PatientCareFeedback = PatientCareReport & { shiftTitle: string; shiftDate: string; shiftType: string; reviewerName: string | null };
 import { db } from "./db";
 import { eq, and, desc, ne, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { sendCohortInvitationEmail } from "./services/email";
 
 interface AssignedTimes {
@@ -37,6 +38,9 @@ export interface LabCredit {
   type: "skill" | "simulation";
   progressKey: string;
 }
+
+/** A GEMSIS report with the names a review list shows */
+export type GemsisReportRow = GemsisReport & { studentName: string; cohortName: string | null; reviewerName: string | null };
 
 export interface IStorage {
   // Users
@@ -256,10 +260,13 @@ export interface IStorage {
   createLeadershipCallEvaluation(evaluation: InsertLeadershipCallEvaluation): Promise<LeadershipCallEvaluation>;
   updateLeadershipCallEvaluation(id: string, evaluation: Partial<LeadershipCallEvaluation>): Promise<LeadershipCallEvaluation | undefined>;
 
-  // GEMSIS Reports
-  getGemsisReportsByShift(shiftId: string): Promise<GemsisReport[]>;
+  // GEMSIS Reports: PDFs of GEMSIS Elite reports students drop in for review
+  getGemsisReports(filter: { studentId?: string; cohortId?: string; status?: string }): Promise<GemsisReportRow[]>;
   createGemsisReport(report: InsertGemsisReport): Promise<GemsisReport>;
   getGemsisReport(id: string): Promise<GemsisReport | undefined>;
+  findGemsisReportByFile(studentId: string, sha256: string): Promise<GemsisReport | undefined>;
+  reviewGemsisReport(id: string, reviewerId: string, approved: boolean, notes: string | null): Promise<GemsisReport | undefined>;
+  countApprovedGemsisReports(studentId: string, cohortId: string): Promise<Record<string, number>>;
   deleteGemsisReport(id: string): Promise<boolean>;
 
   // Skill Success Rates
@@ -2052,9 +2059,24 @@ export class DatabaseStorage implements IStorage {
   }
 
   // GEMSIS Reports methods
-  async getGemsisReportsByShift(shiftId: string): Promise<GemsisReport[]> {
-    const reports = await db.select().from(gemsisReports).where(eq(gemsisReports.shiftId, shiftId));
-    return reports;
+  async getGemsisReports(filter: { studentId?: string; cohortId?: string; status?: string }): Promise<GemsisReportRow[]> {
+    const conditions = [isNull(gemsisReports.shiftId)];
+    if (filter.studentId) conditions.push(eq(gemsisReports.studentId, filter.studentId));
+    if (filter.cohortId) conditions.push(eq(gemsisReports.cohortId, filter.cohortId));
+    if (filter.status) conditions.push(eq(gemsisReports.status, filter.status));
+    const reviewers = alias(users, "reviewers");
+    const rows = await db.select({
+      report: gemsisReports,
+      studentName: users.name,
+      cohortName: cohorts.name,
+      reviewerName: reviewers.name,
+    }).from(gemsisReports)
+      .innerJoin(users, eq(users.id, gemsisReports.studentId))
+      .leftJoin(cohorts, eq(cohorts.id, gemsisReports.cohortId))
+      .leftJoin(reviewers, eq(reviewers.id, gemsisReports.reviewedBy))
+      .where(and(...conditions))
+      .orderBy(desc(gemsisReports.uploadedAt));
+    return rows.map(({ report, ...names }) => ({ ...report, ...names }));
   }
 
   async createGemsisReport(insertReport: InsertGemsisReport): Promise<GemsisReport> {
@@ -2065,6 +2087,29 @@ export class DatabaseStorage implements IStorage {
   async getGemsisReport(id: string): Promise<GemsisReport | undefined> {
     const [report] = await db.select().from(gemsisReports).where(eq(gemsisReports.id, id));
     return report || undefined;
+  }
+
+  async findGemsisReportByFile(studentId: string, sha256: string): Promise<GemsisReport | undefined> {
+    const [report] = await db.select().from(gemsisReports)
+      .where(and(eq(gemsisReports.studentId, studentId), eq(gemsisReports.sha256, sha256)));
+    return report || undefined;
+  }
+
+  async reviewGemsisReport(id: string, reviewerId: string, approved: boolean, notes: string | null): Promise<GemsisReport | undefined> {
+    const now = new Date();
+    const [report] = await db.update(gemsisReports).set({
+      status: approved ? "approved" : "declined", notes, reviewedBy: reviewerId, reviewedAt: now, updatedAt: now,
+    }).where(eq(gemsisReports.id, id)).returning();
+    return report || undefined;
+  }
+
+  /** Approved reports by kind, for the GEMSIS lines of the file review form */
+  async countApprovedGemsisReports(studentId: string, cohortId: string): Promise<Record<string, number>> {
+    const rows = await db.select({ kind: gemsisReports.kind, count: sql<number>`count(*)::int` })
+      .from(gemsisReports)
+      .where(and(eq(gemsisReports.studentId, studentId), eq(gemsisReports.cohortId, cohortId), eq(gemsisReports.status, "approved")))
+      .groupBy(gemsisReports.kind);
+    return Object.fromEntries(rows.map(row => [row.kind, row.count]));
   }
 
   async deleteGemsisReport(id: string): Promise<boolean> {

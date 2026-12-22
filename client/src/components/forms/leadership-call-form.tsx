@@ -15,6 +15,7 @@ import { Ambulance, CheckCircle, ClipboardCheck, XCircle, Signature, Calendar, C
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { SUBMIT_ON_DARK } from "@/components/layout/navy-theme";
 
 // Form validation schema
 const leadershipCallFormSchema = z.object({
@@ -455,7 +456,7 @@ export function LeadershipCallForm({
           <Button 
             type="submit" 
             disabled={createEvaluationMutation.isPending}
-            className="flex items-center gap-2"
+            className={`flex items-center gap-2 ${SUBMIT_ON_DARK}`}
           >
             <Clock className="w-4 h-4" />
             {createEvaluationMutation.isPending ? "Submitting..." : "Submit Evaluation"}

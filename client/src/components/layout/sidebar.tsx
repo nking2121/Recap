@@ -9,7 +9,8 @@ import {
   Building2,
   Settings,
   LogOut,
-  Beaker
+  Beaker,
+  FolderOpen
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { RecapLogo } from "@/components/recap-logo";
@@ -52,6 +53,7 @@ export default function Sidebar({ portalType, isCollapsed = false, onToggleSideb
     { name: "Shift Calendar", href: "/unified-shift-calendar", icon: Gauge },
     ...(labAssessmentEnabled ? [{ name: "Lab Assessments", href: "/lab-assessments", icon: ClipboardList }] : []),
     { name: "My Progress", href: "/student-progress", icon: BarChart3 },
+    { name: "GEMSIS Reports", href: "/gemsis-reports", icon: FolderOpen },
     { name: "Site Evaluation", href: "/site-evaluation", icon: Building2 },
   ];
   const baseInstructorNav = [
