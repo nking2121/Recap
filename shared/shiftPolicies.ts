@@ -103,7 +103,6 @@ export function findSignupWindow<W extends WindowRules>(
   windows: W[],
   cohortId: string | undefined,
   shiftDate: string,
-  signupsThrough: (windowId: string) => number,
   now = new Date(),
 ): { window: W | null } | { problem: string } {
   const forCohort = windows.filter(window => cohortId && window.cohortIds.includes(cohortId));
@@ -118,12 +117,8 @@ export function findSignupWindow<W extends WindowRules>(
     const next = forDay.map(w => new Date(w.windowStart)).filter(start => start > now).sort((a, b) => a.getTime() - b.getTime())[0];
     return { problem: next ? `Signups for this shift open ${formatMoment(next)}` : "The signup window for this shift has closed" };
   }
-  const window = open.find(w => signupsThrough(w.id) < w.maxSignupsPerStudent);
-  if (!window) {
-    const limit = Math.max(...open.map(w => w.maxSignupsPerStudent));
-    return { problem: `You've reached the limit of ${limit} signup${limit === 1 ? "" : "s"} for this window` };
-  }
-  return { window };
+  // Windows don't cap how many shifts a student takes; the program decides that
+  return { window: open[0] };
 }
 
 /** Why a student can't drop a shift they signed up for, or null if they can */

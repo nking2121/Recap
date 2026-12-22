@@ -3142,7 +3142,6 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     windowEnd: z.coerce.date(),
     shiftsAvailableFrom: plainDay,
     shiftsAvailableTo: plainDay,
-    maxSignupsPerStudent: z.number().int().min(1),
     allowModifications: z.boolean(),
     requireApproval: z.boolean(),
     isActive: z.boolean(),

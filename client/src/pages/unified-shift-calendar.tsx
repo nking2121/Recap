@@ -365,7 +365,7 @@ export default function UnifiedShiftCalendar() {
   const getSignupProblem = (shift: any): string | null => {
     if (!signupWindows) return null;
     const { windows, cohortId } = signupWindows;
-    const found = findSignupWindow(windows, cohortId, shift.date, id => windows.find(window => window.id === id)?.mySignups ?? 0);
+    const found = findSignupWindow(windows, cohortId, shift.date);
     return "problem" in found ? found.problem : null;
   };
 

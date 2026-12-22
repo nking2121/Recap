@@ -985,9 +985,7 @@ export class DatabaseStorage implements IStorage {
       const slots = (shift.shiftType === "lab" ? shift.maxStudents : shift.studentSlots) ?? 1;
       if (signups.length >= slots) return { problem: "This shift is full" };
 
-      const mine = (await tx.select().from(scheduledShifts).where(eq(scheduledShifts.studentId, studentId)))
-        .filter(signup => signup.status !== "cancelled");
-      const found = findSignupWindow(windows, cohortId, shift.date, id => mine.filter(signup => signup.signupWindowId === id).length);
+      const found = findSignupWindow(windows, cohortId, shift.date);
       if ("problem" in found) return found;
       const [signup] = await tx.insert(scheduledShifts).values({
         shiftId,

@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { NAVY_TAB, NAVY_TABS_LIST, NavySection } from "@/components/layout/navy-theme";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -34,7 +34,8 @@ import {
   Trash2, 
   Eye, 
   EyeOff, 
-  CalendarDays
+  CalendarDays,
+  Settings2
 } from "lucide-react";
 import { format, addDays, isAfter, isBefore } from "date-fns";
 
@@ -47,7 +48,6 @@ const signupWindowSchema = z.object({
   windowEnd: z.string().min(1, "End date/time is required"),
   shiftsAvailableFrom: z.string().min(1, "Shifts available from date is required"),
   shiftsAvailableTo: z.string().min(1, "Shifts available to date is required"),
-  maxSignupsPerStudent: z.number({ invalid_type_error: "Enter a number" }).int().min(1, "Must allow at least 1 signup per student"),
   allowModifications: z.boolean(),
   requireApproval: z.boolean(),
   isActive: z.boolean(),
@@ -67,7 +67,6 @@ const BLANK_WINDOW: SignupWindowFormData = {
   windowEnd: "",
   shiftsAvailableFrom: "",
   shiftsAvailableTo: "",
-  maxSignupsPerStudent: 3,
   allowModifications: true,
   requireApproval: false,
   isActive: true,
@@ -335,7 +334,6 @@ export default function FieldClinicalShiftSettings() {
       windowEnd: format(new Date(window.windowEnd), "yyyy-MM-dd'T'HH:mm"),
       shiftsAvailableFrom: window.shiftsAvailableFrom,
       shiftsAvailableTo: window.shiftsAvailableTo,
-      maxSignupsPerStudent: window.maxSignupsPerStudent,
       allowModifications: window.allowModifications,
       requireApproval: window.requireApproval,
       isActive: window.isActive,
@@ -381,25 +379,15 @@ export default function FieldClinicalShiftSettings() {
       </div>
 
       <Tabs defaultValue={new URLSearchParams(window.location.search).get("tab") ?? "policies"} className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="policies">Global Policies</TabsTrigger>
-          <TabsTrigger value="signup-windows">Signup Windows</TabsTrigger>
+        <TabsList className={NAVY_TABS_LIST}>
+          <TabsTrigger value="policies" className={NAVY_TAB}><Settings2 className="h-4 w-4" />Global Policies</TabsTrigger>
+          <TabsTrigger value="signup-windows" className={NAVY_TAB}><CalendarDays className="h-4 w-4" />Signup Windows</TabsTrigger>
         </TabsList>
         
         <TabsContent value="policies" className="space-y-6 mt-6">
 
       {/* Global PCR Time Limit Settings */}
-      <Card>
-        <CardHeader className="pb-4">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Clock className="h-5 w-5 text-navy-800" />
-            Global PCR Completion Policy
-          </CardTitle>
-          <CardDescription>
-            Set the global policy for PCR completion time limits that applies to all certification levels
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <NavySection icon={Clock} title="Global PCR Completion Policy" hint="Set the global policy for PCR completion time limits that applies to all certification levels" className="space-y-4">
           <div className="flex items-center space-x-3">
             <Switch
               id="pcrTimeLimitEnabled"
@@ -473,21 +461,10 @@ export default function FieldClinicalShiftSettings() {
               {savePcrSettingsMutation.isPending ? "Saving..." : "Save PCR Policy Settings"}
             </Button>
           </div>
-        </CardContent>
-      </Card>
+      </NavySection>
 
       {/* Isolated Skills Settings */}
-      <Card>
-        <CardHeader className="pb-4">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Stethoscope className="h-5 w-5 text-navy-800" />
-            Isolated Skills Documentation Policy
-          </CardTitle>
-          <CardDescription>
-            Configure which clinical shift types allow isolated skills documentation
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <NavySection icon={Stethoscope} title="Isolated Skills Documentation Policy" hint="Configure which clinical shift types allow isolated skills documentation" className="space-y-4">
           <div className="flex items-center space-x-3">
             <Switch
               id="isolatedSkillsEnabled"
@@ -577,21 +554,10 @@ export default function FieldClinicalShiftSettings() {
               {saveIsolatedSkillsSettingsMutation.isPending ? "Saving..." : "Save Isolated Skills Policy"}
             </Button>
           </div>
-        </CardContent>
-      </Card>
+      </NavySection>
 
       {/* Lab Assessment Settings */}
-      <Card>
-        <CardHeader className="pb-4">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Users className="h-5 w-5 text-navy-800" />
-            Lab Assessment Input Policy
-          </CardTitle>
-          <CardDescription>
-            Configure who can input lab assessment data for students
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <NavySection icon={Users} title="Lab Assessment Input Policy" hint="Configure who can input lab assessment data for students" className="space-y-4">
           <div className="space-y-3">
             {[
               {
@@ -665,36 +631,17 @@ export default function FieldClinicalShiftSettings() {
               {saveLabAssessmentSettingsMutation.isPending ? "Saving..." : "Save Lab Assessment Policy"}
             </Button>
           </div>
-        </CardContent>
-      </Card>
+      </NavySection>
         </TabsContent>
 
         <TabsContent value="signup-windows" className="space-y-6 mt-6">
-          {/* Header and Create Button */}
-          <div className="flex justify-between items-center">
-            <div>
-              <h3 className="text-xl font-semibold text-gray-900">Shift Signup Windows</h3>
-              <p className="text-gray-600 mt-1">
-                Once a cohort has a window, its students can only sign up during that window, for shifts in its dates.
-                Cohorts without one can sign up at any time.
-              </p>
-            </div>
-            <Button onClick={openCreateDialog} className="bg-navy-800 hover:bg-navy-900">
-              <Plus className="h-4 w-4 mr-2" />
-              Create Signup Window
-            </Button>
-          </div>
-
-          {/* Signup Windows Table */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <CalendarDays className="h-5 w-5" />
-                Signup Windows
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
+          <NavySection
+            icon={CalendarDays}
+            title="Shift Signup Windows"
+            hint="Once a cohort has a window, its students can only sign up during that window, for shifts in its dates. Cohorts without one can sign up at any time."
+            badge={<Button size="sm" onClick={openCreateDialog}><Plus className="mr-2 h-4 w-4" />Create Signup Window</Button>}
+          >
+              <div className="mt-4 overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -790,8 +737,7 @@ export default function FieldClinicalShiftSettings() {
                   </TableBody>
                 </Table>
               </div>
-            </CardContent>
-          </Card>
+          </NavySection>
 
           {/* Create/Edit Signup Window Dialog */}
           <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
@@ -804,7 +750,7 @@ export default function FieldClinicalShiftSettings() {
               <Form {...signupForm}>
                 <form onSubmit={signupForm.handleSubmit(onSubmit)} className="space-y-6">
                   {/* Basic Information */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
                     <FormField
                       control={signupForm.control}
                       name="name"
@@ -812,26 +758,7 @@ export default function FieldClinicalShiftSettings() {
                         <FormItem>
                           <FormLabel>Window Name</FormLabel>
                           <FormControl>
-                            <Input placeholder="e.g., Fall 2024 Clinical Rotations" {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={signupForm.control}
-                      name="maxSignupsPerStudent"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Max Signups per Student</FormLabel>
-                          <FormControl>
-                            <Input 
-                              type="number" 
-                              min="1" 
-                              {...field} 
-                              onChange={(e) => field.onChange(parseInt(e.target.value))}
-                            />
+                            <Input placeholder="e.g., Spring Clinical Rotations" {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
