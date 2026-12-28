@@ -11,8 +11,9 @@ import {
 } from "./objectStorage";
 import { buildEntryReport, entryReportWorkbook } from "./services/entryReports";
 import { isEntryReport } from "@shared/entryReports";
+import { leadershipEvaluationFormSchema } from "@shared/leadershipEvaluation";
 import { generateStateFileReview, hasStateForm } from "./services/stateFileReview";
-import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertLeadershipCallEvaluationSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
+import { insertParamedicRequirementSchema, insertAemtRequirementSchema, insertEmtRequirementSchema, insertEmrRequirementSchema, insertCohortSchema, insertCohortInvitationSchema, insertShiftSchema, insertRotationSchema, insertScheduledShiftSchema, insertStudentLabCompletionSchema, insertSkillStepsSchema, insertInstructorSchema, insertUserSchema, insertPatientCareReportSchema, insertIsolatedSkillsReportSchema, insertSiteEvaluationSchema, insertPcrSettingsSchema, insertPcrCompletionSchema, insertIsolatedSkillsSettingsSchema, insertLabAssessmentSettingsSchema, insertGemsisReportSchema, insertCohortRequirementSchema } from "@shared/schema";
 import { z } from "zod";
 import { describeUser, hashPassword, loadUser, signIn, signOut } from "./auth";
 import { accessRules } from "./accessRules";
@@ -1944,7 +1945,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       if (!progressSummary) {
         // Return live hours only (no PCR data yet)
         const totalHours = totalHoursOf(liveHours);
-        return res.json({ ...liveHours, totalClinicalHours, totalHours, totalPatientContacts: 0 });
+        return res.json({ ...liveHours, totalClinicalHours, totalHours, totalPatientContacts: 0, successfullyLedALSCalls: await storage.countPassedAlsLeads(studentId) });
       }
 
       // Merge: live hours override pre-computed hours, PCR data stays from summary
@@ -1953,6 +1954,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
       res.json({
         ...(await getFormTotals(studentId, cohortId as string)),
         ...progressSummary, ...liveHours, totalClinicalHours, totalHours,
+        successfullyLedALSCalls: await storage.countPassedAlsLeads(studentId),
       });
     } catch (error) {
       console.error("Error fetching student progress:", error);
@@ -2037,6 +2039,7 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     return {
       ...(await getFormTotals(studentId, cohortId)),
       ...summary, ...hours, totalClinicalHours: sumClinicalHours(hours), successRates,
+      successfullyLedALSCalls: await storage.countPassedAlsLeads(studentId),
     };
   }
 
@@ -3478,53 +3481,59 @@ app.patch("/api/admin/shifts/:id", async (req, res) => {
     }
   });
 
-  // Leadership Call Evaluations
-  app.get("/api/leadership-call-evaluations", async (req, res) => {
+  // Leadership (ACLS) call evaluations. On a Capstone shift the student shows a new QR code for each call they lead.
+  app.post("/api/scheduled-shifts/:id/leadership-link", async (req, res) => {
     try {
-      const evaluations = await storage.getAllLeadershipCallEvaluations();
-      res.json(evaluations);
-    } catch (error) {
-      res.status(500).json({ message: "Error fetching leadership call evaluations", error });
-    }
-  });
-
-  app.get("/api/leadership-call-evaluations/student/:studentId", async (req, res) => {
-    try {
-      const evaluations = await storage.getLeadershipCallEvaluationsByStudent(req.params.studentId);
-      res.json(evaluations);
-    } catch (error) {
-      res.status(500).json({ message: "Error fetching student leadership call evaluations", error });
-    }
-  });
-
-  app.get("/api/leadership-call-evaluations/shift/:shiftId", async (req, res) => {
-    try {
-      const evaluations = await storage.getLeadershipCallEvaluationsByShift(req.params.shiftId);
-      res.json(evaluations);
-    } catch (error) {
-      res.status(500).json({ message: "Error fetching shift leadership call evaluations", error });
-    }
-  });
-
-  app.post("/api/leadership-call-evaluations", async (req, res) => {
-    try {
-      const validatedData = insertLeadershipCallEvaluationSchema.parse(req.body);
-      const evaluation = await storage.createLeadershipCallEvaluation(validatedData);
-      res.status(201).json(evaluation);
-    } catch (error) {
-      res.status(400).json({ message: "Invalid leadership call evaluation data", error });
-    }
-  });
-
-  app.patch("/api/leadership-call-evaluations/:id", async (req, res) => {
-    try {
-      const evaluation = await storage.updateLeadershipCallEvaluation(req.params.id, req.body);
-      if (!evaluation) {
-        return res.status(404).json({ message: "Leadership call evaluation not found" });
+      const signup = await storage.getScheduledShift(req.params.id);
+      if (!signup) return res.status(404).json({ message: "Shift not found" });
+      if (signup.status === "pending" || signup.status === "cancelled") {
+        return res.status(403).json({ message: "This shift signup isn't active" });
       }
-      res.json(evaluation);
+      const shift = await storage.getShift(signup.shiftId);
+      if (shift?.shiftType !== "capstone") {
+        return res.status(400).json({ message: "Leadership call evaluations are for Capstone shifts" });
+      }
+      if (signup.documentationLocked) {
+        return res.status(403).json({ message: "Documentation for this shift is closed" });
+      }
+      res.json({ token: await storage.getLeadershipEvalToken(req.params.id) });
     } catch (error) {
-      res.status(400).json({ message: "Invalid update data", error });
+      res.status(500).json({ message: "Failed to create the evaluation link" });
+    }
+  });
+
+  app.get("/api/scheduled-shifts/:id/leadership-evaluations", async (req, res) => {
+    try {
+      res.json(await storage.getLeadershipEvaluations(req.params.id));
+    } catch (error) {
+      res.status(500).json({ message: "Failed to load leadership evaluations" });
+    }
+  });
+
+  // Opened by preceptors, who have no login: the token in the link is what lets them in
+  app.get("/api/leadership-links/:token", async (req, res) => {
+    try {
+      const request = await storage.getLeadershipRequest(req.params.token);
+      if (!request) return res.status(404).json({ message: "This evaluation link isn't valid" });
+      res.json(request);
+    } catch (error) {
+      res.status(500).json({ message: "The evaluation could not be loaded" });
+    }
+  });
+
+  app.post("/api/leadership-links/:token", async (req, res) => {
+    try {
+      const { submittedVia, ...answers } = req.body ?? {};
+      const form = leadershipEvaluationFormSchema.safeParse(answers);
+      const via = z.enum(SUBMITTED_VIA).safeParse(submittedVia);
+      if (!form.success || !via.success) return res.status(400).json({ message: "Some required answers are missing" });
+      const result = await storage.submitLeadershipEvaluation(req.params.token, form.data, via.data);
+      if (result === "not-found") return res.status(404).json({ message: "This evaluation link isn't valid" });
+      if (result === "already-submitted") return res.status(409).json({ message: "This evaluation has already been submitted" });
+      res.status(201).json({ submitted: true });
+    } catch (error) {
+      console.error("Error submitting leadership evaluation:", error);
+      res.status(500).json({ message: "The evaluation could not be saved. Please try again." });
     }
   });
 

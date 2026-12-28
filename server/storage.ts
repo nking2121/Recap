@@ -1,6 +1,7 @@
 import { type User, type InsertUser, type ParamedicRequirement, type InsertParamedicRequirement, type AemtRequirement, type InsertAemtRequirement, type EmtRequirement, type InsertEmtRequirement, type EmrRequirement, type InsertEmrRequirement, type Cohort, type InsertCohort, type CohortRequirement, type InsertCohortRequirement, type RequirementSet, type RequirementSetItem, type CohortInvitation, type InsertCohortInvitation, type CohortStudent, type Shift, type InsertShift, type Rotation, type InsertRotation, type ScheduledShift, type InsertScheduledShift, type SkillSteps, type InsertSkillSteps, type StudentLabCompletion, type InsertStudentLabCompletion, type LabSession, type InsertLabSession, type Instructor, type InsertInstructor, type PatientCareReport, type InsertPatientCareReport, type IsolatedSkillsReport, type InsertIsolatedSkillsReport, type PreceptorEvaluation, type SiteEvaluation, type InsertSiteEvaluation, type PcrSettings, type InsertPcrSettings, type PcrCompletion, type InsertPcrCompletion, type PcrRequirementMapping, type InsertPcrRequirementMapping, type PcrRequirementCompletion, type InsertPcrRequirementCompletion, type IsolatedSkillsSettings, type InsertIsolatedSkillsSettings, type LabAssessmentSettings, type InsertLabAssessmentSettings, type SignupWindow, type InsertSignupWindow, type LeadershipCallEvaluation, type InsertLeadershipCallEvaluation, type GemsisReport, type InsertGemsisReport, type CurrentEnrollment, type InsertCurrentEnrollment, type EnrollmentHistory, type InsertEnrollmentHistory, type StudentCompletion, type InsertStudentCompletion, type StudentProgressSummary, type InsertStudentProgressSummary, type SkillSuccessRate, users, loginSessions, paramedicRequirements, aemtRequirements, emtRequirements, emrRequirements, cohorts, cohortRequirements, requirementSets, requirementSetItems, cohortInvitations, cohortStudents, currentEnrollments, enrollmentHistory, shifts, rotations, scheduledShifts, skillSteps, studentLabCompletions, labSessions, labSessionEnrollments, instructors, patientCareReports, isolatedSkillsReports, preceptorEvaluations, siteEvaluations, pcrSettings, pcrCompletions, pcrRequirementMappings, pcrRequirementCompletions, isolatedSkillsSettings, labAssessmentSettings, signupWindows, leadershipCallEvaluations, gemsisReports, studentCompletions, studentProgressSummary, skillSuccessRates } from "@shared/schema";
 import type { RecentLabEvaluation } from "@shared/labEvaluations";
-import { PATIENT_CARE_SHIFT_TYPES, preceptorEvaluationLinks } from "@shared/schema";
+import { passedLeadership, type LeadershipEvaluationFormData, type LeadershipEvaluationSummary, type LeadershipRequest } from "@shared/leadershipEvaluation";
+import { PATIENT_CARE_SHIFT_TYPES, leadershipEvalLinks, preceptorEvaluationLinks } from "@shared/schema";
 import type { EvaluationRequest, PreceptorEvaluationFormData, SubmittedVia, UnevaluatedShift } from "@shared/preceptorEvaluation";
 import { DEFAULT_LAB_POLICY, DEFAULT_PCR_POLICY, documentationDeadline, documentationStatus, dropProblem, findSignupWindow, siteAssignsUnits, sortByCallTime, type LabPolicy, type PcrPolicy, type ShiftToAudit } from "@shared/shiftPolicies";
 import { shiftEnd } from "@shared/shiftTimes";
@@ -10,7 +11,7 @@ import { randomBytes, randomUUID } from "crypto";
 
 export type PatientCareFeedback = PatientCareReport & { shiftTitle: string; shiftDate: string; shiftType: string; reviewerName: string | null };
 import { db } from "./db";
-import { eq, and, desc, ne, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
+import { asc, eq, and, desc, ne, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { sendCohortInvitationEmail } from "./services/email";
 
@@ -254,11 +255,11 @@ export interface IStorage {
   updateLabAssessmentSettings(settings: InsertLabAssessmentSettings): Promise<LabAssessmentSettings>;
 
   // Leadership Call Evaluations
-  getAllLeadershipCallEvaluations(): Promise<LeadershipCallEvaluation[]>;
-  getLeadershipCallEvaluationsByStudent(studentId: string): Promise<LeadershipCallEvaluation[]>;
-  getLeadershipCallEvaluationsByShift(shiftId: string): Promise<LeadershipCallEvaluation[]>;
-  createLeadershipCallEvaluation(evaluation: InsertLeadershipCallEvaluation): Promise<LeadershipCallEvaluation>;
-  updateLeadershipCallEvaluation(id: string, evaluation: Partial<LeadershipCallEvaluation>): Promise<LeadershipCallEvaluation | undefined>;
+  getLeadershipEvalToken(scheduledShiftId: string): Promise<string>;
+  getLeadershipRequest(token: string): Promise<LeadershipRequest | undefined>;
+  submitLeadershipEvaluation(token: string, form: LeadershipEvaluationFormData, submittedVia: SubmittedVia): Promise<"not-found" | "already-submitted" | "submitted">;
+  getLeadershipEvaluations(scheduledShiftId: string): Promise<LeadershipEvaluationSummary[]>;
+  countPassedAlsLeads(studentId: string): Promise<number>;
 
   // GEMSIS Reports: PDFs of GEMSIS Elite reports students drop in for review
   getGemsisReports(filter: { studentId?: string; cohortId?: string; status?: string }): Promise<GemsisReportRow[]>;
@@ -1677,7 +1678,7 @@ export class DatabaseStorage implements IStorage {
       shiftTitle: row.shift.title,
       site: row.shift.location,
       shiftDate: row.shift.date,
-      preceptorName: this.shiftPreceptor(row.scheduled, row.shift).preceptorName,
+      ...this.shiftPreceptor(row.scheduled, row.shift),
       submitted: row.evaluationId !== null,
     };
   }
@@ -2030,30 +2031,95 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  // Leadership Call Evaluations
-  async getAllLeadershipCallEvaluations(): Promise<LeadershipCallEvaluation[]> {
-    return await db.select().from(leadershipCallEvaluations);
+  // Leadership (ACLS) call evaluations: one per call the student leads on a Capstone shift
+  /** The link for the student's next call. An unused one is reused, so reopening the code shows the same one. */
+  async getLeadershipEvalToken(scheduledShiftId: string): Promise<string> {
+    const [unused] = await db.select().from(leadershipEvalLinks)
+      .where(and(eq(leadershipEvalLinks.scheduledShiftId, scheduledShiftId), isNull(leadershipEvalLinks.evaluationId)))
+      .orderBy(desc(leadershipEvalLinks.createdAt)).limit(1);
+    if (unused) return unused.token;
+    const token = randomBytes(24).toString("base64url");
+    await db.insert(leadershipEvalLinks).values({ token, scheduledShiftId });
+    return token;
   }
 
-  async getLeadershipCallEvaluationsByStudent(studentId: string): Promise<LeadershipCallEvaluation[]> {
-    return await db.select().from(leadershipCallEvaluations).where(eq(leadershipCallEvaluations.studentId, studentId));
+  async getLeadershipRequest(token: string): Promise<LeadershipRequest | undefined> {
+    const [row] = await db
+      .select({ link: leadershipEvalLinks, scheduled: scheduledShifts, shift: shifts, studentName: users.name, level: cohorts.type })
+      .from(leadershipEvalLinks)
+      .innerJoin(scheduledShifts, eq(scheduledShifts.id, leadershipEvalLinks.scheduledShiftId))
+      .innerJoin(shifts, eq(shifts.id, scheduledShifts.shiftId))
+      .innerJoin(users, eq(users.id, scheduledShifts.studentId))
+      .leftJoin(cohorts, eq(cohorts.id, scheduledShifts.cohortId))
+      .where(eq(leadershipEvalLinks.token, token));
+    if (!row) return undefined;
+    return {
+      studentName: row.studentName,
+      level: row.level,
+      shiftTitle: row.shift.title,
+      site: row.shift.location,
+      shiftDate: row.shift.date,
+      ...this.shiftPreceptor(row.scheduled, row.shift),
+      submitted: row.link.evaluationId !== null,
+    };
   }
 
-  async getLeadershipCallEvaluationsByShift(shiftId: string): Promise<LeadershipCallEvaluation[]> {
-    return await db.select().from(leadershipCallEvaluations).where(eq(leadershipCallEvaluations.shiftId, shiftId));
+  async submitLeadershipEvaluation(token: string, form: LeadershipEvaluationFormData, submittedVia: SubmittedVia) {
+    return await db.transaction(async (tx) => {
+      // Locking the link makes two submissions at the same moment take turns, so only one is saved
+      const [link] = await tx.select().from(leadershipEvalLinks).where(eq(leadershipEvalLinks.token, token)).for("update");
+      if (!link) return "not-found" as const;
+      if (link.evaluationId) return "already-submitted" as const;
+      const [scheduled] = await tx.select().from(scheduledShifts).where(eq(scheduledShifts.id, link.scheduledShiftId));
+      const [shift] = await tx.select().from(shifts).where(eq(shifts.id, scheduled.shiftId));
+      const [evaluation] = await tx.insert(leadershipCallEvaluations).values({
+        studentId: scheduled.studentId,
+        shiftId: scheduled.shiftId,
+        scheduledShiftId: scheduled.id,
+        shiftDate: new Date(`${shift.date}T12:00:00`),
+        preceptorName: form.preceptorName,
+        preceptorEmail: form.preceptorEmail || null,
+        callType: form.callType,
+        patientTypes: form.patientTypes,
+        sceneManagement: form.sceneManagement,
+        patientAssessment: form.patientAssessment,
+        medicalCareDirection: form.medicalCareDirection,
+        transportDirection: form.transportDirection,
+        minimalAssistance: form.minimalAssistance,
+        overallSuccess: passedLeadership(form),
+        comments: form.comments || null,
+        preceptorSignature: form.preceptorSignature,
+        submittedVia,
+      }).returning();
+      await tx.update(leadershipEvalLinks).set({ evaluationId: evaluation.id }).where(eq(leadershipEvalLinks.token, token));
+      return "submitted" as const;
+    });
   }
 
-  async createLeadershipCallEvaluation(insertEvaluation: InsertLeadershipCallEvaluation): Promise<LeadershipCallEvaluation> {
-    const [evaluation] = await db.insert(leadershipCallEvaluations).values(insertEvaluation).returning();
-    return evaluation;
+  async getLeadershipEvaluations(scheduledShiftId: string): Promise<LeadershipEvaluationSummary[]> {
+    const rows = await db.select().from(leadershipCallEvaluations)
+      .where(eq(leadershipCallEvaluations.scheduledShiftId, scheduledShiftId))
+      .orderBy(asc(leadershipCallEvaluations.completedAt));
+    return rows.map(row => ({
+      id: row.id,
+      callType: row.callType as "ALS" | "BLS",
+      patientTypes: row.patientTypes ?? [],
+      passed: row.overallSuccess,
+      preceptorName: row.preceptorName,
+      comments: row.comments,
+      completedAt: row.completedAt.toISOString(),
+    }));
   }
 
-  async updateLeadershipCallEvaluation(id: string, evaluationUpdate: Partial<LeadershipCallEvaluation>): Promise<LeadershipCallEvaluation | undefined> {
-    const [evaluation] = await db.update(leadershipCallEvaluations).set({
-      ...evaluationUpdate,
-      updatedAt: new Date()
-    }).where(eq(leadershipCallEvaluations.id, id)).returning();
-    return evaluation || undefined;
+  /** Passed ALS calls the student led: the team lead count on the state file review form */
+  async countPassedAlsLeads(studentId: string): Promise<number> {
+    const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(leadershipCallEvaluations)
+      .where(and(
+        eq(leadershipCallEvaluations.studentId, studentId),
+        eq(leadershipCallEvaluations.callType, "ALS"),
+        eq(leadershipCallEvaluations.overallSuccess, true),
+      ));
+    return row?.count ?? 0;
   }
 
   // GEMSIS Reports methods

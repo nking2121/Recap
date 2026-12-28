@@ -4,9 +4,8 @@ import { Link } from "wouter";
 
 const AMBULANCE_WIDTH = 64;
 const HOSPITAL_WIDTH = 72;
-const DRIVE_SECONDS = 6;
-/** How long the ambulance waits at the student's progress before starting the next lap */
-const HOLD_SECONDS = 4;
+/** One drive to the student's progress each time the page opens */
+const DRIVE_SECONDS = 8;
 
 /** The same city every time: a fixed seed gives fixed buildings and lit windows */
 function seeded(seed: number) {
@@ -157,8 +156,8 @@ function Confetti() {
 
 /**
  * The student's overall progress as an ambulance driving across the city to the hospital.
- * It drives to the student's percent, counting up as it goes, waits, and starts over, for as long as the page is open.
- * At 100% it pulls up to the hospital each lap, flashes its lights and the card celebrates.
+ * When the page opens it drives once to the student's percent, counting up as it goes, and stays there.
+ * At 100% it pulls up to the hospital, flashes its lights and the card celebrates.
  */
 export function OverallProgressCard({ percent, requirementCount, href }: {
   percent: number;
@@ -168,12 +167,11 @@ export function OverallProgressCard({ percent, requirementCount, href }: {
   const target = Math.max(0, Math.min(100, percent));
   const isComplete = target >= 100;
   const [shown, setShown] = useState(0);
-  // Back at the start: no sliding, out of sight, ready for the next lap
+  // At the start: no sliding, out of sight, until the drive begins
   const [resetting, setResetting] = useState(true);
   const [driving, setDriving] = useState(false);
   const [arrived, setArrived] = useState(false);
-  const [lap, setLap] = useState(0);
-  // Each lap the ambulance drives frame by frame, so the percent counts up with it
+  // The ambulance drives frame by frame, so the percent counts up with it
   useEffect(() => {
     setResetting(true);
     setShown(0);
@@ -193,7 +191,6 @@ export function OverallProgressCard({ percent, requirementCount, href }: {
       }
       setDriving(false);
       setArrived(isComplete);
-      timers.push(setTimeout(() => setLap(lap => lap + 1), HOLD_SECONDS * 1000));
     };
     timers.push(setTimeout(() => {
       setResetting(false);
@@ -201,7 +198,7 @@ export function OverallProgressCard({ percent, requirementCount, href }: {
       frame = requestAnimationFrame(drive);
     }, 120));
     return () => { cancelAnimationFrame(frame); timers.forEach(clearTimeout); };
-  }, [target, isComplete, lap]);
+  }, [target, isComplete]);
   // A short flash on arrival, then the lights go quiet
   const [arrivalFlash, setArrivalFlash] = useState(false);
   useEffect(() => {
@@ -267,7 +264,7 @@ export function OverallProgressCard({ percent, requirementCount, href }: {
           </div>
         </div>
       </div>
-      {arrived && <Confetti key={lap} />}
+      {arrived && <Confetti />}
 
       <div className={`relative z-10 flex items-start justify-between gap-4 p-5 ${isDay ? "text-[#13294b]" : "text-white"}`}>
         <div>

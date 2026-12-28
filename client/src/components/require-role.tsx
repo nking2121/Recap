@@ -23,7 +23,6 @@ const PAGE_ROLES: Record<string, Role[]> = {
   "/lab-assessment-form": ["student"],
   "/pcr-form": ["student"],
   "/isolated-skills-form": ["student"],
-  "/leadership-call-form": ["student"],
   "/site-evaluation": ["student", "instructor", "admin"],
   "/unified-shift-calendar": ["student", "instructor", "admin"],
   "/instructor": ["instructor"],
@@ -39,7 +38,7 @@ export function RequireRole({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth();
   const path = location.toLowerCase().replace(/(.)\/+$/, "$1");
 
-  if (path.startsWith("/evaluate/") || (PUBLIC_PAGES.includes(path) && path !== "/")) return <>{children}</>;
+  if (path.startsWith("/evaluate/") || path.startsWith("/leadership-eval/") || (PUBLIC_PAGES.includes(path) && path !== "/")) return <>{children}</>;
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">

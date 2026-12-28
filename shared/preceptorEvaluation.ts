@@ -112,7 +112,9 @@ export interface EvaluationRequest {
   shiftTitle: string;
   site: string;
   shiftDate: string;
+  /** The preceptor on the shift, filled in for them; they can change it */
   preceptorName: string | null;
+  preceptorEmail: string | null;
   submitted: boolean;
 }
 

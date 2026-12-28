@@ -111,7 +111,7 @@ function EvaluationForm({ token, request, submittedVia, onSubmitted }: {
     defaultValues: {
       preceptorName: request.preceptorName ?? "",
       preceptorTitle: "",
-      preceptorEmail: "",
+      preceptorEmail: request.preceptorEmail ?? "",
       strengths: "",
       areasForImprovement: "",
       additionalComments: "",

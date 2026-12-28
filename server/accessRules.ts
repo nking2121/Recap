@@ -87,7 +87,10 @@ accessRules.get("/isolated-skills-reports/report/:id", allow(ownIsolatedSkill));
 accessRules.get("/isolated-skills-reports/:shiftId", allow(ownQuery));
 accessRules.post("/isolated-skills-reports", allow(ownBody));
 accessRules.patch("/isolated-skills-reports/:id", allow(ownIsolatedSkill));
-accessRules.post("/leadership-call-evaluations", allow(ownBody));
+accessRules.post("/scheduled-shifts/:id/leadership-link", allow(ownSignup));
+accessRules.get("/scheduled-shifts/:id/leadership-evaluations", allow(ownSignup));
+accessRules.get("/leadership-links/:token", allow(everyone));
+accessRules.post("/leadership-links/:token", allow(everyone));
 accessRules.post("/site-evaluations", allow(signedIn));
 
 // The route only lists a student's own files

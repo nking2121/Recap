@@ -35,6 +35,7 @@ import { SectionBar } from "@/components/shifts/section-bar";
 import { ShiftDateBlock } from "@/components/shifts/shift-date-block";
 import { NAVY_TAB, NAVY_TABS_LIST } from "@/components/layout/navy-theme";
 import { EvaluationQrDialog } from "@/components/evaluations/evaluation-qr-dialog";
+import { LeadershipCallsSection } from "@/components/evaluations/leadership-calls-section";
 import { queryClient } from "@/lib/queryClient";
 import { format, isAfter, isBefore, startOfDay } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
@@ -358,7 +359,7 @@ export default function StudentMyShifts() {
   const ShiftCard = ({ shift }: { shift: any, showActions?: boolean }) => {
     const isUpcoming = shift.status === "upcoming";
     const isInProgress = shift.status === "in-progress";
-    const isLeadership = shift.type === "leadership_shift";
+    const isLeadership = shift.shiftType === "capstone";
     const docStatus = getShiftDocumentationStatus(shift);
     const evaluation = getShiftEvaluation(shift.id);
     // Status colors only where they mean something: green done, amber waiting, red closed
@@ -507,94 +508,14 @@ export default function StudentMyShifts() {
               </div>
             )}
 
-            {/* Leadership Call Evaluation Section - Only for Leadership Shifts */}
-            {shift.type === 'leadership_shift' && (
-              <div>
-                <SectionBar icon={ClipboardCheck} title="Leadership Call Evaluation" color="orange">
-                  {!shift.leadershipEvaluation && (docOpen) && (
-                    <Button 
-                      size="sm" 
-                      onClick={() => {
-                        // Use the enrollment ID stored in the transformed shift
-                        if (shift.enrollmentId) {
-                          console.log('Using enrollment ID from transformed shift:', shift.enrollmentId);
-                          window.location.href = `/leadership-call-form?shiftId=${shift.enrollmentId}`;
-                        } else {
-                          console.error('No enrollment ID found in transformed shift');
-                        }
-                      }}
-                    >
-                        <Plus className="h-4 w-4 mr-2" />
-                        New Leadership Eval
-                      </Button>
-                  )}
-                  {docClosed && (
-                    <Button size="sm" disabled className="cursor-not-allowed">
-                      <Lock className="h-4 w-4 mr-2" />
-                      {docLocked ? "Documentation Locked" : "Documentation Closed"}
-                    </Button>
-                  )}
-                  {shift.status === "upcoming" && (
-                    <Button size="sm" disabled className="cursor-not-allowed">
-                      <Clock className="h-4 w-4 mr-2" />
-                      Available During Shift
-                    </Button>
-                  )}
-                </SectionBar>
-                
-                {shift.leadershipEvaluations && shift.leadershipEvaluations.length > 0 ? (
-                  <div className="space-y-2">
-                    {shift.leadershipEvaluations.map((evaluation: any) => (
-                      <div key={evaluation.id} className={`flex items-center justify-between p-3 border rounded-lg ${
-                        evaluation.overallSuccess ? 'bg-green-50 border-green-200 dark:bg-green-950/20' : 'bg-red-50 border-red-200 dark:bg-red-950/20'
-                      }`}>
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <div className="font-medium text-sm">
-                              {evaluation.callType} Call - {evaluation.patientTypes.join(", ")}
-                            </div>
-                            <Badge variant={evaluation.overallSuccess ? "default" : "destructive"} className="text-xs">
-                              {evaluation.overallSuccess ? "SUCCESSFUL" : "UNSUCCESSFUL"}
-                            </Badge>
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            Preceptor: {evaluation.preceptorName} • {new Date(evaluation.shiftDate).toLocaleDateString()}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button variant="ghost" size="sm">
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          {(docOpen) ? (
-                            <Link href={`/leadership-call-form?shiftId=${shift.id}&evaluationId=${evaluation.id}`}>
-                              <Button variant="ghost" size="sm">
-                                <Edit className="h-4 w-4" />
-                              </Button>
-                            </Link>
-                          ) : (
-                            <Button variant="ghost" size="sm" disabled>
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center p-6 border-2 border-dashed rounded-lg border-orange-200">
-                    <ClipboardCheck className="h-8 w-8 text-orange-500 mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">
-                      {shift.status === "upcoming" 
-                        ? "Leadership evaluations can be completed during the shift" 
-                        : docClosed
-                        ? "No leadership evaluations documented (documentation period has ended)"
-                        : "No leadership call evaluations documented yet"
-                      }
-                    </p>
-
-                  </div>
-                )}
-              </div>
+            {/* Capstone shifts: one Leadership (ACLS) Call Evaluation per call the student leads */}
+            {shift.shiftType === "capstone" && shift.enrollmentId && (
+              <LeadershipCallsSection
+                scheduledShiftId={shift.enrollmentId}
+                upcoming={shift.status === "upcoming"}
+                docOpen={!!docOpen}
+                closedLabel={docLocked ? "Documentation Locked" : "Documentation Closed"}
+              />
             )}
 
             {/* Preceptor Evaluation Section */}

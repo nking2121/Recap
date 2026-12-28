@@ -35,7 +35,7 @@ import PCRFormPage from "@/pages/pcr-form-page";
 import AdminShiftCalendar from "@/pages/admin-shift-calendar";
 import UnifiedShiftCalendar from "@/pages/unified-shift-calendar";
 import ProgramRegistration from "@/pages/program-registration";
-import LeadershipCallFormPage from "@/pages/leadership-call-form-page";
+import LeadershipEvaluation from "@/pages/leadership-evaluation";
 
 import InstructorDashboard from "@/pages/instructor-dashboard";
 import InstructorMyLabShifts from "@/pages/instructor-my-lab-shifts";
@@ -52,7 +52,7 @@ function Router() {
       <Route path="/evaluate/:token" component={PreceptorEvaluation} />
       <Route path="/isolated-skills-form" component={IsolatedSkillsForm} />
       <Route path="/pcr-form" component={PCRFormPage} />
-      <Route path="/leadership-call-form" component={LeadershipCallFormPage} />
+      <Route path="/leadership-eval/:token" component={LeadershipEvaluation} />
       <Route path="/site-evaluation" component={SiteEvaluation} />
       
       {/* Public Registration Routes */}

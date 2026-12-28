@@ -584,8 +584,9 @@ export const leadershipCallEvaluations = pgTable("leadership_call_evaluations", 
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   studentId: varchar("student_id").notNull().references(() => users.id),
   shiftId: varchar("shift_id").notNull().references(() => shifts.id),
+  scheduledShiftId: varchar("scheduled_shift_id").references(() => scheduledShifts.id, { onDelete: "cascade" }),
   preceptorName: text("preceptor_name").notNull(),
-  preceptorEmail: text("preceptor_email").notNull(),
+  preceptorEmail: text("preceptor_email"),
   shiftDate: timestamp("shift_date").notNull(),
   callType: text("call_type").notNull(), // "ALS" or "BLS"
   patientTypes: text("patient_types").array().default(sql`'{}'`), // Array matching PCR pathology options
@@ -600,13 +601,23 @@ export const leadershipCallEvaluations = pgTable("leadership_call_evaluations", 
   // Calculated field - true if all competencies are met
   overallSuccess: boolean("overall_success").notNull(),
   
+  comments: text("comments"),
   // Digital signature
   preceptorSignature: text("preceptor_signature").notNull(),
+  submittedVia: text("submitted_via"), // "link" (QR code) or "student_device"
   
   // Timestamps
   completedAt: timestamp("completed_at").notNull().default(sql`now()`),
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
+});
+
+// One link per leadership call: the student shows it as a QR code, and it is used up once the preceptor submits
+export const leadershipEvalLinks = pgTable("leadership_eval_links", {
+  token: text("token").primaryKey(),
+  scheduledShiftId: varchar("scheduled_shift_id").notNull().references(() => scheduledShifts.id, { onDelete: "cascade" }),
+  evaluationId: varchar("evaluation_id").references(() => leadershipCallEvaluations.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({

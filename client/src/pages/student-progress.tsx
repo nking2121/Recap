@@ -78,8 +78,9 @@ export default function StudentProgress() {
   // Field and clinical skills only; lab simulations have their own IV line
   const fieldItems = form.sections.filter(section => !["labSkills", "optional", "simulations", "additional"].includes(section.id))
     .flatMap(section => section.items);
-  const cards: { title: string; icon: LucideIcon; ranked: RankedTotal; item?: RequiredItem }[] = [
-    { title: "Hours", icon: Clock, ranked: "hours", item: totalFor("totalHours") },
+  // Hours are shown without a ranking
+  const cards: { title: string; icon: LucideIcon; ranked: RankedTotal; showRank?: false; item?: RequiredItem }[] = [
+    { title: "Hours", icon: Clock, ranked: "hours", showRank: false, item: totalFor("totalHours") },
     { title: "Patient Contacts", icon: Stethoscope, ranked: "patientContacts", item: totalFor("totalPatientContacts") },
     { title: "IVs", icon: Droplet, ranked: "ivs", item: fieldItems.find(item => item.progress.length === 1 && item.progress[0] === "ivAccess") },
     { title: "Med Administrations", icon: Pill, ranked: "medications",
@@ -119,14 +120,14 @@ export default function StudentProgress() {
       action={<Button variant="outline" className="bg-white" onClick={() => setLocation("/student-my-shifts")}>View My Shifts</Button>}
     >
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map(({ title, icon, ranked, item }) => {
+        {cards.map(({ title, icon, ranked, showRank, item }) => {
           const place = rankings?.[ranked];
           const total = place?.total ?? (item ? done(item) : 0);
           const required = item?.requiredTotal ?? 0;
           return (
             <NavyStatCard key={title} icon={icon} label={title} value={+total.toFixed(1)}>
               <p className="mt-1 text-xs text-slate-300">{required > 0 ? `of ${required} required` : "No total set"}</p>
-              <RankLine rankings={rankings} ranked={ranked} />
+              {showRank !== false && <RankLine rankings={rankings} ranked={ranked} />}
             </NavyStatCard>
           );
         })}
