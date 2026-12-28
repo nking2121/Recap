@@ -24,6 +24,8 @@ export function FormSectionCard({ section, progress }: {
       icon={ListChecks}
       title={section.title}
       className="space-y-3"
+      collapsible
+      defaultOpen={false}
       badge={required.length > 0 && <CountTag>{required.filter(isMet).length} of {required.length} met</CountTag>}
     >
       {items.map((item, index) => {

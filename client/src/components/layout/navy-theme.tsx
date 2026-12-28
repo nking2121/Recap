@@ -1,13 +1,17 @@
-import type { ReactNode } from "react";
-import { CheckCircle2, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { CheckCircle2, ChevronDown, type LucideIcon } from "lucide-react";
 import { Link } from "wouter";
 
 /** The navy of the stat cards and section headings */
 export const NAVY = "#13294b";
 
 /** One card of the page: a gray header with the title on a navy tab */
-export function NavySection({ id, icon: Icon, title, hint, badge, required, className = "", children }: {
+export function NavySection({ id, icon: Icon, title, hint, badge, required, collapsible, defaultOpen = true, className = "", children }: {
   id?: string;
+  /** Click the header to show or hide the section */
+  collapsible?: boolean;
+  /** Whether a collapsible section starts open */
+  defaultOpen?: boolean;
   icon: LucideIcon;
   title: string;
   hint?: ReactNode;
@@ -19,9 +23,22 @@ export function NavySection({ id, icon: Icon, title, hint, badge, required, clas
   className?: string;
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const showing = !collapsible || open;
   return (
     <section id={id} className="h-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-md">
-      <div className="flex items-center gap-4 border-b border-slate-200 bg-slate-100 pr-4">
+      <div
+        className={`flex items-center gap-4 bg-slate-100 pr-4 ${showing ? "border-b border-slate-200" : ""} ${collapsible ? "cursor-pointer select-none hover:bg-slate-200" : ""}`}
+        {...(collapsible && {
+          role: "button",
+          tabIndex: 0,
+          "aria-expanded": open,
+          onClick: () => setOpen(!open),
+          onKeyDown: (event: React.KeyboardEvent) => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen(!open); }
+          },
+        })}
+      >
         <div
           className="flex items-center gap-2.5 py-2.5 pl-5 pr-10 text-white [clip-path:polygon(0_0,100%_0,calc(100%_-_1.25rem)_100%,0_100%)]"
           style={{ backgroundColor: NAVY }}
@@ -33,11 +50,14 @@ export function NavySection({ id, icon: Icon, title, hint, badge, required, clas
         </div>
         <div className="flex-1" />
         {badge}
+        {collapsible && <ChevronDown className={`h-5 w-5 shrink-0 text-slate-600 transition-transform ${open ? "rotate-180" : ""}`} />}
       </div>
-      <div className={`p-5 ${className}`}>
-        {hint && <p className="text-sm text-slate-500">{hint}</p>}
-        {children}
-      </div>
+      {showing && (
+        <div className={`p-5 ${className}`}>
+          {hint && <p className="text-sm text-slate-500">{hint}</p>}
+          {children}
+        </div>
+      )}
     </section>
   );
 }

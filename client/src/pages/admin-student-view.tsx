@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { EvaluationRequestDialog, type EvaluationRequestShift } from "@/components/evaluations/evaluation-request-dialog";
 import { EvaluationReviewDialog } from "@/components/evaluations/evaluation-review-dialog";
 import { LeadershipCallsReview } from "@/components/evaluations/leadership-calls-review";
+import { SortOrderSelect, byDate, type SortOrder } from "@/components/sort-order-select";
 import { apiRequest } from "@/lib/queryClient";
 import { ResetPasswordButton } from "@/components/reset-password-button";
 import { useStateForm } from "@/hooks/use-state-form";
@@ -44,6 +45,12 @@ const fmtDate = (dateStr: string | null | undefined) => {
   return new Date(year, month - 1, day).toLocaleDateString("en-US", {
     month: "short", day: "numeric", year: "numeric",
   });
+};
+
+/** The shift's date and start time, so shifts sort by when they happened */
+const shiftSortKey = (enrollment: any) => {
+  const shift = enrollment.shift || enrollment;
+  return `${String(shift.date ?? enrollment.date ?? "").slice(0, 10)} ${shift.startTime ?? ""}`;
 };
 
 // ── Full Isolated Skills Dialog ───────────────────────────────────────────────
@@ -157,6 +164,7 @@ export default function AdminStudentView() {
   // The dashboard's audit list links straight to one shift
   const [shiftToAudit] = useState(() => new URLSearchParams(window.location.search).get("shift"));
   const [expandedShiftId, setExpandedShiftId] = useState(shiftToAudit);
+  const [order, setOrder] = useState<SortOrder>("newest");
   const [viewingPCR, setViewingPCR] = useState<any>(null);
   const [viewingEval, setViewingEval] = useState<any>(null);
   const [viewingSkill, setViewingSkill] = useState<any>(null);
@@ -291,9 +299,12 @@ export default function AdminStudentView() {
 
         {/* ── Shifts Tab ── */}
         <TabsContent value="shifts" className="mt-4 space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Click a shift row to audit documentation. {enrolledShifts.length} shift{enrolledShifts.length !== 1 ? "s" : ""} total.
-          </p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              Click a shift row to audit documentation. {enrolledShifts.length} shift{enrolledShifts.length !== 1 ? "s" : ""} total.
+            </p>
+            <SortOrderSelect value={order} onChange={setOrder} />
+          </div>
 
           {shiftsLoading ? (
             <div className="text-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-navy-800 mx-auto" /></div>
@@ -301,7 +312,7 @@ export default function AdminStudentView() {
             <div className="text-center py-12 text-muted-foreground">
               <Calendar className="h-12 w-12 mx-auto mb-3 opacity-40" /><p>No shifts found.</p>
             </div>
-          ) : enrolledShifts.map((enrollment: any) => {
+          ) : [...enrolledShifts].sort((a: any, b: any) => byDate(order)(shiftSortKey(a), shiftSortKey(b))).map((enrollment: any) => {
             const shift = enrollment.shift || enrollment;
             const docStatus = getDocStatus(enrollment);
             const scheduledShiftId = enrollment.enrollmentId || enrollment.id;
