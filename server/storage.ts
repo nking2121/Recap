@@ -2106,8 +2106,18 @@ export class DatabaseStorage implements IStorage {
       patientTypes: row.patientTypes ?? [],
       passed: row.overallSuccess,
       preceptorName: row.preceptorName,
+      preceptorEmail: row.preceptorEmail,
       comments: row.comments,
       completedAt: row.completedAt.toISOString(),
+      answers: {
+        sceneManagement: row.sceneManagement,
+        patientAssessment: row.patientAssessment,
+        medicalCareDirection: row.medicalCareDirection,
+        transportDirection: row.transportDirection,
+        minimalAssistance: row.minimalAssistance,
+      },
+      preceptorSignature: row.preceptorSignature,
+      submittedVia: row.submittedVia,
     }));
   }
 

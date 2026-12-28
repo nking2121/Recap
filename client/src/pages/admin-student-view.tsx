@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { EvaluationRequestDialog, type EvaluationRequestShift } from "@/components/evaluations/evaluation-request-dialog";
 import { EvaluationReviewDialog } from "@/components/evaluations/evaluation-review-dialog";
+import { LeadershipCallsReview } from "@/components/evaluations/leadership-calls-review";
 import { apiRequest } from "@/lib/queryClient";
 import { ResetPasswordButton } from "@/components/reset-password-button";
 import { useStateForm } from "@/hooks/use-state-form";
@@ -398,7 +399,7 @@ export default function AdminStudentView() {
                           <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-navy-800" /> Loading documentation...
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className={`grid grid-cols-1 gap-4 ${shift.shiftType === "capstone" ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
 
                           {/* PCRs */}
                           <div className="space-y-2">
@@ -488,6 +489,11 @@ export default function AdminStudentView() {
                               </button>
                             ))}
                           </div>
+
+                          {/* ACLS (leadership) calls, on Capstone shifts */}
+                          {shift.shiftType === "capstone" && (
+                            <LeadershipCallsReview scheduledShiftId={scheduledShiftId} studentName={student?.name} />
+                          )}
 
                         </div>
                       )}

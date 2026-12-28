@@ -55,6 +55,12 @@ export interface LeadershipEvaluationSummary {
   patientTypes: string[];
   passed: boolean;
   preceptorName: string;
+  preceptorEmail: string | null;
   comments: string | null;
   completedAt: string;
+  /** The preceptor's Yes/No answer to each team leader question */
+  answers: Record<LeadershipQuestion, boolean>;
+  preceptorSignature: string;
+  /** "link" (preceptor's phone) or "student_device" */
+  submittedVia: string | null;
 }
