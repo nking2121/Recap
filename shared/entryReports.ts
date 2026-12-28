@@ -2,7 +2,7 @@
 export const ENTRY_REPORTS = [
   { value: "student-pcr", label: "Student PCR Report" },
   { value: "student-isolated-skills", label: "Student Isolated Skills Report" },
-  { value: "student-lab-scenario", label: "Student Lab: Scenario Report" },
+  { value: "student-lab-scenario", label: "Student Lab: Simulation Report" },
   { value: "student-lab-isolated", label: "Student Lab: Isolated Skills Report" },
 ] as const;
 

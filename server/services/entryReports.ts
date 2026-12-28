@@ -113,7 +113,7 @@ export async function buildEntryReport(type: EntryReportType, filters: EntryRepo
   const scenario = type === "student-lab-scenario";
   return {
     title,
-    columns: ["Date", "Student", "Lab", scenario ? "Scenario" : "Skill", ...(scenario ? ["Skills Performed"] : []), "Result", "Evaluated By", "Status"],
+    columns: ["Date", "Student", "Lab", scenario ? "Simulation" : "Skill", ...(scenario ? ["Skills Performed"] : []), "Result", "Evaluated By", "Status"],
     rows: records.map(r => [
       usDate(r.date), r.student, r.lab ?? "", r.item, ...(scenario ? [list(r.scenarioSkills)] : []),
       titleCase(r.result), tidy(r.evaluator), r.status === "pending" ? "Waiting for Review" : titleCase(r.status),

@@ -22,7 +22,7 @@ export const CERTIFICATION_LEVELS = [
 /** The parts of RECAP a program can choose. Clinical documentation is always included. */
 export const PROGRAM_FEATURES = [
   { value: "clinical", label: "Clinical & Field Documentation", detail: "PCRs, preceptor evaluations, isolated skills and progress toward the Georgia state forms", included: true },
-  { value: "labs", label: "Lab Skills & Simulations", detail: "Instructor lab evaluations, group skills and scenario tracking", included: false },
+  { value: "labs", label: "Lab Skills & Simulations", detail: "Instructor lab evaluations, group skills and simulation tracking", included: false },
   { value: "scheduling", label: "Shift Scheduling", detail: "Clinical site calendar, student sign-ups and documentation deadlines", included: false },
 ] as const;
 

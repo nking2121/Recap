@@ -137,7 +137,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "simulations",
-        title: "Scenarios",
+        title: "Simulations",
         items: [
           { label: "Respiratory/Cardiac", group: "Pediatric", category: "labSims", subcategory: "pediatric respiratory cardiac", minimum: 1, progress: ["pediatricRespiratoryCardiacScenario"], name: "Pediatric: Respiratory/Cardiac" },
           { label: "Medical", group: "Pediatric", category: "labSims", subcategory: "pediatric medical", minimum: 1, progress: ["pediatricMedicalScenario"], name: "Pediatric: Medical" },
@@ -339,7 +339,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "simulations",
-        title: "Scenarios",
+        title: "Simulations",
         items: [
           { label: "Respiratory/Cardiac", group: "Pediatric", category: "labSims", subcategory: "pediatric respiratory cardiac", minimum: 1, progress: ["pediatricRespiratoryCardiacScenario"], name: "Pediatric: Respiratory/Cardiac" },
           { label: "Medical", group: "Pediatric", category: "labSims", subcategory: "pediatric medical", minimum: 1, progress: ["pediatricMedicalScenario"], name: "Pediatric: Medical" },
@@ -497,7 +497,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "simulations",
-        title: "Scenarios",
+        title: "Simulations",
         items: [
           { label: "Respiratory/Cardiac", group: "Pediatric", category: "labSims", subcategory: "pediatric respiratory cardiac", minimum: 2, progress: ["pediatricRespiratoryCardiacScenario"], name: "Pediatric: Respiratory/Cardiac" },
           { label: "Medical", group: "Pediatric", category: "labSims", subcategory: "pediatric medical", minimum: 2, progress: ["pediatricMedicalScenario"], name: "Pediatric: Medical" },
@@ -926,7 +926,7 @@ const STATE_FORMS: Record<CourseType | "EMR", StateForm> = {
       },
       {
         id: "simulations",
-        title: "Scenarios",
+        title: "Simulations",
         items: [
           { label: "Respiratory/Cardiac", group: "Pediatric", category: "labSims", subcategory: "pediatric respiratory", minimum: null, progress: ["pediatricRespiratoryCardiacScenario"], name: "Pediatric: Respiratory/Cardiac" },
           { label: "Medical", group: "Pediatric", category: "labSims", subcategory: "pediatric medical", minimum: null, progress: ["pediatricMedicalScenario"], name: "Pediatric: Medical" },

@@ -47,6 +47,7 @@ const setLink = (id: string) => `/manage-requirement-set?setId=${encodeURICompon
 export function RequirementSetsPanel() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<RequirementSet | null>(null);
   const [deleting, setDeleting] = useState<RequirementSet | null>(null);
@@ -69,6 +70,25 @@ export function RequirementSetsPanel() {
       toast({ title: "Requirements Updated", description: `${cohort.name} now uses ${name ? `"${name}"` : "the program defaults"}.` });
     },
     onError: (error: Error) => toast({ title: "Not Saved", description: errorMessage(error), variant: "destructive" }),
+  });
+
+  // A cohort on the program defaults gets its own set, named after it and made for its form, then opens to set the totals
+  const ownTotals = useMutation({
+    mutationFn: async (cohort: CohortRow) => {
+      const taken = new Set((sets.data ?? []).map(set => set.name));
+      let name = cohort.name;
+      for (let n = 2; taken.has(name); n++) name = `${cohort.name} (${n})`;
+      const res = await apiRequest("POST", "/api/requirement-sets", { name, formName: getStateForm(cohort).name, copyFromSetId: null });
+      const set = await res.json() as { id: string };
+      await apiRequest("PUT", `/api/cohorts/${cohort.id}/requirement-set`, { setId: set.id });
+      return set;
+    },
+    onSuccess: async (set, cohort) => {
+      await refresh();
+      toast({ title: "Set Created", description: `Now set the totals for ${cohort.name}.` });
+      setLocation(setLink(set.id));
+    },
+    onError: (error: Error) => toast({ title: "Not Created", description: errorMessage(error), variant: "destructive" }),
   });
 
   const remove = useMutation({
@@ -166,7 +186,9 @@ export function RequirementSetsPanel() {
       <div className="space-y-3">
         <div>
           <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900"><GraduationCap className="h-5 w-5 text-green-600" />Cohorts</h3>
-          <p className="text-sm text-muted-foreground">Pick the requirements each cohort is measured against. A cohort can use any set made for its state form.</p>
+          <p className="text-sm text-muted-foreground">
+            Pick the requirements each cohort is measured against, or click Set Totals to give a cohort its own. A cohort can use any set made for its state form.
+          </p>
         </div>
         <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
           {sortedCohorts.map(cohort => {
@@ -183,24 +205,35 @@ export function RequirementSetsPanel() {
                     {formName} form{options.length === 0 && " • no sets for this form yet"}
                   </p>
                 </div>
-                <Select
-                  value={cohort.requirementSetId ?? "defaults"}
-                  disabled={assign.isPending}
-                  onValueChange={value => assign.mutate({ cohort, setId: value === "defaults" ? null : value })}
-                >
-                  <SelectTrigger className="w-full sm:w-72" aria-label={`Requirements for ${cohort.name}`}><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="defaults">Program defaults</SelectItem>
-                    {options.map(set => <SelectItem key={set.id} value={set.id}>{set.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                  <Select
+                    value={cohort.requirementSetId ?? "defaults"}
+                    disabled={assign.isPending}
+                    onValueChange={value => assign.mutate({ cohort, setId: value === "defaults" ? null : value })}
+                  >
+                    <SelectTrigger className="w-full sm:w-72" aria-label={`Requirements for ${cohort.name}`}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="defaults">Program defaults</SelectItem>
+                      {options.map(set => <SelectItem key={set.id} value={set.id}>{set.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  {cohort.requirementSetId ? (
+                    <Button size="sm" variant="outline" className="sm:w-32" asChild>
+                      <Link href={setLink(cohort.requirementSetId)}><BookOpen className="h-4 w-4 mr-2" />Edit Totals</Link>
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="outline" className="sm:w-32" disabled={ownTotals.isPending} onClick={() => ownTotals.mutate(cohort)}>
+                      <Plus className="h-4 w-4 mr-2" />Set Totals
+                    </Button>
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
       </div>
 
-      {creating && <NewSetDialog sets={sets.data ?? []} onClose={() => setCreating(false)} />}
+      {creating && <NewSetDialog sets={sets.data ?? []} cohorts={sortedCohorts} onClose={() => setCreating(false)} />}
       {renaming && <RenameSetDialog set={renaming} onClose={() => setRenaming(null)} />}
 
       <AlertDialog open={!!deleting} onOpenChange={open => !open && setDeleting(null)}>
@@ -225,7 +258,7 @@ export function RequirementSetsPanel() {
   );
 }
 
-function NewSetDialog({ sets, onClose }: { sets: RequirementSet[]; onClose: () => void }) {
+function NewSetDialog({ sets, cohorts, onClose }: { sets: RequirementSet[]; cohorts: CohortRow[]; onClose: () => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
@@ -267,9 +300,18 @@ function NewSetDialog({ sets, onClose }: { sets: RequirementSet[]; onClose: () =
             <Select value={formName} onValueChange={value => { setFormName(value); setCopyFrom("defaults"); }}>
               <SelectTrigger aria-label="State Form"><SelectValue placeholder="Which form is this set for?" /></SelectTrigger>
               <SelectContent>
-                {STATE_FORM_NAMES.map(form => <SelectItem key={form} value={form}>{form}</SelectItem>)}
+                {STATE_FORM_NAMES.map(form => {
+                  const onForm = cohorts.filter(cohort => getStateForm(cohort).name === form);
+                  return (
+                    <SelectItem key={form} value={form}>
+                      {form}
+                      {onForm.length > 0 && <span className="text-muted-foreground"> • {onForm.map(cohort => cohort.name).join(", ")}</span>}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">Next to each form are the cohorts on it. A set only works for cohorts on its form.</p>
           </div>
           <div className="space-y-2">
             <Label>Start From</Label>
