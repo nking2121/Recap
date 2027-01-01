@@ -28,7 +28,7 @@ const LEVEL_NAMES: Record<string, string> = { emr: "EMR", emt: "EMT", aemt: "AEM
 const CHOICE = "relative flex min-h-12 cursor-pointer items-center justify-center rounded-md border bg-background px-3 text-sm font-medium has-[:checked]:border-navy-800 has-[:checked]:bg-navy-800 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2";
 
 /**
- * The Leadership (ACLS) Call Evaluation, one per call the student led on a Capstone shift.
+ * The Leadership (ALS) Call Evaluation, one per call the student led on a Capstone shift.
  * Opened by the preceptor from the student's QR code, or on the student's own phone (`?device=student`).
  */
 export default function LeadershipEvaluation() {
@@ -147,7 +147,7 @@ function LeadershipForm({ token, request, submittedVia, onSubmitted }: {
   );
 
   return (
-    <ColorPage title="Leadership Call Evaluation" description="RECAP • ACLS team leader evaluation for one call">
+    <ColorPage title="Leadership Call Evaluation" description="RECAP • ALS team leader evaluation for one call">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(data => submit.mutate(data))} className="space-y-6" noValidate>
           <PageSection icon={User} color="blue" title="You are evaluating" className="space-y-1 text-sm">

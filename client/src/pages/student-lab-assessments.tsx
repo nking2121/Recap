@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ColorPage } from "@/components/layout/color-page";
 import { CountTag, NavySection } from "@/components/layout/navy-theme";
+import { DateBlock } from "@/components/date-block";
 
 interface StudentLabAssessments {
   labs: { id: string; title: string; date: string; startTime: string; endTime: string }[];
@@ -112,12 +113,3 @@ export default function StudentLabAssessments() {
 
 /** Newest items first; older ones wait behind "Show all" */
 const SHOWN = 6;
-
-function DateBlock({ date }: { date: Date }) {
-  return (
-    <div className="w-12 shrink-0 rounded-md bg-slate-50 py-1 text-center ring-1 ring-slate-200">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{format(date, "MMM")}</p>
-      <p className="text-lg font-bold leading-tight text-slate-900">{format(date, "d")}</p>
-    </div>
-  );
-}

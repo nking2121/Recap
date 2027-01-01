@@ -109,8 +109,8 @@ accessRules.get("/lab-sessions", allow(staff));
 accessRules.post("/lab-sessions/:sessionId/instructor-signup", allow(instructor));
 accessRules.delete("/lab-sessions/:sessionId/instructor-signup", allow(instructor));
 accessRules.get("/lab-sessions/:id/evaluations", allow(signedIn));
-accessRules.post("/lab-sessions/:id/evaluations", allow(async req => instructor(req) || (req.user?.role === "student" && await ownBody(req))));
-accessRules.post("/lab-sessions/:id/evaluations/:evaluationId/review", allow(instructor));
+accessRules.post("/lab-sessions/:id/evaluations", allow(async req => staff(req) || (req.user?.role === "student" && await ownBody(req))));
+accessRules.post("/lab-sessions/:id/evaluations/:evaluationId/review", allow(staff));
 accessRules.delete("/lab-sessions/:id/evaluations/:evaluationId", allow(staff));
 accessRules.get("/instructor/recent-evaluations", allow(instructor));
 

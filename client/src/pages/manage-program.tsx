@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { AddStaffDialog, EditStaffDialog } from "@/components/instructors/staff-dialogs";
+import { staffKind, type StaffMember } from "@shared/staff";
 import { formatPhone } from "@/lib/utils";
 import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,21 +62,7 @@ interface Cohort {
   maxStudents?: number;
 }
 
-interface Instructor {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone: string;
-  certificationLevel: string;
-  status: string;
-  notes?: string;
-  username?: string;
-  hasLoginAccess: string;
-  lastLoginAt?: string;
-  createdAt: string;
-  updatedAt: string;
-}
+type Instructor = StaffMember;
 
 // Cohort form schema - match the database schema
 const cohortSchema = z.object({
@@ -166,32 +154,7 @@ function CourseDetailsFields({ control }: { control: Control<CohortFormData> }) 
   );
 }
 
-// Instructor form schema - match the database schema
-const instructorSchema = z.object({
-  firstName: z.string().min(1, "First name is required"),
-  lastName: z.string().min(1, "Last name is required"),
-  email: z.string().email("Valid email is required"),
-  phone: z.string().min(1, "Phone number is required"),
-  certificationLevel: z.enum(["EMR", "EMT", "AEMT", "Paramedic"], {
-    required_error: "Please select a certification level",
-  }),
-  notes: z.string().optional(),
-  username: z.string().optional(),
-  password: z.string().optional(),
-  hasLoginAccess: z.boolean().default(false),
-}).refine((data) => {
-  return !data.hasLoginAccess || !!data.username;
-}, {
-  message: "Enter a username",
-  path: ["username"],
-}).refine((data) => {
-  return !data.hasLoginAccess || (data.password ?? "").length >= 8;
-}, {
-  message: "Enter a password of at least 8 characters",
-  path: ["password"],
-});
 
-type InstructorFormData = z.infer<typeof instructorSchema>;
 
 
 
@@ -242,7 +205,6 @@ export default function ManageProgram() {
   
   // Instructor management states
   const [isAddInstructorDialogOpen, setIsAddInstructorDialogOpen] = useState(false);
-  const [isEditInstructorDialogOpen, setIsEditInstructorDialogOpen] = useState(false);
   const [editingInstructor, setEditingInstructor] = useState<Instructor | null>(null);
   const [instructorSearchQuery, setInstructorSearchQuery] = useState("");
   
@@ -402,174 +364,6 @@ export default function ManageProgram() {
       description: "",
     },
   });
-
-  // Create instructor form
-  const instructorForm = useForm<InstructorFormData>({
-    resolver: zodResolver(instructorSchema),
-    defaultValues: {
-      firstName: "",
-      lastName: "",
-      email: "",
-      phone: "",
-      certificationLevel: "EMT",
-      notes: "",
-      username: "",
-      password: "",
-      hasLoginAccess: false,
-    },
-  });
-
-  // Create instructor mutation
-  const createInstructorMutation = useMutation({
-    mutationFn: async (data: InstructorFormData) => {
-      // Process the data for the API
-      const processedData = {
-        ...data,
-        hasLoginAccess: data.hasLoginAccess ? "true" : "false",
-      };
-      
-      
-      // Create instructor first
-      const instructorResponse = await apiRequest("POST", "/api/instructors", processedData);
-      
-      // If login access is enabled, also create a user account
-      if (data.hasLoginAccess && data.username && data.password) {
-        try {
-          const userData = {
-            username: data.username,
-            password: data.password,
-            email: data.email,
-            role: "instructor",
-            name: `${data.firstName} ${data.lastName}`,
-            firstName: data.firstName,
-            lastName: data.lastName,
-          };
-          
-          await apiRequest("POST", "/api/users", userData);
-          
-          toast({
-            title: "User Account Created",
-            description: `Login credentials created for ${data.firstName} ${data.lastName}`,
-          });
-        } catch (userError: any) {
-          console.error('Failed to create user account:', userError);
-          // Don't fail the entire operation, just log the error
-          toast({
-            title: "Warning",
-            description: `The instructor was added, but their login wasn't created. ${errorMessage(userError)}`,
-            variant: "destructive",
-          });
-        }
-      }
-      
-      return instructorResponse;
-    },
-    onSuccess: (response, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/instructors"] });
-      setIsAddInstructorDialogOpen(false);
-      instructorForm.reset();
-      
-      toast({
-        title: "Success",
-        description: `Instructor ${variables.firstName} ${variables.lastName} created successfully!`,
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to create instructor",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleCreateInstructor = (data: InstructorFormData) => {
-    console.log('Form validation state:', instructorForm.formState);
-    createInstructorMutation.mutate(data);
-  };
-
-  // Edit instructor form - simplified schema without login access fields
-  const editInstructorSchema = z.object({
-    firstName: z.string().min(1, "First name is required"),
-    lastName: z.string().min(1, "Last name is required"),
-    email: z.string().email("Valid email is required"),
-    phone: z.string().min(1, "Phone number is required"),
-    certificationLevel: z.enum(["EMR", "EMT", "AEMT", "Paramedic"], {
-      required_error: "Please select a certification level",
-    }),
-    notes: z.string().optional(),
-  });
-
-  type EditInstructorFormData = z.infer<typeof editInstructorSchema>;
-
-  const editInstructorForm = useForm<EditInstructorFormData>({
-    resolver: zodResolver(editInstructorSchema),
-    defaultValues: {
-      firstName: "",
-      lastName: "",
-      email: "",
-      phone: "",
-      certificationLevel: "EMT",
-      notes: "",
-    },
-  });
-
-  // Update instructor mutation
-  const updateInstructorMutation = useMutation({
-    mutationFn: async (data: EditInstructorFormData) => {
-      if (!editingInstructor) throw new Error("No instructor selected for editing");
-      
-      console.log('updateInstructorMutation.mutationFn called with:', data);
-      
-      // Login access isn't changed here
-      const processedData = data;
-      
-      // Update instructor
-      const instructorResponse = await apiRequest("PUT", `/api/instructors/${editingInstructor.id}`, processedData);
-      
-      return instructorResponse;
-    },
-    onSuccess: (response, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/instructors"] });
-      setIsEditInstructorDialogOpen(false);
-      setEditingInstructor(null);
-      editInstructorForm.reset();
-      
-      toast({
-        title: "Success",
-        description: `Instructor ${variables.firstName} ${variables.lastName} updated successfully!`,
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to update instructor",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleEditInstructor = (data: InstructorFormData) => {
-    console.log('handleEditInstructor called with data:', data);
-    console.log('Form validation state:', editInstructorForm.formState);
-    updateInstructorMutation.mutate(data);
-  };
-
-  const handleEditInstructorClick = (instructor: Instructor) => {
-    setEditingInstructor(instructor);
-    
-    // Set form values - only the fields that can be edited
-    editInstructorForm.reset({
-      firstName: instructor.firstName,
-      lastName: instructor.lastName,
-      email: instructor.email,
-      phone: instructor.phone,
-      certificationLevel: instructor.certificationLevel as "EMR" | "EMT" | "AEMT" | "Paramedic",
-      notes: instructor.notes || "",
-    });
-    
-    setIsEditInstructorDialogOpen(true);
-  };
 
   // Filter instructors based on search query
   const filteredInstructors = React.useMemo(() => {
@@ -1271,10 +1065,16 @@ export default function ManageProgram() {
                                 {instructor.email && <span className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" />{instructor.email}</span>}
                                 {instructor.phone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{formatPhone(instructor.phone)}</span>}
                               </div>
-                              <div className="flex items-center gap-2 mt-1">
+                              <div className="flex flex-wrap items-center gap-2 mt-1">
+                                <Badge className={instructor.kind === "faculty" ? "bg-navy-800 text-xs hover:bg-navy-800" : "bg-slate-200 text-xs text-slate-800 hover:bg-slate-200"}>
+                                  {staffKind(instructor.kind).short}
+                                </Badge>
                                 <Badge variant="outline" className="text-xs">
                                   {instructor.certificationLevel}
                                 </Badge>
+                                {!instructor.canSignIn && (
+                                  <Badge variant="outline" className="border-amber-300 bg-amber-50 text-xs text-amber-800">Can't sign in</Badge>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -1282,12 +1082,12 @@ export default function ManageProgram() {
                             <Button 
                               variant="outline" 
                               size="sm"
-                              onClick={() => handleEditInstructorClick(instructor)}
+                              onClick={() => setEditingInstructor(instructor)}
                             >
                               <Edit className="h-4 w-4 mr-2" />
                               Edit
                             </Button>
-                            {instructor.username && instructor.hasLoginAccess === "true" && (
+                            {instructor.username && instructor.canSignIn && (
                               <ResetPasswordButton
                                 name={`${instructor.firstName} ${instructor.lastName}`}
                                 username={instructor.username}
@@ -1826,382 +1626,8 @@ export default function ManageProgram() {
         </DialogContent>
       </Dialog>
 
-      {/* Add Instructor Dialog */}
-      <Dialog open={isAddInstructorDialogOpen} onOpenChange={setIsAddInstructorDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <UserCheck className="h-5 w-5" />
-              Add New Instructor
-            </DialogTitle>
-            <DialogDescription>
-              Add a new instructor to the system. Fill in the required information below.
-            </DialogDescription>
-          </DialogHeader>
-          
-          <Form {...instructorForm}>
-            <form onSubmit={instructorForm.handleSubmit(handleCreateInstructor)} className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                {/* First Name */}
-                <FormField
-                  control={instructorForm.control}
-                  name="firstName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>First Name *</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Enter first name" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Last Name */}
-                <FormField
-                  control={instructorForm.control}
-                  name="lastName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Last Name *</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Enter last name" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                {/* Email */}
-                <FormField
-                  control={instructorForm.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email *</FormLabel>
-                      <FormControl>
-                        <Input type="email" placeholder="Enter email address" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Phone */}
-                <FormField
-                  control={instructorForm.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Phone *</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Enter phone number" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4">
-                {/* Certification Level */}
-                <FormField
-                  control={instructorForm.control}
-                  name="certificationLevel"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Certification Level *</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select certification level" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="EMR">EMR</SelectItem>
-                          <SelectItem value="EMT">EMT</SelectItem>
-                          <SelectItem value="AEMT">AEMT</SelectItem>
-                          <SelectItem value="Paramedic">Paramedic</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              {/* Notes */}
-              <FormField
-                control={instructorForm.control}
-                name="notes"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Notes</FormLabel>
-                    <FormControl>
-                      <Textarea 
-                        placeholder="Enter any additional notes about this instructor" 
-                        className="resize-none" 
-                        rows={3}
-                        {...field} 
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {/* Login Access Section */}
-              <div className="space-y-4">
-                <div className="flex items-center space-x-2">
-                  <FormField
-                    control={instructorForm.control}
-                    name="hasLoginAccess"
-                    render={({ field }) => (
-                      <FormItem className="flex flex-row items-center space-x-3 space-y-0">
-                        <FormControl>
-                          <input
-                            type="checkbox"
-                            checked={field.value}
-                            onChange={field.onChange}
-                            className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-                          />
-                        </FormControl>
-                        <FormLabel className="text-sm font-normal">
-                          Grant login access to this instructor
-                        </FormLabel>
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                {instructorForm.watch("hasLoginAccess") && (
-                  <div className="grid grid-cols-2 gap-4">
-                    {/* Username */}
-                    <FormField
-                      control={instructorForm.control}
-                      name="username"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Username</FormLabel>
-                          <FormControl>
-                            <Input placeholder="Enter username" {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    {/* Password */}
-                    <FormField
-                      control={instructorForm.control}
-                      name="password"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Password</FormLabel>
-                          <FormControl>
-                            <Input type="password" placeholder="Enter password" {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="flex justify-end space-x-2 pt-4">
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  onClick={() => setIsAddInstructorDialogOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button 
-                  type="submit" 
-                  disabled={createInstructorMutation.isPending}
-                >
-                  {createInstructorMutation.isPending ? (
-                    <>
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                      Creating...
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="h-4 w-4 mr-2" />
-                      Create Instructor
-                    </>
-                  )}
-                </Button>
-              </div>
-            </form>
-          </Form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Instructor Dialog */}
-      <Dialog open={isEditInstructorDialogOpen} onOpenChange={setIsEditInstructorDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Edit className="h-5 w-5" />
-              Edit Instructor
-            </DialogTitle>
-            <DialogDescription>
-              Update instructor information. Changes will be saved immediately.
-            </DialogDescription>
-          </DialogHeader>
-          
-          <Form {...editInstructorForm}>
-            <form onSubmit={editInstructorForm.handleSubmit(handleEditInstructor)} className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                {/* First Name */}
-                <FormField
-                  control={editInstructorForm.control}
-                  name="firstName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>First Name *</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Enter first name" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Last Name */}
-                <FormField
-                  control={editInstructorForm.control}
-                  name="lastName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Last Name *</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Enter last name" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                {/* Email */}
-                <FormField
-                  control={editInstructorForm.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email *</FormLabel>
-                      <FormControl>
-                        <Input type="email" placeholder="Enter email address" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Phone */}
-                <FormField
-                  control={editInstructorForm.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Phone *</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Enter phone number" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4">
-                {/* Certification Level */}
-                <FormField
-                  control={editInstructorForm.control}
-                  name="certificationLevel"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Certification Level *</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select certification level" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="EMR">EMR</SelectItem>
-                          <SelectItem value="EMT">EMT</SelectItem>
-                          <SelectItem value="AEMT">AEMT</SelectItem>
-                          <SelectItem value="Paramedic">Paramedic</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              {/* Notes */}
-              <FormField
-                control={editInstructorForm.control}
-                name="notes"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Notes</FormLabel>
-                    <FormControl>
-                      <Textarea 
-                        placeholder="Enter any additional notes about this instructor" 
-                        className="resize-none" 
-                        rows={3}
-                        {...field} 
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-
-
-              <div className="flex justify-end space-x-2 pt-4">
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  onClick={() => {
-                    setIsEditInstructorDialogOpen(false);
-                    setEditingInstructor(null);
-                    editInstructorForm.reset();
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button 
-                  type="submit" 
-                  disabled={updateInstructorMutation.isPending}
-                >
-                  {updateInstructorMutation.isPending ? (
-                    <>
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                      Updating...
-                    </>
-                  ) : (
-                    <>
-                      <Edit className="h-4 w-4 mr-2" />
-                      Update Instructor
-                    </>
-                  )}
-                </Button>
-              </div>
-            </form>
-          </Form>
-        </DialogContent>
-      </Dialog>
+{isAddInstructorDialogOpen && <AddStaffDialog onClose={() => setIsAddInstructorDialogOpen(false)} />}
+      {editingInstructor && <EditStaffDialog member={editingInstructor} onClose={() => setEditingInstructor(null)} />}
 
       {/* Enhanced Add Cohort Dialog */}
       <Dialog open={showAddCohortDialog} onOpenChange={setShowAddCohortDialog}>

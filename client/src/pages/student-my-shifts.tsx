@@ -508,7 +508,7 @@ export default function StudentMyShifts() {
               </div>
             )}
 
-            {/* Capstone shifts: one Leadership (ACLS) Call Evaluation per call the student leads */}
+            {/* Capstone shifts: one Leadership (ALS) Call Evaluation per call the student leads */}
             {shift.shiftType === "capstone" && shift.enrollmentId && (
               <LeadershipCallsSection
                 scheduledShiftId={shift.enrollmentId}

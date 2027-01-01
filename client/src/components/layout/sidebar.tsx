@@ -10,6 +10,7 @@ import {
   Settings,
   LogOut,
   Beaker,
+  ClipboardCheck,
   FolderOpen
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -27,6 +28,7 @@ const adminNavigation = [
   // Scheduling & Sessions
   { name: "Student Shift Calendar", href: "/admin-shift-calendar", icon: Calendar },
   { name: "Lab Session Scheduling", href: "/lab-session-scheduling", icon: Beaker },
+  { name: "Lab Evaluations", href: "/admin-lab-evaluations", icon: ClipboardCheck },
   { name: "Shift Settings", href: "/field-clinical-shift-settings", icon: Settings },
   
   // Assessment & Reporting

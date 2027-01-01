@@ -10,6 +10,7 @@ import LoginPortal from "@/pages/login-portal";
 import AdminDashboard from "@/pages/admin-dashboard";
 import StudentDashboard from "@/pages/student-dashboard";
 import LabSessionScheduling from "@/pages/lab-session-scheduling";
+import AdminLabEvaluations from "@/pages/admin-lab-evaluations";
 import InstructorShiftSignup from "@/pages/instructor-shift-signup";
 import { ManageAemtRequirements, ManageEmtRequirements, ManageParamedicRequirements, ManageRequirementSet } from "@/pages/manage-requirements";
 import ManageEmrRequirements from "@/pages/manage-emr-requirements";
@@ -92,6 +93,7 @@ function Router() {
             <Route path="/admin-shift-calendar" component={AdminShiftCalendar} />
             <Route path="/unified-shift-calendar" component={UnifiedShiftCalendar} />
             <Route path="/lab-session-scheduling" component={LabSessionScheduling} />
+            <Route path="/admin-lab-evaluations" component={AdminLabEvaluations} />
             <Route path="/field-clinical-shift-settings" component={FieldClinicalShiftSettings} />
             <Route path="/manage-paramedic-requirements" component={ManageParamedicRequirements} />
             <Route path="/manage-requirement-set" component={ManageRequirementSet} />

@@ -12,6 +12,7 @@ import { randomBytes, randomUUID } from "crypto";
 export type PatientCareFeedback = PatientCareReport & { shiftTitle: string; shiftDate: string; shiftType: string; reviewerName: string | null };
 import { db } from "./db";
 import { asc, eq, and, desc, ne, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
+import { kindOfRole, roleOfKind, STAFF_ROLES, type StaffKind, type StaffMember } from "@shared/staff";
 import { alias } from "drizzle-orm/pg-core";
 import { sendCohortInvitationEmail } from "./services/email";
 
@@ -183,7 +184,9 @@ export interface IStorage {
   getInstructor(id: string): Promise<Instructor | undefined>;
   createInstructor(instructor: InsertInstructor): Promise<Instructor>;
   updateInstructor(id: string, instructor: InsertInstructor): Promise<Instructor | undefined>;
-  updateInstructorLogin(id: string, login: { username?: string; passwordHash?: string; hasLoginAccess?: string }): Promise<{ instructor: Instructor } | { problem: string } | undefined>;
+  updateInstructorLogin(id: string, login: { username?: string; passwordHash?: string; hasLoginAccess?: string; kind?: StaffKind }): Promise<{ instructor: Instructor } | { problem: string } | undefined>;
+  getStaff(): Promise<StaffMember[]>;
+  createStaffMember(details: Omit<InsertInstructor, "username" | "password" | "hasLoginAccess">, kind: StaffKind, passwordHash: string): Promise<{ instructor: Instructor } | { problem: string }>;
   setPassword(userId: string, passwordHash: string): Promise<boolean>;
   deleteInstructor(id: string): Promise<boolean>;
 
@@ -1290,14 +1293,52 @@ export class DatabaseStorage implements IStorage {
   }
 
   // An instructor signs in with the users row that has their username, so both are kept in step
-  async updateInstructorLogin(id: string, login: { username?: string; passwordHash?: string; hasLoginAccess?: string }): Promise<{ instructor: Instructor } | { problem: string } | undefined> {
+  /** Faculty and adjuncts, each with the kind their login makes them */
+  async getStaff(): Promise<StaffMember[]> {
+    const rows = await db.select({ instructor: instructors, userId: users.id, role: users.role, loginEnabled: users.loginEnabled })
+      .from(instructors)
+      .leftJoin(users, and(eq(users.username, instructors.username), inArray(users.role, STAFF_ROLES)))
+      .orderBy(asc(instructors.lastName), asc(instructors.firstName));
+    return rows.map(({ instructor: { password, ...instructor }, userId, role, loginEnabled }) => ({
+      ...instructor,
+      kind: kindOfRole(role),
+      userId: userId ?? null,
+      canSignIn: !!userId && loginEnabled !== false && instructor.hasLoginAccess === "true",
+    }));
+  }
+
+  /** A new faculty member or adjunct, with a login that signs in with their email */
+  async createStaffMember(details: Omit<InsertInstructor, "username" | "password" | "hasLoginAccess">, kind: StaffKind, passwordHash: string): Promise<{ instructor: Instructor } | { problem: string }> {
+    const email = details.email.trim().toLowerCase();
+    return await db.transaction(async (tx) => {
+      const [taken] = await tx.select({ id: users.id }).from(users)
+        .where(sql`lower(${users.username}) = ${email} or lower(${users.email}) = ${email}`);
+      const [listed] = await tx.select({ id: instructors.id }).from(instructors).where(sql`lower(${instructors.email}) = ${email}`);
+      if (taken || listed) return { problem: "Someone already signs in with that email" };
+      await tx.insert(users).values({
+        username: email,
+        password: passwordHash,
+        email,
+        role: roleOfKind(kind),
+        name: `${details.firstName.trim()} ${details.lastName.trim()}`,
+        firstName: details.firstName.trim(),
+        lastName: details.lastName.trim(),
+      });
+      const [instructor] = await tx.insert(instructors).values({
+        ...details, email, username: email, hasLoginAccess: "true",
+      }).returning();
+      return { instructor };
+    });
+  }
+
+  async updateInstructorLogin(id: string, login: { username?: string; passwordHash?: string; hasLoginAccess?: string; kind?: StaffKind }): Promise<{ instructor: Instructor } | { problem: string } | undefined> {
     return await db.transaction(async (tx) => {
       const [existing] = await tx.select().from(instructors).where(eq(instructors.id, id)).for("update");
       if (!existing) return undefined;
       const username = login.username || existing.username;
       const hasLoginAccess = login.hasLoginAccess ?? existing.hasLoginAccess;
       const [account] = existing.username
-        ? await tx.select().from(users).where(and(eq(users.username, existing.username), eq(users.role, "instructor")))
+        ? await tx.select().from(users).where(and(eq(users.username, existing.username), inArray(users.role, STAFF_ROLES)))
         : [];
 
       if (username && username !== account?.username) {
@@ -1308,6 +1349,7 @@ export class DatabaseStorage implements IStorage {
         await tx.update(users).set({
           username: username!,
           loginEnabled: hasLoginAccess === "true",
+          ...(login.kind && { role: roleOfKind(login.kind) }),
           ...(login.passwordHash && { password: login.passwordHash }),
           updatedAt: new Date(),
         }).where(eq(users.id, account.id));
@@ -1318,7 +1360,7 @@ export class DatabaseStorage implements IStorage {
           username,
           password: login.passwordHash,
           email: existing.email,
-          role: "instructor",
+          role: roleOfKind(login.kind ?? "adjunct"),
           name: `${existing.firstName} ${existing.lastName}`,
           firstName: existing.firstName,
           lastName: existing.lastName,
@@ -1338,7 +1380,7 @@ export class DatabaseStorage implements IStorage {
       if (!removed) return false;
       if (removed.username) {
         const accounts = await tx.update(users).set({ loginEnabled: false, updatedAt: new Date() })
-          .where(and(eq(users.username, removed.username), eq(users.role, "instructor"))).returning({ id: users.id });
+          .where(and(eq(users.username, removed.username), inArray(users.role, STAFF_ROLES))).returning({ id: users.id });
         for (const account of accounts) await tx.delete(loginSessions).where(eq(loginSessions.userId, account.id));
       }
       return true;
@@ -2031,7 +2073,7 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  // Leadership (ACLS) call evaluations: one per call the student leads on a Capstone shift
+  // Leadership (ALS) call evaluations: one per call the student leads on a Capstone shift
   /** The link for the student's next call. An unused one is reused, so reopening the code shows the same one. */
   async getLeadershipEvalToken(scheduledShiftId: string): Promise<string> {
     const [unused] = await db.select().from(leadershipEvalLinks)

@@ -501,7 +501,7 @@ export default function AdminStudentView() {
                             ))}
                           </div>
 
-                          {/* ACLS (leadership) calls, on Capstone shifts */}
+                          {/* ALS (leadership) calls, on Capstone shifts */}
                           {shift.shiftType === "capstone" && (
                             <LeadershipCallsReview scheduledShiftId={scheduledShiftId} studentName={student?.name} />
                           )}

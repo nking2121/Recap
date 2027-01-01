@@ -316,7 +316,8 @@ export default function LabEvaluationForm() {
   const { session, students, evaluations } = data;
   const nameOf = (id: string) => students.find(student => student.id === id)?.name ?? "";
   const studentOptions = students.map(student => ({ value: student.id, label: student.name }));
-  const isTeaching = session.instructorIds.includes(user?.id ?? "");
+  // Full-time faculty sign in as admins and can evaluate in any lab
+  const isTeaching = user?.role === "admin" || session.instructorIds.includes(user?.id ?? "");
   const inputAllowed = canEnterLabAssessments(policy, isStudent ? "student" : "instructor");
   const canEnter = inputAllowed && (isStudent ? students.some(student => student.id === user.id) : isTeaching);
 

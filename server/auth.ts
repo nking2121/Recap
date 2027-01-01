@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import type { NextFunction, Request, Response } from "express";
-import { and, eq, gt, notLike } from "drizzle-orm";
+import { and, eq, gt, notLike, sql } from "drizzle-orm";
 import { loginSessions, users, type User } from "@shared/schema";
 import { db } from "./db";
 
@@ -140,7 +140,10 @@ export async function signIn(
   entry.count += 1;
   failures.set(key, entry);
 
-  const [found] = await db.select().from(users).where(eq(users.username, username));
+  // Exactly as typed first; otherwise ignoring capitals, since people type their email both ways
+  const [exact] = await db.select().from(users).where(eq(users.username, username));
+  const loose = exact ? [] : await db.select().from(users).where(sql`lower(${users.username}) = ${username.toLowerCase()}`).limit(2);
+  const found = exact ?? (loose.length === 1 ? loose[0] : undefined);
   const correct = await verifyPassword(password, found?.password ?? await unknownUserHash);
   if (!found || !correct) {
     return { status: 401, problem: "The username or password is incorrect" };

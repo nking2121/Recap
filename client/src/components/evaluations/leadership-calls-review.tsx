@@ -15,7 +15,7 @@ function ResultBadge({ passed }: { passed: boolean }) {
   );
 }
 
-/** For admins reviewing a Capstone shift: the ACLS (leadership) calls the student led, each one opening in full */
+/** For admins reviewing a Capstone shift: the ALS (leadership) calls the student led, each one opening in full */
 export function LeadershipCallsReview({ scheduledShiftId, studentName }: { scheduledShiftId: string; studentName?: string }) {
   const [viewing, setViewing] = useState<{ evaluation: LeadershipEvaluationSummary; number: number } | null>(null);
   const { data: evaluations = [], isLoading } = useQuery<LeadershipEvaluationSummary[]>({
@@ -26,7 +26,7 @@ export function LeadershipCallsReview({ scheduledShiftId, studentName }: { sched
   return (
     <div className="space-y-2">
       <h5 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1 mb-2">
-        <Crown className="h-3.5 w-3.5" /> ACLS Calls ({evaluations.length})
+        <Crown className="h-3.5 w-3.5" /> ALS Calls ({evaluations.length})
       </h5>
       {isLoading ? null : evaluations.length === 0 ? (
         <p className="text-sm text-muted-foreground italic">No leadership calls evaluated</p>
